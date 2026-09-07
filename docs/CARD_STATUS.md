@@ -8,7 +8,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 |---|---|---|---|---|---|---|
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
 | 30002 | Wildcat Strike | runner | event | yes | yes | real Corp choice via the new `choice` effect (spec §6.6) |
-| 30003 | Carnivore | runner | hardware | partial | yes | +1mu only; access-time paid ability needs a mid-access prompt hook not yet built |
+| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; "which 2 grip cards" randomized |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
@@ -27,8 +27,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
-| 30022 | DZMZ Optimizer | runner | hardware | partial | yes | +1mu only; "first program each turn costs less" needs a discount-provided-by-another-card lookup |
-| 30023 | Pantograph | runner | hardware | partial | yes | +1mu and the credit gain done; "may install from grip" needs a real card-choice prompt |
+| 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
+| 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFreeFromGrip |
 | 30024 | Conduit | runner | program |  |  |  |
 | 30025 | Echelon | runner | program |  |  |  |
 | 30026 | Unity | runner | program |  |  |  |

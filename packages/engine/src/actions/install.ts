@@ -25,16 +25,39 @@ const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 // part of scripting the first card whose interaction needs it (e.g. Spin
 // Doctor), rather than speculatively now.
 
+const RUNNER_INSTALLABLE_TYPES = ["program", "hardware", "resource"] as const;
+
+/** The first active Runner card (rig or identity) offering an unused `providesInstallDiscount` applicable to `typeCode`, if any. */
+function findRunnerInstallDiscountProvider(state: GameState, typeCode: string): InstanceId | null {
+  const candidates = [state.runner.identity, ...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
+  for (const id of candidates) {
+    const card = state.cards[id];
+    if (!card) continue;
+    const provided = getCardScript(card.code)?.providesInstallDiscount;
+    if (!provided) continue;
+    if (provided.cardTypes && !provided.cardTypes.includes(typeCode as (typeof RUNNER_INSTALLABLE_TYPES)[number])) continue;
+    if (card.flags.usedInstallDiscountThisTurn) continue;
+    return id;
+  }
+  return null;
+}
+
 function installCost(state: GameState, cardCode: Parameters<typeof getCard>[0]): number {
   const def = getCard(cardCode);
   if (def.typeCode === "agenda") return 0;
   if (def.typeCode === "identity") throw new Error("Identities are never installed");
   const base = def.cost ?? 0;
   const discount = getCardScript(cardCode)?.installCostDiscount;
-  if (discount && evaluateCondition(state, discount.condition)) {
-    return Math.max(0, base - discount.amount);
+  let cost = discount && evaluateCondition(state, discount.condition) ? Math.max(0, base - discount.amount) : base;
+
+  if ((RUNNER_INSTALLABLE_TYPES as readonly string[]).includes(def.typeCode)) {
+    const providerId = findRunnerInstallDiscountProvider(state, def.typeCode);
+    if (providerId) {
+      const provided = getCardScript(state.cards[providerId]!.code)!.providesInstallDiscount!;
+      cost = Math.max(0, cost - provided.amount);
+    }
   }
-  return base;
+  return cost;
 }
 
 export function canInstallCorp(
@@ -134,7 +157,14 @@ export function applyClickInstall(
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);
   if (violation) return { state, events: [], error: violation };
   const def = getCard(card.code);
+  const discountProviderId = findRunnerInstallDiscountProvider(state, def.typeCode);
   let next = payClickCredit(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) });
+  if (discountProviderId) {
+    next = {
+      ...next,
+      cards: { ...next.cards, [discountProviderId]: { ...next.cards[discountProviderId]!, flags: { ...next.cards[discountProviderId]!.flags, usedInstallDiscountThisTurn: true } } },
+    };
+  }
 
   const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
   next = moveCard(next, action.cardId, { kind: zoneKind });

@@ -6,20 +6,17 @@ import type { CardScript } from "./types.js";
  * is scored or stolen, gain 1 credit. Then, you may install 1 card from
  * your grip. Limit 1 console per player."
  *
- * PARTIAL SCRIPT: the +1 mu and the credit gain are implemented; the
- * optional free install from the grip is not (it needs a real "choose a
- * card from your hand to install for free" prompt, a bigger primitive than
- * this pass's random-choice stand-ins are a good fit for — installing the
- * wrong card for the Runner would be actively harmful, unlike randomly
- * picking among otherwise-symmetric trash targets). Don't mark this card
- * done in docs/CARD_STATUS.md until that's in.
+ * The free install is a real choice among eligible grip cards (spec §6.6),
+ * not a random pick — installing the wrong card would be actively harmful,
+ * unlike the symmetric-target stopgaps used elsewhere. Trojans are excluded
+ * from eligibility (see docs/RULES_QUESTIONS.md / effects/types.ts).
  */
 const pantograph: CardScript = {
   code: asCardCode("30023"),
   onInstall: { kind: "modifyMaxMemoryUnits", amount: 1 },
   triggers: [
-    { window: "scored", effect: { kind: "gainCredits", side: "runner", amount: 1 } },
-    { window: "stolen", effect: { kind: "gainCredits", side: "runner", amount: 1 } },
+    { window: "scored", effect: { kind: "sequence", effects: [{ kind: "gainCredits", side: "runner", amount: 1 }, { kind: "installFreeFromGrip", side: "runner" }] } },
+    { window: "stolen", effect: { kind: "sequence", effects: [{ kind: "gainCredits", side: "runner", amount: 1 }, { kind: "installFreeFromGrip", side: "runner" }] } },
   ],
 };
 

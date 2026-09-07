@@ -1,3 +1,4 @@
+import type { InstanceId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 
 /** Conditions are data too — evaluated against state, no closures (spec §7.2). */
@@ -90,4 +91,16 @@ export type Effect =
    * strategically — keep using the random-target stopgaps for "which of
    * several symmetric targets" (see docs/RULES_QUESTIONS.md).
    */
-  | { kind: "choice"; side: Side; options: readonly { id: string; label: string; effect: Effect }[] };
+  | { kind: "choice"; side: Side; options: readonly { id: string; label: string; effect: Effect }[] }
+  /**
+   * "You may install 1 [eligible type] card from your grip" with no click
+   * or credit cost (e.g. Pantograph) — a real choice among whichever grip
+   * cards are currently eligible (dynamically computed at resolution time,
+   * unlike `choice`'s static option list), or "decline". Trojan cards are
+   * excluded from eligibility: installing one also needs a host-ice choice,
+   * a second layer of decision this effect doesn't build (see
+   * docs/RULES_QUESTIONS.md). No-ops (no prompt) if nothing is eligible.
+   */
+  | { kind: "installFreeFromGrip"; side: Side; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
+  /** Internal continuation used by `installFreeFromGrip`'s own generated choice options — not meant to appear in card scripts directly. */
+  | { kind: "installFreeGripCard"; cardId: InstanceId };

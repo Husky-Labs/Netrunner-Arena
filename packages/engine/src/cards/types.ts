@@ -97,4 +97,14 @@ export interface CardScript {
   installCostDiscount?: { condition: Condition; amount: number };
   /** Ice only: a conditional strength bonus while `condition` holds — e.g. Palisade ("+2 while protecting a remote"), Pharos ("+5 while 3+ hosted advancement counters"). Evaluated live by `effectiveStrength()`, not baked into the printed strength. */
   strengthModifier?: { condition: Condition; amount: number };
+  /**
+   * A discount this card grants to a *different* card's install cost — e.g.
+   * DZMZ Optimizer's "the first program you install each turn costs 1
+   * credit less" (as opposed to `installCostDiscount`, which discounts this
+   * card's *own* install cost). Runner-side only; nothing in this pool
+   * needs the Corp-side equivalent yet. Consumed once per turn — tracked
+   * via a flag on this card's own instance, cleared at every turn-begin
+   * alongside every other "once per turn" flag (state/turn.ts).
+   */
+  providesInstallDiscount?: { cardTypes?: readonly ("program" | "hardware" | "resource")[]; amount: number };
 }

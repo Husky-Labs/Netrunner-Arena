@@ -1,4 +1,4 @@
-import { getCard } from "@netrunner/data";
+import { asCardCode, getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import { resolveEffect } from "../effects/resolve.js";
@@ -10,6 +10,24 @@ import { getServer, moveCard } from "../state/zones.js";
 import { nextInt } from "../util/rng.js";
 
 const DEFAULT_ACCESS_COUNT = 1;
+const CARNIVORE_CODE = asCardCode("30003");
+
+/**
+ * Carnivore's "Access, once per turn -> trash 2 cards from your grip:
+ * trash the card you are accessing" is a genuine mid-access paid ability
+ * (CR §7.2.2) — a special case here rather than a generic CardScript hook,
+ * since it's the only card in this pool that needs one (see
+ * docs/RULES_QUESTIONS.md). Finds an installed, not-yet-used-this-turn
+ * Carnivore with enough grip cards to pay its cost.
+ */
+function findUsableCarnivore(state: GameState): InstanceId | null {
+  if (state.runner.grip.length < 2) return null;
+  for (const id of state.runner.rig.hardware) {
+    const card = state.cards[id];
+    if (card && card.code === CARNIVORE_CODE && !card.flags.usedCarnivoreThisTurn) return id;
+  }
+  return null;
+}
 
 /** CR §11.5 step 1-2: begin the breach; Archives turns every facedown card faceup first. */
 export function startBreach(state: GameState, serverId: ServerId): { state: GameState; events: GameEvent[] } {
@@ -137,11 +155,15 @@ function accessCardEffects(
   }
 
   const trashCost = "trashCost" in def ? def.trashCost : null;
-  if (trashCost !== null && trashCost !== undefined) {
+  const options: string[] = [];
+  if (trashCost !== null && trashCost !== undefined) options.push("trash");
+  if (findUsableCarnivore(state)) options.push("trash-via-carnivore");
+  if (options.length > 0) {
+    options.push("skip");
     const prompt: Prompt = {
       player: "runner",
       kind: "access-trash-decision",
-      options: ["trash", "skip"],
+      options,
       min: 1,
       max: 1,
       source: cardId,
@@ -150,6 +172,20 @@ function accessCardEffects(
   }
 
   return { state, events };
+}
+
+/** Trashes `count` cards chosen at random from the Runner's grip — Carnivore's cost payment (see docs/RULES_QUESTIONS.md's "which of several symmetric targets" stopgap; the grip itself isn't a target, just a cost source). */
+function trashRandomFromGrip(state: GameState, count: number): GameState {
+  let current = state;
+  let remaining = [...current.runner.grip];
+  for (let i = 0; i < count && remaining.length > 0; i++) {
+    const draw = nextInt(current.rng, remaining.length);
+    current = { ...current, rng: draw.state };
+    const cardId = remaining[draw.value]!;
+    remaining = remaining.filter((id) => id !== cardId);
+    current = moveCard(current, cardId, { kind: "heap" });
+  }
+  return current;
 }
 
 export function resolveAccessTrashDecision(
@@ -164,6 +200,12 @@ export function resolveAccessTrashDecision(
     const def = getCard(card.code);
     const trashCost = "trashCost" in def ? (def.trashCost ?? 0) : 0;
     next = { ...next, runner: { ...next.runner, credits: next.runner.credits - trashCost } };
+    next = moveCard(next, cardId, { kind: "archives", faceup: true });
+    events.push({ kind: "trashed", side: "corp", cardId, by: "runner" });
+  } else if (optionId === "trash-via-carnivore") {
+    const carnivoreId = findUsableCarnivore(next)!;
+    next = trashRandomFromGrip(next, 2);
+    next = { ...next, cards: { ...next.cards, [carnivoreId]: { ...next.cards[carnivoreId]!, flags: { ...next.cards[carnivoreId]!.flags, usedCarnivoreThisTurn: true } } } };
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
     events.push({ kind: "trashed", side: "corp", cardId, by: "runner" });
   }

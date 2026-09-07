@@ -6,12 +6,13 @@ import type { CardScript } from "./types.js";
  * turn -> Trash 2 cards from your grip: Trash the card you are accessing.
  * Limit 1 console per player."
  *
- * PARTIAL SCRIPT: only +1 mu. The access-time paid ability (a mid-access
- * decision, CR §7.2.2) needs a real prompt hook into the breach/access flow
- * that doesn't exist yet — the current access model only offers the fixed
- * "pay to trash" decision for cards with a printed trash cost, not an
- * arbitrary paid ability. Don't mark this card done in docs/CARD_STATUS.md
- * until that's in.
+ * The access-time paid ability is a special case wired directly into
+ * `phases/breach.ts` (`findUsableCarnivore`, `resolveAccessTrashDecision`)
+ * rather than a generic CardScript hook — this is the only card in the
+ * pool that needs a mid-access paid ability (CR §7.2.2), so a bespoke
+ * addition to the access-trash-decision prompt was more proportionate than
+ * a new general-purpose primitive. "Which 2 grip cards" is randomized (see
+ * docs/RULES_QUESTIONS.md).
  */
 const carnivore: CardScript = {
   code: asCardCode("30003"),

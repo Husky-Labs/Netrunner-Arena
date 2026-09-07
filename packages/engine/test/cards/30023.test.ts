@@ -4,7 +4,15 @@ import { newGame } from "../../src/state/game.js";
 import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
-describe("30023 Pantograph (partial: +1mu and the credit gain)", () => {
+function toCorpTurn(state: ReturnType<typeof fastForwardToRunnerTurn>) {
+  let s = state;
+  for (let i = 0; i < 50 && !(s.turn.activePlayer === "corp" && !s.pendingPrompt); i++) {
+    s = s.pendingPrompt ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state : apply(s, { type: "click-credit" }).state;
+  }
+  return s;
+}
+
+describe("30023 Pantograph", () => {
   it("grants +1 memory unit on install", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state, cardId } = putInHand(base, "runner", "30023");
@@ -18,14 +26,57 @@ describe("30023 Pantograph (partial: +1mu and the credit gain)", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state, cardId } = putInHand(base, "runner", "30023");
     let s = apply(state, { type: "click-install", cardId }).state;
-    // Cycle to the Corp's turn to score.
-    for (let i = 0; i < 50 && !(s.turn.activePlayer === "corp" && !s.pendingPrompt); i++) {
-      s = s.pendingPrompt ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state : apply(s, { type: "click-credit" }).state;
-    }
+    s = toCorpTurn(s);
     const { state: prepared, cardId: agendaId } = installAndPrepareToScore(s, "30067");
     const creditsBefore = prepared.runner.credits;
     const result = apply(prepared, { type: "score", cardId: agendaId });
     expect(result.error).toBeUndefined();
     expect(result.state.runner.credits).toBe(creditsBefore + 1);
+  });
+
+  it("offers a real choice of which grip card to install for free after scoring", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    const { state, cardId } = putInHand(base, "runner", "30023");
+    let s = apply(state, { type: "click-install", cardId }).state;
+    const withProgram = putInHand(s, "runner", "30008"); // Leech
+    s = toCorpTurn(withProgram.state);
+    const { state: prepared, cardId: agendaId } = installAndPrepareToScore(s, "30067");
+    const result = apply(prepared, { type: "score", cardId: agendaId });
+    expect(result.error).toBeUndefined();
+    expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
+    const options = result.state.pendingPrompt!.options as { id: string }[];
+    expect(options.map((o) => o.id)).toContain(withProgram.cardId);
+    expect(options.map((o) => o.id)).toContain("decline");
+
+    const installed = apply(result.state, { type: "resolve-prompt", optionId: withProgram.cardId });
+    expect(installed.error).toBeUndefined();
+    expect(installed.state.runner.rig.programs).toContain(withProgram.cardId);
+    expect(installed.state.runner.credits).toBe(result.state.runner.credits); // free — no cost paid
+  });
+
+  it("can be declined, leaving the grip untouched", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    const { state, cardId } = putInHand(base, "runner", "30023");
+    let s = apply(state, { type: "click-install", cardId }).state;
+    const withProgram = putInHand(s, "runner", "30008");
+    s = toCorpTurn(withProgram.state);
+    const { state: prepared, cardId: agendaId } = installAndPrepareToScore(s, "30067");
+    const result = apply(prepared, { type: "score", cardId: agendaId });
+    const declined = apply(result.state, { type: "resolve-prompt", optionId: "decline" });
+    expect(declined.error).toBeUndefined();
+    expect(declined.state.runner.grip).toContain(withProgram.cardId);
+    expect(declined.state.pendingPrompt).toBeNull();
+  });
+
+  it("does not offer the choice at all if nothing in the grip is eligible", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    const { state, cardId } = putInHand(base, "runner", "30023");
+    let s = apply(state, { type: "click-install", cardId }).state;
+    s = { ...s, runner: { ...s.runner, grip: [] } };
+    s = toCorpTurn(s);
+    const { state: prepared, cardId: agendaId } = installAndPrepareToScore(s, "30067");
+    const result = apply(prepared, { type: "score", cardId: agendaId });
+    expect(result.error).toBeUndefined();
+    expect(result.state.pendingPrompt).toBeNull();
   });
 });

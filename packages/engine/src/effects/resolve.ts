@@ -2,6 +2,7 @@ import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
 import type { GameEvent } from "../actions/types.js";
+import { getCardScript } from "../cards/registry.js";
 import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
@@ -291,6 +292,48 @@ export function resolveEffect(
       return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
     case "lockScoringThisTurn":
       return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
+    case "installFreeFromGrip": {
+      const grip = state.runner.grip;
+      const eligible = grip.filter((id) => {
+        const c = state.cards[id];
+        if (!c) return false;
+        const cardDef = getCard(c.code);
+        if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
+        if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
+        if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
+        if (cardDef.typeCode === "program") {
+          const memoryCost = cardDef.memoryCost ?? 0;
+          const available = state.runner.memoryUnits.available - state.runner.memoryUnits.used;
+          if (memoryCost > available) return false;
+        }
+        return true;
+      });
+      if (eligible.length === 0) return { state, events: [] };
+      const options = [
+        ...eligible.map((id) => ({ id, label: getCard(state.cards[id]!.code).title, effect: { kind: "installFreeGripCard" as const, cardId: id } })),
+        { id: "decline", label: "Decline", effect: { kind: "sequence" as const, effects: [] } },
+      ];
+      return resolveEffect(state, { kind: "choice", side: effect.side, options }, context);
+    }
+    case "installFreeGripCard": {
+      const card = state.cards[effect.cardId];
+      if (!card) return { state, events: [] };
+      const def = getCard(card.code);
+      const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
+      let next = moveCard(state, effect.cardId, { kind: zoneKind });
+      if (def.typeCode === "program") {
+        const memoryCost = def.memoryCost ?? 0;
+        next = { ...next, runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } } };
+      }
+      const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: effect.cardId }];
+      const onInstall = getCardScript(card.code)?.onInstall;
+      if (onInstall) {
+        const result = resolveEffect(next, onInstall, { selfId: effect.cardId });
+        next = result.state;
+        events.push(...result.events);
+      }
+      return { state: next, events };
+    }
     case "choice": {
       const prompt: Prompt = {
         player: effect.side,
