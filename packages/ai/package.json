@@ -1,0 +1,17 @@
+{
+  "name": "@netrunner/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@netrunner/engine": "workspace:*"
+  },
+  "scripts": {
+    "sim": "tsx src/sim.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

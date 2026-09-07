@@ -1,0 +1,15 @@
+{
+  "name": "@netrunner/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "ingest": "tsx scripts/ingest.ts"
+  },
+  "devDependencies": {
+    "zod": "^3.24.1",
+    "tsx": "^4.19.2"
+  }
+}
