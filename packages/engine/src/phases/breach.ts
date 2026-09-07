@@ -11,6 +11,18 @@ import { nextInt } from "../util/rng.js";
 
 const DEFAULT_ACCESS_COUNT = 1;
 const CARNIVORE_CODE = asCardCode("30003");
+const DOCKLANDS_PASS_CODE = asCardCode("30013");
+
+/** Docklands Pass: "The first time each turn you breach HQ, access 1 additional card." Special-cased here like Carnivore — the only card needing an access-count bonus tied to a specific server and a once-per-turn flag. */
+function docklandsPassBonus(state: GameState): { bonus: number; providerId: InstanceId | null } {
+  for (const id of state.runner.rig.hardware) {
+    const card = state.cards[id];
+    if (card && card.code === DOCKLANDS_PASS_CODE && !card.flags.usedDocklandsPassThisTurn) {
+      return { bonus: 1, providerId: id };
+    }
+  }
+  return { bonus: 0, providerId: null };
+}
 
 /**
  * Carnivore's "Access, once per turn -> trash 2 cards from your grip:
@@ -52,9 +64,15 @@ export function startBreach(state: GameState, serverId: ServerId): { state: Game
       events.push({ kind: "archives-revealed" });
     }
   } else if (serverId === "rd") {
-    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT, next.corp.rd.length);
+    const genericBonus = next.run?.accessCountModifier ?? 0;
+    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT + genericBonus, next.corp.rd.length);
   } else if (serverId === "hq") {
-    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT, next.corp.hq.length);
+    const { bonus, providerId } = docklandsPassBonus(next);
+    if (providerId) {
+      next = { ...next, cards: { ...next.cards, [providerId]: { ...next.cards[providerId]!, flags: { ...next.cards[providerId]!.flags, usedDocklandsPassThisTurn: true } } } };
+    }
+    const genericBonus = next.run?.accessCountModifier ?? 0;
+    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT + bonus + genericBonus, next.corp.hq.length);
   }
 
   const rootQueue =

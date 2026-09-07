@@ -7,7 +7,9 @@ import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { Prompt } from "../state/prompt.js";
-import { moveCard, updateCard } from "../state/zones.js";
+import type { ServerId } from "../state/ids.js";
+import type { RunState } from "../state/run.js";
+import { getServer, moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
 import type { Condition, Effect } from "./types.js";
 
@@ -87,6 +89,41 @@ function dealDamage(state: GameState, amount: number): { state: GameState; event
     events.push({ kind: "damage-trashed", cardId });
   }
   return { state: current, events };
+}
+
+/**
+ * Starts a run exactly like the `run` action does (see phases/run.ts's
+ * `startRun`), but from within effect resolution — duplicated rather than
+ * imported to avoid a module cycle (phases/run.ts itself imports from this
+ * file). Records the server in `ranServersThisTurn` the same way, so "a
+ * central server you have not run this turn" (Red Team) sees it correctly
+ * regardless of which path initiated the run.
+ */
+function startRunFromEffect(
+  state: GameState,
+  serverId: ServerId,
+  accessBonus: number | undefined,
+  onSuccess: Effect | undefined,
+  onSuccessSelfId?: InstanceId,
+  rezCostModifier?: number
+): { state: GameState; events: GameEvent[] } {
+  const server = getServer(state, serverId);
+  const run: RunState = {
+    attackedServer: serverId,
+    phase: "initiation",
+    approachIndex: server.ice.length - 1,
+    successful: false,
+    brokenSubroutines: {},
+    strengthBoosts: {},
+    accessCountModifier: accessBonus ?? 0,
+    rezCostModifier: rezCostModifier ?? 0,
+    badPublicityFund: state.corp.badPublicity,
+    breach: null,
+    onSuccessEffect: onSuccess ?? null,
+    onSuccessSelfId: onSuccessSelfId ?? null,
+  };
+  const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
+  return { state: next, events: [{ kind: "run-initiated", serverId }] };
 }
 
 /** Interprets one Effect against `state` (spec §7.2 — effects are data, the engine resolves them). */
@@ -306,6 +343,35 @@ export function resolveEffect(
       return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
     case "lockScoringThisTurn":
       return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
+    case "searchStackForIcebreakerAndMaybeInstall": {
+      const stack = state.runner.stack;
+      const eligible = stack.filter((id) => getCard(state.cards[id]!.code).subtypes.includes("Icebreaker"));
+      if (eligible.length === 0) return { state, events: [] };
+      const draw = nextInt(state.rng, eligible.length);
+      const cardId = eligible[draw.value]!;
+      let next: GameState = { ...state, rng: draw.state };
+      const events: GameEvent[] = [{ kind: "revealed", cardId }];
+      const def = getCard(next.cards[cardId]!.code);
+
+      if (next.runner.madeSuccessfulRunThisTurn) {
+        next = moveCard(next, cardId, { kind: "rig-program" });
+        const memoryCost = def.typeCode === "program" ? (def.memoryCost ?? 0) : 0;
+        next = { ...next, runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } } };
+        events.push({ kind: "installed", side: "runner", cardId });
+        const onInstall = getCardScript(def.code)?.onInstall;
+        if (onInstall) {
+          const result = resolveEffect(next, onInstall, { selfId: cardId });
+          next = result.state;
+          events.push(...result.events);
+        }
+      } else {
+        next = moveCard(next, cardId, { kind: "grip" });
+      }
+
+      const shuffled = shuffle(next.runner.stack, next.rng);
+      next = { ...next, rng: shuffled.state, runner: { ...next.runner, stack: shuffled.result } };
+      return { state: next, events };
+    }
     case "installFreeFromGrip": {
       const grip = state.runner.grip;
       const eligible = grip.filter((id) => {
@@ -347,6 +413,37 @@ export function resolveEffect(
         events.push(...result.events);
       }
       return { state: next, events };
+    }
+    case "runEffect": {
+      let targets: ServerId[];
+      if (typeof effect.servers === "object") {
+        targets = [effect.servers.fixed];
+      } else if (effect.servers === "any") {
+        targets = Object.keys(state.corp.servers) as ServerId[];
+      } else if (effect.servers === "hqOrRd") {
+        targets = ["hq", "rd"];
+      } else {
+        const ran = new Set(state.runner.ranServersThisTurn);
+        targets = (["hq", "rd", "archives"] as ServerId[]).filter((s) => !ran.has(s));
+      }
+      if (targets.length === 0) return { state, events: [] };
+      const resolvedAccessBonus =
+        effect.accessBonus === "selfVirusCounters" ? (context.selfId ? (state.cards[context.selfId]?.counters.virus ?? 0) : 0) : effect.accessBonus;
+      if (targets.length === 1) {
+        return startRunFromEffect(state, targets[0]!, resolvedAccessBonus, effect.onSuccess, context.selfId, effect.rezCostModifier);
+      }
+      const options = targets.map((serverId) => ({
+        id: serverId,
+        label: `Run ${serverId}`,
+        effect: {
+          kind: "runEffect" as const,
+          servers: { fixed: serverId },
+          ...(resolvedAccessBonus !== undefined ? { accessBonus: resolvedAccessBonus } : {}),
+          ...(effect.onSuccess !== undefined ? { onSuccess: effect.onSuccess } : {}),
+          ...(effect.rezCostModifier !== undefined ? { rezCostModifier: effect.rezCostModifier } : {}),
+        },
+      }));
+      return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
     }
     case "choice": {
       const prompt: Prompt = {

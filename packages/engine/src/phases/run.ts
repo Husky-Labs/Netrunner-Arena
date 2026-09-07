@@ -24,8 +24,11 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     rezCostModifier: 0,
     badPublicityFund: state.corp.badPublicity,
     breach: null,
+    onSuccessEffect: null,
+    onSuccessSelfId: null,
   };
-  return { state: { ...state, run }, events: [{ kind: "run-initiated", serverId }] };
+  const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
+  return { state: next, events: [{ kind: "run-initiated", serverId }] };
 }
 
 function currentIce(state: GameState): InstanceId | null {
@@ -95,12 +98,26 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
       return null; // Runner's jack-out/continue-movement decision.
     case "success": {
       if (!run.successful) {
-        // First entry: mark successful and kick off the breach.
-        const started = startBreach({ ...state, run: { ...run, successful: true } }, run.attackedServer);
-        if (started.state.pendingPrompt) return started;
+        // First entry: mark successful, resolve any one-shot "if
+        // successful" effect (CR §11.4 Success — these resolve BEFORE the
+        // breach itself), then kick off the breach.
+        let current: GameState = { ...state, run: { ...run, successful: true } };
+        const events: GameEvent[] = [];
+        if (run.onSuccessEffect) {
+          const context = run.onSuccessSelfId ? { selfId: run.onSuccessSelfId } : {};
+          const result = resolveEffect(current, run.onSuccessEffect, context);
+          current = result.state;
+          events.push(...result.events);
+          if (current.run) current = { ...current, run: { ...current.run, onSuccessEffect: null, onSuccessSelfId: null } };
+          if (current.pendingPrompt !== null || current.winner !== null || current.run?.phase === "run-ends") {
+            return { state: current, events };
+          }
+        }
+        const started = startBreach(current, run.attackedServer);
+        if (started.state.pendingPrompt) return { state: started.state, events: [...events, ...started.events] };
         return {
           state: { ...started.state, run: started.state.run ? { ...started.state.run, phase: "run-ends" } : null },
-          events: started.events,
+          events: [...events, ...started.events],
         };
       }
       // Re-entered after a mid-breach prompt resolved. If the breach is still

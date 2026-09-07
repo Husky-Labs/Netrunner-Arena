@@ -10,6 +10,13 @@ import diviner from "./30046-diviner.js";
 import echelon from "./30025-echelon.js";
 import unity from "./30026-unity.js";
 import mayfly from "./30032-mayfly.js";
+import docklandsPass from "./30013-docklands-pass.js";
+import redTeam from "./30018-red-team.js";
+import conduit from "./30024-conduit.js";
+import jailbreak from "./30028-jailbreak.js";
+import treadLightly from "./30012-tread-lightly.js";
+import overclock from "./30029-overclock.js";
+import mutualFavor from "./30011-mutual-favor.js";
 import creativeCommission from "./30020-creative-commission.js";
 import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
@@ -111,6 +118,13 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     echelon,
     unity,
     mayfly,
+    docklandsPass,
+    redTeam,
+    conduit,
+    jailbreak,
+    treadLightly,
+    overclock,
+    mutualFavor,
   ].map((script) => [script.code, script])
 );
 

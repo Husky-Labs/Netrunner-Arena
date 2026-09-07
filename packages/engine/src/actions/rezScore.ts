@@ -5,8 +5,10 @@ import { gainCredits } from "./costs.js";
 import { moveCard } from "../state/zones.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
-function rezCostOf(def: ReturnType<typeof getCard>): number {
-  if (def.typeCode === "asset" || def.typeCode === "upgrade" || def.typeCode === "ice") return def.cost ?? 0;
+/** `state` is used only for ice: `RunState.rezCostModifier` (e.g. Tread Lightly: "+3 credits to rez any ice during this run") applies to ice rez cost specifically, per its printed text. */
+function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): number {
+  if (def.typeCode === "ice") return Math.max(0, (def.cost ?? 0) + (state.run?.rezCostModifier ?? 0));
+  if (def.typeCode === "asset" || def.typeCode === "upgrade") return def.cost ?? 0;
   return 0;
 }
 
@@ -34,7 +36,7 @@ export function canRez(state: GameState, cardId: InstanceId): RuleViolation | nu
     return { message: "Only installed cards can be rezzed" };
   }
 
-  if (state.corp.credits < rezCostOf(def)) return { message: "Cannot afford rez cost" };
+  if (state.corp.credits < rezCostOf(state, def)) return { message: "Cannot afford rez cost" };
   return null;
 }
 
@@ -43,7 +45,7 @@ export function applyRez(state: GameState, cardId: InstanceId): { state: GameSta
   if (violation) return { state, events: [], error: violation };
   const card = state.cards[cardId]!;
   const def = getCard(card.code);
-  let next = gainCredits(state, "corp", -rezCostOf(def));
+  let next = gainCredits(state, "corp", -rezCostOf(state, def));
   next = { ...next, cards: { ...next.cards, [cardId]: { ...card, rezzed: true } } };
   return { state: next, events: [{ kind: "rezzed", cardId }] };
 }

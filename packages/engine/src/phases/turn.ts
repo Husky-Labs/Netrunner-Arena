@@ -84,7 +84,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
     case "runner-turn-begin": {
       const next: GameState = {
         ...clearAllCardFlags(state),
-        runner: { ...state.runner, clicks: RUNNER_CLICKS_PER_TURN, madeSuccessfulRunThisTurn: false },
+        runner: { ...state.runner, clicks: RUNNER_CLICKS_PER_TURN, madeSuccessfulRunThisTurn: false, ranServersThisTurn: [] },
         turn: { activePlayer: "runner", turnNumber: state.turn.turnNumber + 1, phase: "runner-action" },
       };
       return { state: next, events: [{ kind: "turn-begins", side: "runner", turnNumber: next.turn.turnNumber }] };

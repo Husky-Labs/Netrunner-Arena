@@ -1,4 +1,4 @@
-import type { InstanceId } from "../state/ids.js";
+import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 
 /** Conditions are data too — evaluated against state, no closures (spec §7.2). */
@@ -105,4 +105,37 @@ export type Effect =
    */
   | { kind: "installFreeFromGrip"; side: Side; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   /** Internal continuation used by `installFreeFromGrip`'s own generated choice options — not meant to appear in card scripts directly. */
-  | { kind: "installFreeGripCard"; cardId: InstanceId };
+  | { kind: "installFreeGripCard"; cardId: InstanceId }
+  /**
+   * Mutual Favor: "Search your stack for 1 icebreaker and reveal it
+   * (shuffle after). If you made a successful run this turn, you may
+   * install that program. If you do not, add it to your grip." Which
+   * icebreaker, if several are in the stack, is randomized (see
+   * docs/RULES_QUESTIONS.md's "which of several symmetric targets"
+   * stopgap) — the "may" install is treated as always happening when
+   * eligible, consistent with the "may [beneficial]" precedent. No-ops if
+   * the stack has no icebreaker.
+   */
+  | { kind: "searchStackForIcebreakerAndMaybeInstall" }
+  /**
+   * Initiates a run as part of resolving a card's own effect (e.g. Jailbreak
+   * "Run HQ or R&D", Red Team's click ability, Conduit's "Run R&D") —
+   * distinct from the player-issued `run` action. `servers` picks the
+   * target: a fixed server, or a set requiring a real Runner choice (via
+   * the `choice` effect) among whichever of those is currently valid.
+   * `accessBonus` sets the resulting run's `RunState.accessCountModifier`.
+   * `onSuccess`, if given, becomes that run's `RunState.onSuccessEffect`
+   * (spec/CR §11.4: resolves right when the run becomes successful, before
+   * the breach) — e.g. "if successful, draw 1 card" or "access 1
+   * additional card". No-ops if no target server is currently valid (e.g.
+   * Red Team when every central has already been run this turn).
+   */
+  | {
+      kind: "runEffect";
+      servers: { fixed: ServerId } | "any" | "hqOrRd" | "centralNotRunThisTurn";
+      /** A fixed number, or `"selfVirusCounters"` to read it live off the source card at activation time — e.g. Conduit: "access X additional cards, X = hosted virus counters". */
+      accessBonus?: number | "selfVirusCounters";
+      /** Sets the resulting run's `RunState.rezCostModifier` — e.g. Tread Lightly: "the rez cost of each piece of ice is increased by 3 credits" during that run. */
+      rezCostModifier?: number;
+      onSuccess?: Effect;
+    };

@@ -1,3 +1,4 @@
+import type { Effect } from "../effects/types.js";
 import type { InstanceId, ServerId } from "./ids.js";
 
 /**
@@ -25,6 +26,18 @@ export interface RunState {
   /** CR §11.4.1b "fills their bad publicity fund" — tracked but not yet spendable; see docs/RULES_QUESTIONS.md. */
   badPublicityFund: number;
   breach: BreachState | null;
+  /**
+   * A one-shot effect to resolve the moment this run becomes successful,
+   * BEFORE the breach starts (CR §11.4 Success: "if successful" abilities
+   * resolve before the breach itself) — e.g. Jailbreak/Conduit's "if
+   * successful, access N additional cards" (which needs to land before
+   * `startBreach` computes the access count) or Red Team's "take 3
+   * credits". Set by whichever effect started this run (see
+   * effects/resolve.ts's `runEffect`); cleared right after it resolves.
+   */
+  onSuccessEffect: Effect | null;
+  /** The `selfId` context `onSuccessEffect` should resolve with (e.g. Red Team's own instance, for "take 3 credits from this resource") — effects are static data and can't close over it themselves. */
+  onSuccessSelfId: InstanceId | null;
 }
 
 /**

@@ -16,25 +16,25 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30008 | Leech | runner | program | yes | yes |  |
 | 30009 | Cookbook | runner | resource | yes | yes | "may" simplified to always (see RULES_QUESTIONS) |
 | 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity |  |  |  |
-| 30011 | Mutual Favor | runner | event |  |  |  |
-| 30012 | Tread Lightly | runner | event |  |  |  |
-| 30013 | Docklands Pass | runner | hardware |  |  |  |
+| 30011 | Mutual Favor | runner | event | yes | yes | which stack icebreaker found is randomized; "may install" always happens if eligible |
+| 30012 | Tread Lightly | runner | event | yes | yes | runEffect + RunState.rezCostModifier wired into ice rez cost |
+| 30013 | Docklands Pass | runner | hardware | yes | yes | special-cased in phases/breach.ts alongside Carnivore |
 | 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively |
 | 30015 | Carmen | runner | program | yes | yes |  |
 | 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
-| 30018 | Red Team | runner | resource |  |  |  |
+| 30018 | Red Team | runner | resource | yes | yes | real choice among eligible centrals via runEffect("centralNotRunThisTurn") |
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
 | 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
 | 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFreeFromGrip |
-| 30024 | Conduit | runner | program |  |  |  |
+| 30024 | Conduit | runner | program | yes | yes | runEffect accessBonus:"selfVirusCounters" (dynamic, read at activation) |
 | 30025 | Echelon | runner | program | yes | yes | breakerStrengthPerInstalledIcebreaker static |
 | 30026 | Unity | runner | program | yes | yes | PumpAbility.strengthBoostPerInstalledIcebreaker (dynamic pump amount) |
 | 30027 | Telework Contract | runner | resource | yes | yes |  |
-| 30028 | Jailbreak | runner | event |  |  |  |
-| 30029 | Overclock | runner | event |  |  |  |
+| 30028 | Jailbreak | runner | event | yes | yes | RunState.onSuccessEffect resolves before the breach, per CR §11.4 Success ordering |
+| 30029 | Overclock | runner | event | yes | yes | hosted-credits-only-for-this-run simplified to plain credits (see RULES_QUESTIONS) |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware | yes | yes |  |
 | 30032 | Mayfly | runner | program | yes | yes | AI breaker (no subtype filter); self-trashes on run-complete |

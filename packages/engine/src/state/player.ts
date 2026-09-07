@@ -50,6 +50,8 @@ export interface RunnerState extends PlayerStateCommon {
   setAside: InstanceId[];
   /** Reset to false at the start of every Runner turn — several cards key off "if you made a successful run this turn" (Carmen, Marjanah). */
   madeSuccessfulRunThisTurn: boolean;
+  /** Every server a run was initiated against this turn (regardless of outcome) — reset at the start of every Runner turn. Red Team: "a central server you have not run this turn". */
+  ranServersThisTurn: ServerId[];
 }
 
 export function maxHandSize(player: CorpState | RunnerState): number {
