@@ -70,10 +70,12 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
 
           const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
           const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
+          const eventAccessCount = typeof event["accessCount"] === "number" ? event["accessCount"] : undefined;
           const result = resolveEffect(current, trigger.effect, {
             selfId: cardId,
             ...(eventCardId ? { eventCardId } : {}),
             ...(eventServerId ? { eventServerId } : {}),
+            ...(eventAccessCount !== undefined ? { eventAccessCount } : {}),
           });
           current = result.state;
           allEvents.push(...result.events);

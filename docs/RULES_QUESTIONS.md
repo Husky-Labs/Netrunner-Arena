@@ -231,3 +231,44 @@ Format per entry:
   "onRunEndEffect" set at run-approach time (so it survives independently
   of the card's own installed/rezzed status), tracking "stole agenda" via
   the already-added `RunState.stoleAgendaDuringRun`.
+
+## Ansel 1.0 / Brân 1.0's "may install ... from HQ or Archives" subroutines are no-ops
+
+- **Where:** `packages/engine/src/cards/30038-ansel-1-0.ts`, `packages/engine/src/cards/30039-bran-1-0.ts`
+- **Rule:** Ansel 1.0: "You may install 1 card from HQ or Archives."
+  Brân 1.0: "You may install 1 piece of ice from HQ or Archives directly
+  inward from this ice, ignoring all costs."
+- **What we implemented:** neither is implemented — both subroutines
+  resolve as a no-op. Building a generic "Corp may install a card from a
+  choice of zones, for free, into a Corp-chosen destination (with, for
+  Brân, a specific array-position insertion)" primitive was judged
+  disproportionate to these two subroutines alone; every other "may
+  install" case scripted this session was Runner-side (installFreeFromGrip)
+  where the destination is always "the rig" and needs no server/position
+  choice — the Corp side is genuinely more complex (agenda/asset need a
+  remote root, ice needs a specific server and, for Brân, a specific
+  position within it).
+- **Why conservative:** under-delivers rather than installing into a
+  guessed-wrong server or position.
+- **Status:** open — would need a Corp-side counterpart to
+  `installFreeFromGrip`/`installFreeGripCard` (effects/resolve.ts) that
+  also handles destination-server choice and, for ice, insertion position.
+
+## Bioroid ice's self-break ability (Ansel 1.0, Brân 1.0)
+
+- **Where:** `packages/engine/src/cards/types.ts` (`BreakAbility.selfBreak`),
+  `packages/engine/src/actions/breaker.ts`, `packages/engine/src/actions/legal.ts`
+- **Rule:** CR: Bioroid ice has its own "Lose [click]: break 1 subroutine
+  on this ice. Only the Runner can use this ability." — a break ability
+  that belongs to the ice card itself, not a Runner-installed icebreaker.
+- **What we implemented:** extended `BreakAbility.cost` to include
+  `{clicks: number}` and added a `selfBreak` flag so the "breaker" can be
+  the currently-encountered ice's own instance id (an installed
+  `server-ice` card) rather than requiring `rig-program` zone, skipping
+  the normal strength gate entirely (bioroid breaking isn't
+  strength-based). `legalActions` now includes the current ice itself in
+  the break/pump candidate list during Encounter Ice, not just the
+  Runner's rig.
+- **Status:** resolved — this is a real mechanic, not a simplification;
+  documented here since it's a genuine architectural extension worth a
+  future reader knowing about.

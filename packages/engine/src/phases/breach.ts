@@ -141,12 +141,13 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
   if (!card) return { state, events: [] };
   const def = getCard(card.code);
   const events: GameEvent[] = [{ kind: "accessed", cardId }];
+  const withCount = state.run ? { ...state, run: { ...state.run, accessCount: state.run.accessCount + 1 } } : state;
 
   // Traps fire on access regardless of rez/facedown status — accessing
   // reveals the card either way (spec §7.3's example is Urtica Cipher).
   const onAccess = getCardScript(card.code)?.onAccess;
   if (onAccess) {
-    const result = resolveEffect(state, onAccess, { selfId: cardId });
+    const result = resolveEffect(withCount, onAccess, { selfId: cardId });
     events.push(...result.events);
     const next = result.state;
     if (next.winner !== null || next.run === null || next.run.phase === "run-ends") {
@@ -155,7 +156,7 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
     return accessCardEffects(next, cardId, def, events);
   }
 
-  return accessCardEffects(state, cardId, def, events);
+  return accessCardEffects(withCount, cardId, def, events);
 }
 
 function accessCardEffects(
@@ -165,7 +166,13 @@ function accessCardEffects(
   events: GameEvent[]
 ): { state: GameState; events: GameEvent[] } {
   if (def.typeCode === "agenda") {
-    // CR §7.2.3: the Runner MUST steal an accessed agenda — not optional.
+    // CR §7.2.3: the Runner MUST steal an accessed agenda — not optional —
+    // unless something (e.g. Ansel 1.0) is currently preventing it, in
+    // which case the agenda is simply left where it is.
+    if (state.run?.cannotStealOrTrashThisRun) {
+      events.push({ kind: "steal-prevented", cardId });
+      return { state, events };
+    }
     let next = moveCard(state, cardId, { kind: "runner-score" });
     next = { ...next, runner: { ...next.runner, agendaPoints: next.runner.agendaPoints + def.agendaPoints } };
     if (next.run) next = { ...next, run: { ...next.run, stoleAgendaDuringRun: true } };
@@ -175,8 +182,9 @@ function accessCardEffects(
 
   const trashCost = "trashCost" in def ? def.trashCost : null;
   const options: string[] = [];
-  if (trashCost !== null && trashCost !== undefined) options.push("trash");
-  if (findUsableCarnivore(state)) options.push("trash-via-carnivore");
+  const trashAllowed = !state.run?.cannotStealOrTrashThisRun;
+  if (trashAllowed && trashCost !== null && trashCost !== undefined) options.push("trash");
+  if (trashAllowed && findUsableCarnivore(state)) options.push("trash-via-carnivore");
   if (options.length > 0) {
     options.push("skip");
     const prompt: Prompt = {

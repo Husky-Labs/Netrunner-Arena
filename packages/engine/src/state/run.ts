@@ -40,6 +40,10 @@ export interface RunState {
   onSuccessSelfId: InstanceId | null;
   /** True once any agenda has been stolen during this run — surfaced on the `run-complete` event (AMAZE Amusements: "if the Runner stole any agendas during that run"). Tracked on the run itself, not the card, since AMAZE Amusements' own "Persistent" text needs this to survive the card being trashed mid-access — see docs/RULES_QUESTIONS.md for the simplification actually implemented. */
   stoleAgendaDuringRun: boolean;
+  /** How many cards have been accessed so far this run — surfaced on the `run-complete` event. Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run". */
+  accessCount: number;
+  /** Ansel 1.0: "The Runner cannot steal or trash Corp cards for the remainder of this run." Checked by the breach's steal and pay-to-trash logic. */
+  cannotStealOrTrashThisRun: boolean;
 }
 
 /**

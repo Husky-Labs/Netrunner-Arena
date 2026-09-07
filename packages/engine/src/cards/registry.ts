@@ -27,6 +27,10 @@ import funhouse from "./30054-funhouse.js";
 import publicTrail from "./30057-public-trail.js";
 import malapertDataVault from "./30066-malapert-data-vault.js";
 import amazeAmusements from "./30058-amaze-amusements.js";
+import zahyaSadeghi from "./30010-zahya-sadeghi.js";
+import taoSalonga from "./30019-tao-salonga.js";
+import ansel10 from "./30038-ansel-1-0.js";
+import bran10 from "./30039-bran-1-0.js";
 import creativeCommission from "./30020-creative-commission.js";
 import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
@@ -145,6 +149,10 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     publicTrail,
     malapertDataVault,
     amazeAmusements,
+    zahyaSadeghi,
+    taoSalonga,
+    ansel10,
+    bran10,
   ].map((script) => [script.code, script])
 );
 

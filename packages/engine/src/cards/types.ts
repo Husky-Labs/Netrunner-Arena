@@ -10,8 +10,8 @@ export interface Subroutine {
 }
 
 export interface BreakAbility {
-  /** Either credits (normal icebreakers) or the source card's own hosted virus counters (e.g. Botulus). */
-  cost: { credits: number } | { virusCounters: number };
+  /** Credits (normal icebreakers), the source card's own hosted virus counters (e.g. Botulus), or clicks (Bioroid ice breaking its own subroutines — e.g. Ansel 1.0, Brân 1.0). */
+  cost: { credits: number } | { virusCounters: number } | { clicks: number };
   /** Subtypes this ability's subroutines-broken must belong to; undefined = any. */
   subtypeFilter?: readonly string[];
   /** How many unbroken (matching) subroutines one use of this ability breaks. */
@@ -24,6 +24,14 @@ export interface BreakAbility {
    * currently being encountered — they aren't "Interface ->" icebreakers.
    */
   requiresHostedOnCurrentIce?: boolean;
+  /**
+   * A Bioroid ice's own "Lose [click]: break 1 subroutine on this ice"
+   * ability (CR: "only the Runner can use this ability") — the "breaker"
+   * IS the ice itself (an installed `server-ice` card, not a Runner rig
+   * program), and it skips the normal strength gate; it's only usable
+   * while this exact ice is the one currently being encountered.
+   */
+  selfBreak?: boolean;
 }
 
 export interface PumpAbility {

@@ -51,7 +51,10 @@ function legalRunActions(state: GameState, side: Side): Action[] {
   if (run.phase === "encounter-ice" && side === "runner") {
     const iceId = currentEncounterIce(state);
     if (iceId) {
-      for (const breakerId of state.runner.rig.programs) {
+      // Bioroid ice can break its own subroutines against the Runner's
+      // clicks (e.g. Ansel 1.0, Brân 1.0) — the "breaker" candidate set
+      // includes the ice itself, not just the Runner's rig.
+      for (const breakerId of [...state.runner.rig.programs, iceId]) {
         const script = getCardScript(state.cards[breakerId]!.code);
         script?.breakAbilities?.forEach((_, abilityIndex) => {
           if (!canBreakSubroutines(state, breakerId, abilityIndex)) {

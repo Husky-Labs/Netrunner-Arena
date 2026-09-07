@@ -34,9 +34,14 @@ function getBreakAbility(
   abilityIndex: number
 ): { breaker: CardInstance; ability: BreakAbility } | null {
   const breaker = state.cards[breakerId];
-  if (!breaker || breaker.zone.kind !== "rig-program") return null;
+  if (!breaker) return null;
   const ability = getCardScript(breaker.code)?.breakAbilities?.[abilityIndex];
-  return ability ? { breaker, ability } : null;
+  if (!ability) return null;
+  // Bioroid ice's own "Lose [click]: break 1 subroutine on this ice" — the
+  // "breaker" is the ice itself (installed on the Corp's side), not a
+  // Runner rig program.
+  if (ability.selfBreak) return breaker.zone.kind === "server-ice" ? { breaker, ability } : null;
+  return breaker.zone.kind === "rig-program" ? { breaker, ability } : null;
 }
 
 function getPumpAbility(
@@ -59,14 +64,18 @@ export function canBreakSubroutines(state: GameState, breakerId: InstanceId, abi
 
   if (found.ability.requiresHostedOnCurrentIce) {
     if (found.breaker.hostedOn !== iceId) return { message: "Must be hosted on the ice being encountered" };
+  } else if (found.ability.selfBreak) {
+    if (breakerId !== iceId) return { message: "Must be the ice currently being encountered" };
   } else if (effectiveBreakerStrength(state, breakerId) < effectiveStrength(state, iceId)) {
     return { message: "Icebreaker strength is too low to interface with this ice" };
   }
 
   if ("credits" in found.ability.cost) {
     if (state.runner.credits < effectiveCreditCost(state, found.ability)) return { message: "Cannot afford" };
-  } else {
+  } else if ("virusCounters" in found.ability.cost) {
     if (found.breaker.counters.virus < found.ability.cost.virusCounters) return { message: "Not enough hosted virus counters" };
+  } else {
+    if (state.runner.clicks < found.ability.cost.clicks) return { message: "Not enough clicks" };
   }
   if (eligibleSubroutines(state, iceId, found.ability.subtypeFilter).length === 0) {
     return { message: "No eligible subroutines to break" };
@@ -86,19 +95,23 @@ export function applyBreakSubroutines(
   const toBreak = eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
   const existing = state.run!.brokenSubroutines[iceId] ?? [];
 
-  let next: GameState =
-    "credits" in found.ability.cost
-      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - effectiveCreditCost(state, found.ability) } }
-      : {
-          ...state,
-          cards: {
-            ...state.cards,
-            [breakerId]: {
-              ...found.breaker,
-              counters: { ...found.breaker.counters, virus: found.breaker.counters.virus - found.ability.cost.virusCounters },
-            },
-          },
-        };
+  let next: GameState;
+  if ("credits" in found.ability.cost) {
+    next = { ...state, runner: { ...state.runner, credits: state.runner.credits - effectiveCreditCost(state, found.ability) } };
+  } else if ("virusCounters" in found.ability.cost) {
+    next = {
+      ...state,
+      cards: {
+        ...state.cards,
+        [breakerId]: {
+          ...found.breaker,
+          counters: { ...found.breaker.counters, virus: found.breaker.counters.virus - found.ability.cost.virusCounters },
+        },
+      },
+    };
+  } else {
+    next = { ...state, runner: { ...state.runner, clicks: state.runner.clicks - found.ability.cost.clicks } };
+  }
   next = { ...next, run: { ...next.run!, brokenSubroutines: { ...next.run!.brokenSubroutines, [iceId]: [...existing, ...toBreak] } } };
   return { state: next, events: [{ kind: "subroutines-broken", iceId, breakerId, indices: toBreak }] };
 }

@@ -27,6 +27,8 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     onSuccessEffect: null,
     onSuccessSelfId: null,
     stoleAgendaDuringRun: false,
+    accessCount: 0,
+    cannotStealOrTrashThisRun: false,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -135,7 +137,15 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
       };
       return {
         state: next,
-        events: [{ kind: "run-complete", successful: run.successful, serverId: run.attackedServer, stoleAgenda: run.stoleAgendaDuringRun }],
+        events: [
+          {
+            kind: "run-complete",
+            successful: run.successful,
+            serverId: run.attackedServer,
+            stoleAgenda: run.stoleAgendaDuringRun,
+            accessCount: run.accessCount,
+          },
+        ],
       };
     }
   }

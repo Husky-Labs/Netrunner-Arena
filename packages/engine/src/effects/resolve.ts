@@ -20,6 +20,8 @@ export interface EffectContext {
   eventCardId?: InstanceId;
   /** The server a trigger's event happened in/against, if it carried one (e.g. "scored" now carries the agenda's source server) — e.g. Malapert Data Vault: "whenever you score an agenda from the root of THIS SERVER". */
   eventServerId?: ServerId;
+  /** A numeric amount carried by the triggering event, if any (e.g. "run-complete"'s accessCount) — e.g. Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run". */
+  eventAccessCount?: number;
   /**
    * Set only by `resolveUnbrokenSubroutines` (phases/run.ts) when resolving
    * one subroutine's effect. Lets the `choice` effect distinguish "this
@@ -151,6 +153,8 @@ function startRunFromEffect(
     onSuccessEffect: onSuccess ?? null,
     onSuccessSelfId: onSuccessSelfId ?? null,
     stoleAgendaDuringRun: false,
+    accessCount: 0,
+    cannotStealOrTrashThisRun: false,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -551,6 +555,52 @@ export function resolveEffect(
       const shuffled = shuffle(next.corp.rd, next.rng);
       next = { ...next, rng: shuffled.state, corp: { ...next.corp, rd: shuffled.result } };
       return { state: next, events: [{ kind: "revealed", cardId }, { kind: "moved-to-hq", cardId }] };
+    }
+    case "gainCreditsEqualToEventAccessCount": {
+      const amount = context.eventAccessCount ?? 0;
+      return { state: gainCredits(state, effect.side, amount), events: [{ kind: "gained-credits", side: effect.side, amount }] };
+    }
+    case "swapRandomTwoInstalledIce": {
+      const allIce: { id: InstanceId; serverId: ServerId; index: number }[] = [];
+      for (const [serverId, server] of Object.entries(state.corp.servers)) {
+        server.ice.forEach((id, index) => allIce.push({ id, serverId: serverId as ServerId, index }));
+      }
+      if (allIce.length < 2) return { state, events: [] };
+      const draw1 = nextInt(state.rng, allIce.length);
+      const first = allIce[draw1.value]!;
+      const remaining = allIce.filter((_, i) => i !== draw1.value);
+      const draw2 = nextInt(draw1.state, remaining.length);
+      const second = remaining[draw2.value]!;
+
+      const servers = { ...state.corp.servers };
+      if (first.serverId === second.serverId) {
+        const arr = [...servers[first.serverId]!.ice];
+        arr[first.index] = second.id;
+        arr[second.index] = first.id;
+        servers[first.serverId] = { ...servers[first.serverId]!, ice: arr };
+      } else {
+        const arrA = [...servers[first.serverId]!.ice];
+        const arrB = [...servers[second.serverId]!.ice];
+        arrA[first.index] = second.id;
+        arrB[second.index] = first.id;
+        servers[first.serverId] = { ...servers[first.serverId]!, ice: arrA };
+        servers[second.serverId] = { ...servers[second.serverId]!, ice: arrB };
+      }
+      const next: GameState = {
+        ...state,
+        rng: draw2.state,
+        corp: { ...state.corp, servers },
+        cards: {
+          ...state.cards,
+          [first.id]: { ...state.cards[first.id]!, zone: { kind: "server-ice", serverId: second.serverId } },
+          [second.id]: { ...state.cards[second.id]!, zone: { kind: "server-ice", serverId: first.serverId } },
+        },
+      };
+      return { state: next, events: [{ kind: "ice-swapped", cardIds: [first.id, second.id] }] };
+    }
+    case "preventStealAndTrashForRun": {
+      if (!state.run) return { state, events: [] };
+      return { state: { ...state, run: { ...state.run, cannotStealOrTrashThisRun: true } }, events: [] };
     }
     case "choice": {
       const prompt: Prompt = {

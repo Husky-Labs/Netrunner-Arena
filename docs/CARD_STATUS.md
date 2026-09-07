@@ -15,7 +15,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30007 | Fermenter | runner | program | yes | yes |  |
 | 30008 | Leech | runner | program | yes | yes |  |
 | 30009 | Cookbook | runner | resource | yes | yes | "may" simplified to always (see RULES_QUESTIONS) |
-| 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity |  |  |  |
+| 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity | yes | yes | new RunState.accessCount + eventAccessCount context; "may" always happens |
 | 30011 | Mutual Favor | runner | event | yes | yes | which stack icebreaker found is randomized; "may install" always happens if eligible |
 | 30012 | Tread Lightly | runner | event | yes | yes | runEffect + RunState.rezCostModifier wired into ice rez cost |
 | 30013 | Docklands Pass | runner | hardware | yes | yes | special-cased in phases/breach.ts alongside Carnivore |
@@ -24,7 +24,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
 | 30018 | Red Team | runner | resource | yes | yes | real choice among eligible centrals via runEffect("centralNotRunThisTurn") |
-| 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
+| 30019 | Tāo Salonga: Telepresence Magician | runner | identity | yes | yes | new swapRandomTwoInstalledIce effect; which 2 ice randomized |
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
 | 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
@@ -43,8 +43,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
 | 30036 | Luminal Transubstantiation | corp | agenda | yes | yes | static-effects layer built (M6 follow-up): scoring lock via CorpState.cannotScoreThisTurn |
 | 30037 | Nico Campaign | corp | asset | yes | yes |  |
-| 30038 | Ansel 1.0 | corp | ice |  |  |  |
-| 30039 | Brân 1.0 | corp | ice |  |  |  |
+| 30038 | Ansel 1.0 | corp | ice | yes | yes | new BreakAbility.selfBreak (Bioroid click-cost self-break); "may install" subroutine simplified to no-op (see RULES_QUESTIONS) |
+| 30039 | Brân 1.0 | corp | ice | yes | yes | Bioroid self-break; "may install ice... directly inward" subroutine simplified to no-op (see RULES_QUESTIONS) |
 | 30040 | Seamless Launch | corp | operation | yes | yes | target among eligible cards randomized (see RULES_QUESTIONS) |
 | 30041 | Sprint | corp | operation | yes | yes | which 2 HQ cards shuffled back is randomized (see RULES_QUESTIONS) |
 | 30042 | Manegarm Skunkworks | corp | upgrade | yes | yes | endRunUnlessRunnerPaysClicksOrCredits: real choice, unaffordable paths omitted |

@@ -15,9 +15,10 @@ function titleOf(view: PlayerView, cardId: InstanceId): string {
   return getCard(card.code as CardCode).title;
 }
 
-function costLabel(cost: { credits: number } | { virusCounters: number }): string {
+function costLabel(cost: { credits: number } | { virusCounters: number } | { clicks: number }): string {
   if ("credits" in cost) return `${cost.credits}c`;
-  return `${cost.virusCounters} virus counter${cost.virusCounters === 1 ? "" : "s"}`;
+  if ("virusCounters" in cost) return `${cost.virusCounters} virus counter${cost.virusCounters === 1 ? "" : "s"}`;
+  return `${cost.clicks} [click]`;
 }
 
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */

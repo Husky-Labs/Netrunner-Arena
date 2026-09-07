@@ -168,4 +168,10 @@ export type Effect =
   /** Funhouse's subroutine: "Give the Runner 1 tag unless they pay X credits." Omits the "pay" option entirely if unaffordable — the tag then always applies. */
   | { kind: "giveTagUnlessRunnerPays"; tagAmount: number; credits: number }
   /** Malapert Data Vault: "search R&D for 1 non-agenda card and reveal it (shuffle R&D after), add it to HQ." "May" always happens if eligible (see docs/RULES_QUESTIONS.md); which non-agenda card is found is randomized. */
-  | { kind: "searchRDForNonAgendaToHQ" };
+  | { kind: "searchRDForNonAgendaToHQ" }
+  /** Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run" — reads `EffectContext.eventAccessCount`, populated from the triggering event (e.g. run-complete). */
+  | { kind: "gainCreditsEqualToEventAccessCount"; side: Side }
+  /** Tāo Salonga: "you may swap 2 installed pieces of ice." Which 2 is randomized (see docs/RULES_QUESTIONS.md); no-op with fewer than 2 ice installed anywhere. */
+  | { kind: "swapRandomTwoInstalledIce" }
+  /** Ansel 1.0: "The Runner cannot steal or trash Corp cards for the remainder of this run." No-op if no run is active. */
+  | { kind: "preventStealAndTrashForRun" };
