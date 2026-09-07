@@ -26,6 +26,7 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     breach: null,
     onSuccessEffect: null,
     onSuccessSelfId: null,
+    stoleAgendaDuringRun: false,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -59,7 +60,7 @@ function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { stat
   for (let i = 0; i < subroutines.length; i++) {
     if (broken.has(i)) continue;
     events.push({ kind: "subroutine-resolved", iceId, index: i });
-    const result = resolveEffect(current, subroutines[i]!.effect, { selfId: iceId });
+    const result = resolveEffect(current, subroutines[i]!.effect, { selfId: iceId, midSubroutineResolution: true });
     current = result.state;
     events.push(...result.events);
     if (current.run?.phase === "run-ends" || current.pendingPrompt !== null) return { state: current, events };
@@ -132,7 +133,10 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
         run: null,
         runner: run.successful ? { ...state.runner, madeSuccessfulRunThisTurn: true } : state.runner,
       };
-      return { state: next, events: [{ kind: "run-complete", successful: run.successful, serverId: run.attackedServer }] };
+      return {
+        state: next,
+        events: [{ kind: "run-complete", successful: run.successful, serverId: run.attackedServer, stoleAgenda: run.stoleAgendaDuringRun }],
+      };
     }
   }
 }

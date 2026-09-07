@@ -9,6 +9,7 @@ export type Condition =
   | { kind: "hqNonEmpty" }
   | { kind: "archivesFaceDownNonEmpty" }
   | { kind: "madeSuccessfulRunThisTurn" }
+  | { kind: "madeSuccessfulRunLastTurn" }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Tranquilizer's "if there are 3 or more hosted virus counters". */
   | { kind: "selfVirusCounterAtLeast"; amount: number }
   /** Reads the credit counter count off the *source* card — e.g. "when it is empty" (Nico Campaign, Telework Contract, Regolith Mining License). */
@@ -19,6 +20,8 @@ export type Condition =
   | { kind: "selfProtectingRemote" }
   /** True if there's an active run whose target is the server the *source* card (ice or root) is installed in — e.g. "whenever the Runner approaches this server" (Manegarm Skunkworks, Anoetic Void), paired with the `run-approached-server` event window. */
   | { kind: "selfServerIsRunTarget" }
+  /** True if the triggering event's server (`EffectContext.eventServerId`) matches the server the *source* card is installed in — e.g. Malapert Data Vault: "whenever you score an agenda from the root of THIS SERVER". */
+  | { kind: "selfServerEqualsEventServer" }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -161,4 +164,8 @@ export type Effect =
    * the cost are affordable; which HQ cards are trashed is randomized (see
    * docs/RULES_QUESTIONS.md).
    */
-  | { kind: "corpMayPayAndTrashHQToEndRun"; credits: number; trashCount: number };
+  | { kind: "corpMayPayAndTrashHQToEndRun"; credits: number; trashCount: number }
+  /** Funhouse's subroutine: "Give the Runner 1 tag unless they pay X credits." Omits the "pay" option entirely if unaffordable — the tag then always applies. */
+  | { kind: "giveTagUnlessRunnerPays"; tagAmount: number; credits: number }
+  /** Malapert Data Vault: "search R&D for 1 non-agenda card and reveal it (shuffle R&D after), add it to HQ." "May" always happens if eligible (see docs/RULES_QUESTIONS.md); which non-agenda card is found is randomized. */
+  | { kind: "searchRDForNonAgendaToHQ" };

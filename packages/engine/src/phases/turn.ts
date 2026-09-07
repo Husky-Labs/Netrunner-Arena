@@ -47,6 +47,10 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
       const next: GameState = {
         ...clearAllCardFlags(state),
         corp: { ...state.corp, clicks: CORP_CLICKS_PER_TURN, agendaPointsScoredThisTurn: 0, cannotScoreThisTurn: false },
+        // Snapshot BEFORE the Runner's next turn resets it — Public Trail:
+        // "play only if the Runner made a successful run during their last
+        // turn" needs this to still reflect the turn that just ended.
+        runner: { ...state.runner, madeSuccessfulRunLastTurn: state.runner.madeSuccessfulRunThisTurn },
         turn: { ...state.turn, phase: "corp-draw" },
       };
       return { state: next, events: [{ kind: "turn-begins", side: "corp", turnNumber: state.turn.turnNumber }] };
@@ -84,7 +88,12 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
     case "runner-turn-begin": {
       const next: GameState = {
         ...clearAllCardFlags(state),
-        runner: { ...state.runner, clicks: RUNNER_CLICKS_PER_TURN, madeSuccessfulRunThisTurn: false, ranServersThisTurn: [] },
+        runner: {
+          ...state.runner,
+          clicks: RUNNER_CLICKS_PER_TURN,
+          madeSuccessfulRunThisTurn: false,
+          ranServersThisTurn: [],
+        },
         turn: { activePlayer: "runner", turnNumber: state.turn.turnNumber + 1, phase: "runner-action" },
       };
       return { state: next, events: [{ kind: "turn-begins", side: "runner", turnNumber: next.turn.turnNumber }] };

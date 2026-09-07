@@ -4,7 +4,6 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
 import { resolveAccessTrashDecision } from "../phases/breach.js";
-import { currentEncounterIce } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
 /**
@@ -43,7 +42,7 @@ export function applyResolvePrompt(
     return resolveAccessTrashDecision(state, cardId, optionId);
   }
 
-  if (prompt.kind === "effect-choice") {
+  if (prompt.kind === "effect-choice" || prompt.kind === "effect-choice-subroutine") {
     const options = prompt.options as readonly { id: string; effect: Effect }[];
     const chosen = options.find((o) => o.id === optionId);
     if (!chosen) return { state, events: [], error: { message: "Must choose one of the offered options" } };
@@ -54,16 +53,16 @@ export function applyResolvePrompt(
     next = result.state;
     const events = [...result.events];
 
-    // If this choice paused a subroutine's resolution (its source is the
-    // ice currently being encountered) and nothing else is pending, the
-    // encounter is over — transition to Movement the same way
-    // applyContinueEncounter's own tail does. This assumes the choice was
-    // the LAST subroutine needing resolution on this ice; a future card
-    // that chains more subroutines after a mid-resolution choice would
-    // need this to resume resolveUnbrokenSubroutines from the next index
-    // instead — not needed by any card scripted so far (see
-    // docs/RULES_QUESTIONS.md).
-    if (next.run?.phase === "encounter-ice" && next.pendingPrompt === null && prompt.source && currentEncounterIce(next) === prompt.source) {
+    // If this choice paused a subroutine's resolution (a distinct prompt
+    // kind — see effects/resolve.ts's EffectContext.midSubroutineResolution)
+    // and nothing else is pending, the encounter is over — transition to
+    // Movement the same way applyContinueEncounter's own tail does. This
+    // assumes the choice was the LAST subroutine needing resolution on
+    // this ice; a future card that chains more subroutines after a
+    // mid-resolution choice would need this to resume
+    // resolveUnbrokenSubroutines from the next index instead — not needed
+    // by any card scripted so far (see docs/RULES_QUESTIONS.md).
+    if (prompt.kind === "effect-choice-subroutine" && next.run?.phase === "encounter-ice" && next.pendingPrompt === null) {
       next = { ...next, run: { ...next.run, phase: "movement", strengthBoosts: {} } };
     }
 

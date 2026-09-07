@@ -70,6 +70,7 @@ export function applyScore(state: GameState, cardId: InstanceId): { state: GameS
   const card = state.cards[cardId]!;
   const def = getCard(card.code);
   if (def.typeCode !== "agenda") throw new Error("unreachable: canScore already checked typeCode");
+  const sourceServerId = card.zone.kind === "server-root" ? card.zone.serverId : null;
   let next = moveCard(state, cardId, { kind: "corp-score" });
   next = {
     ...next,
@@ -80,5 +81,5 @@ export function applyScore(state: GameState, cardId: InstanceId): { state: GameS
       agendaPointsScoredThisTurn: next.corp.agendaPointsScoredThisTurn + def.agendaPoints,
     },
   };
-  return { state: next, events: [{ kind: "scored", cardId, agendaPoints: def.agendaPoints }] };
+  return { state: next, events: [{ kind: "scored", cardId, agendaPoints: def.agendaPoints, serverId: sourceServerId }] };
 }

@@ -113,7 +113,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
     if (state.pendingPrompt.kind === "access-trash-decision") {
       return (state.pendingPrompt.options as string[]).map((optionId) => ({ type: "resolve-prompt", optionId }));
     }
-    if (state.pendingPrompt.kind === "effect-choice") {
+    if (state.pendingPrompt.kind === "effect-choice" || state.pendingPrompt.kind === "effect-choice-subroutine") {
       return (state.pendingPrompt.options as { id: string }[]).map((option) => ({ type: "resolve-prompt", optionId: option.id }));
     }
     return [];

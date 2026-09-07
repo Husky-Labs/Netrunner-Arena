@@ -208,3 +208,26 @@ Format per entry:
   multi-select prompt (a further generalization beyond the existing
   `choice` effect, which only supports selecting exactly one option) to
   implement properly.
+
+## AMAZE Amusements' "Persistent" (survives being trashed mid-access) not modeled
+
+- **Where:** `packages/engine/src/cards/30058-amaze-amusements.ts`
+- **Rule:** "Persistent -> Whenever a run on this server ends, if the
+  Runner stole any agendas during that run, give the Runner 2 tags. (If
+  the Runner trashes this card while accessing it, this ability still
+  applies for the remainder of this run.)"
+- **What we implemented:** an ordinary trigger, which requires the card to
+  still be installed and rezzed when the run ends (spec §6.6/CR §4.3.5's
+  normal active-card rule). If the Runner pays to trash AMAZE Amusements
+  while accessing it mid-run, the trigger will NOT fire for the rest of
+  that run, unlike the printed text.
+- **Why conservative:** this is a narrow, deliberate interaction (the
+  Runner has to specifically choose to trash this exact card while
+  accessing it) — under-applying the tag penalty in that one case, rather
+  than building a bespoke run-scoped "ghost trigger that outlives being
+  trashed" mechanism for a single card's keyword.
+- **Status:** open — would need something like `RunState.onSuccessEffect`
+  (already built for Jailbreak/Conduit/Red Team) generalized to an
+  "onRunEndEffect" set at run-approach time (so it survives independently
+  of the card's own installed/rezzed status), tracking "stole agenda" via
+  the already-added `RunState.stoleAgendaDuringRun`.

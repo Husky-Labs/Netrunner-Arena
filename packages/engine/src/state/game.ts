@@ -156,6 +156,7 @@ export function newGame(setup: GameSetup): GameState {
     rig: { programs: [], hardware: [], resources: [] },
     setAside: [],
     madeSuccessfulRunThisTurn: false,
+    madeSuccessfulRunLastTurn: false,
     ranServersThisTurn: [],
   };
 

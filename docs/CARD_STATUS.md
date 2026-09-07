@@ -59,11 +59,11 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf) |
-| 30054 | Funhouse | corp | ice |  |  |  |
+| 30054 | Funhouse | corp | ice | yes | yes | "approached" trigger + giveTagUnlessRunnerPays; genuine choice-vs-trigger disambiguation bug found and fixed here |
 | 30055 | Ping | corp | ice | yes | yes | rez-tag trigger added; "during a run against this server" always true for ice rez in this engine |
 | 30056 | Predictive Planogram | corp | operation | yes | yes | modal choice simplified: untagged always picks credits (see RULES_QUESTIONS) |
-| 30057 | Public Trail | corp | operation |  |  |  |
-| 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
+| 30057 | Public Trail | corp | operation | yes | yes | new RunnerState.madeSuccessfulRunLastTurn snapshot, taken at corp-turn-begin |
+| 30058 | AMAZE Amusements | corp | upgrade | yes | yes | "Persistent" (survives being trashed mid-access) simplified away (see RULES_QUESTIONS) |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
 | 30061 | Clearinghouse | corp | asset | yes | yes | real choice via new meatDamagePerSelfAdvancementCounter effect |
@@ -71,7 +71,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30063 | Pharos | corp | ice | yes | yes | strengthModifier static via new selfAdvancementCounterAtLeast condition |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |
 | 30065 | Retribution | corp | operation | yes | yes | playCondition (tagged) implemented; target among program/hardware randomized (see RULES_QUESTIONS) |
-| 30066 | Malapert Data Vault | corp | upgrade |  |  |  |
+| 30066 | Malapert Data Vault | corp | upgrade | yes | yes | "scored" event now carries serverId; new selfServerEqualsEventServer condition |
 | 30067 | Offworld Office | corp | agenda | yes | yes |  |
 | 30068 | Orbital Superiority | corp | agenda | yes | yes |  |
 | 30069 | Send a Message | corp | agenda | yes | yes | rezRandomUnrezzedIceIgnoringCost; "may" always happens |

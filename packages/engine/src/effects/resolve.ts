@@ -18,6 +18,19 @@ export interface EffectContext {
   selfId?: InstanceId;
   /** The subject of the event a trigger fired on (e.g. the card that was just installed) — set only when resolving a TriggeredAbility.effect. */
   eventCardId?: InstanceId;
+  /** The server a trigger's event happened in/against, if it carried one (e.g. "scored" now carries the agenda's source server) — e.g. Malapert Data Vault: "whenever you score an agenda from the root of THIS SERVER". */
+  eventServerId?: ServerId;
+  /**
+   * Set only by `resolveUnbrokenSubroutines` (phases/run.ts) when resolving
+   * one subroutine's effect. Lets the `choice` effect distinguish "this
+   * choice paused mid-subroutine-resolution" (needs `applyResolvePrompt` to
+   * transition the run onward once answered) from "this choice came from
+   * an unrelated trigger that merely happens to fire while the same ice is
+   * being encountered" (e.g. Funhouse's own "when encountered" trigger) —
+   * checking only whether the prompt's source equals the current ice isn't
+   * enough, since both cases can have that be true.
+   */
+  midSubroutineResolution?: boolean;
 }
 
 export function evaluateCondition(state: GameState, condition: Condition, context: EffectContext = {}): boolean {
@@ -36,6 +49,8 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return state.corp.archivesFaceDown.length > 0;
     case "madeSuccessfulRunThisTurn":
       return state.runner.madeSuccessfulRunThisTurn;
+    case "madeSuccessfulRunLastTurn":
+      return state.runner.madeSuccessfulRunLastTurn;
     case "selfVirusCounterAtLeast": {
       const virus = (context.selfId ? state.cards[context.selfId]?.counters.virus : 0) ?? 0;
       return virus >= condition.amount;
@@ -59,6 +74,13 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return Object.entries(state.corp.servers).some(
         ([serverId, server]) =>
           serverId === state.run!.attackedServer && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
+      );
+    }
+    case "selfServerEqualsEventServer": {
+      if (!context.selfId || !context.eventServerId) return false;
+      return Object.entries(state.corp.servers).some(
+        ([serverId, server]) =>
+          serverId === context.eventServerId && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
       );
     }
     case "not":
@@ -128,6 +150,7 @@ function startRunFromEffect(
     breach: null,
     onSuccessEffect: onSuccess ?? null,
     onSuccessSelfId: onSuccessSelfId ?? null,
+    stoleAgendaDuringRun: false,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -511,10 +534,30 @@ export function resolveEffect(
       options.push({ id: "decline", label: "Decline", effect: { kind: "sequence", effects: [] } });
       return resolveEffect(state, { kind: "choice", side: "corp", options }, context);
     }
+    case "giveTagUnlessRunnerPays": {
+      const options: { id: string; label: string; effect: Effect }[] = [];
+      if (state.runner.credits >= effect.credits) {
+        options.push({ id: "pay", label: `Pay ${effect.credits} credits`, effect: { kind: "loseCredits", side: "runner", amount: effect.credits } });
+      }
+      options.push({ id: "take-tag", label: `Take ${effect.tagAmount} tag`, effect: { kind: "giveTag", amount: effect.tagAmount } });
+      return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
+    }
+    case "searchRDForNonAgendaToHQ": {
+      const eligible = state.corp.rd.filter((id) => getCard(state.cards[id]!.code).typeCode !== "agenda");
+      if (eligible.length === 0) return { state, events: [] };
+      const draw = nextInt(state.rng, eligible.length);
+      const cardId = eligible[draw.value]!;
+      let next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "hq" });
+      const shuffled = shuffle(next.corp.rd, next.rng);
+      next = { ...next, rng: shuffled.state, corp: { ...next.corp, rd: shuffled.result } };
+      return { state: next, events: [{ kind: "revealed", cardId }, { kind: "moved-to-hq", cardId }] };
+    }
     case "choice": {
       const prompt: Prompt = {
         player: effect.side,
-        kind: "effect-choice",
+        // A distinct kind for a choice that paused mid-subroutine-
+        // resolution — see EffectContext.midSubroutineResolution's comment.
+        kind: context.midSubroutineResolution ? "effect-choice-subroutine" : "effect-choice",
         options: effect.options,
         min: 1,
         max: 1,

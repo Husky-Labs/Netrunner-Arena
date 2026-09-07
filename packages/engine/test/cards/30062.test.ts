@@ -14,7 +14,7 @@ describe("30062 Ballista", () => {
   it("presents a genuine Corp choice when left unbroken, not an auto-resolved effect", () => {
     const s = apply(encounterBallista(), { type: "continue-encounter" });
     expect(s.error).toBeUndefined();
-    expect(s.state.pendingPrompt?.kind).toBe("effect-choice");
+    expect(s.state.pendingPrompt?.kind).toBe("effect-choice-subroutine");
     expect(s.state.pendingPrompt?.player).toBe("corp");
     expect(s.state.run?.phase).toBe("encounter-ice"); // still mid-encounter until the Corp answers
     const options = s.state.pendingPrompt!.options as { id: string }[];

@@ -168,6 +168,7 @@ function accessCardEffects(
     // CR §7.2.3: the Runner MUST steal an accessed agenda — not optional.
     let next = moveCard(state, cardId, { kind: "runner-score" });
     next = { ...next, runner: { ...next.runner, agendaPoints: next.runner.agendaPoints + def.agendaPoints } };
+    if (next.run) next = { ...next, run: { ...next.run, stoleAgendaDuringRun: true } };
     events.push({ kind: "stolen", cardId, agendaPoints: def.agendaPoints });
     return { state: next, events };
   }

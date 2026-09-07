@@ -1,7 +1,7 @@
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState } from "../state/game.js";
-import type { InstanceId } from "../state/ids.js";
+import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 import { updateCard } from "../state/zones.js";
 import { resolveEffect } from "./resolve.js";
@@ -69,7 +69,12 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
           if (trigger.once === "turn" && card.flags[usedFlag]) continue;
 
           const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
-          const result = resolveEffect(current, trigger.effect, eventCardId ? { selfId: cardId, eventCardId } : { selfId: cardId });
+          const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
+          const result = resolveEffect(current, trigger.effect, {
+            selfId: cardId,
+            ...(eventCardId ? { eventCardId } : {}),
+            ...(eventServerId ? { eventServerId } : {}),
+          });
           current = result.state;
           allEvents.push(...result.events);
           queue.push(...result.events);
