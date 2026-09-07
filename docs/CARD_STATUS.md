@@ -47,7 +47,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30039 | Brân 1.0 | corp | ice |  |  |  |
 | 30040 | Seamless Launch | corp | operation | yes | yes | target among eligible cards randomized (see RULES_QUESTIONS) |
 | 30041 | Sprint | corp | operation | yes | yes | which 2 HQ cards shuffled back is randomized (see RULES_QUESTIONS) |
-| 30042 | Manegarm Skunkworks | corp | upgrade |  |  |  |
+| 30042 | Manegarm Skunkworks | corp | upgrade | yes | yes | endRunUnlessRunnerPaysClicksOrCredits: real choice, unaffordable paths omitted |
 | 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
 | 30044 | Longevity Serum | corp | agenda | yes | yes | "trash any number from HQ" simplified to 0 (see RULES_QUESTIONS); Archives->R&D shuffle randomized |
 | 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap |
@@ -55,7 +55,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30047 | Karunā | corp | ice | yes | yes | extra mid-encounter jack-out window simplified away (see file comment) |
 | 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
 | 30049 | Neurospike | corp | operation | yes | yes |  |
-| 30050 | Anoetic Void | corp | upgrade |  |  |  |
+| 30050 | Anoetic Void | corp | upgrade | yes | yes | corpMayPayAndTrashHQToEndRun: real choice, offered only if fully affordable |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf) |
@@ -66,7 +66,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
-| 30061 | Clearinghouse | corp | asset |  |  |  |
+| 30061 | Clearinghouse | corp | asset | yes | yes | real choice via new meatDamagePerSelfAdvancementCounter effect |
 | 30062 | Ballista | corp | ice | yes | yes | real Corp choice via the new `choice` effect; "which program" among 2+ still randomized |
 | 30063 | Pharos | corp | ice | yes | yes | strengthModifier static via new selfAdvancementCounterAtLeast condition |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |

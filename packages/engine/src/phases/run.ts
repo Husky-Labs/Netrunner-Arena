@@ -81,7 +81,7 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
   switch (run.phase) {
     case "initiation": {
       const phase = run.approachIndex >= 0 ? "approach-ice" : "movement";
-      return { state: { ...state, run: { ...run, phase } }, events: [] };
+      return { state: { ...state, run: { ...run, phase } }, events: [{ kind: "run-approached-server", serverId: run.attackedServer }] };
     }
     case "approach-ice": {
       const iceId = currentIce(state);

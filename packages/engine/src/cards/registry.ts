@@ -20,6 +20,9 @@ import mutualFavor from "./30011-mutual-favor.js";
 import longevitySerum from "./30044-longevity-serum.js";
 import sendAMessage from "./30069-send-a-message.js";
 import spinDoctor from "./30053-spin-doctor.js";
+import clearinghouse from "./30061-clearinghouse.js";
+import manegarmSkunkworks from "./30042-manegarm-skunkworks.js";
+import anoeticVoid from "./30050-anoetic-void.js";
 import creativeCommission from "./30020-creative-commission.js";
 import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
@@ -131,6 +134,9 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     longevitySerum,
     sendAMessage,
     spinDoctor,
+    clearinghouse,
+    manegarmSkunkworks,
+    anoeticVoid,
   ].map((script) => [script.code, script])
 );
 

@@ -1,0 +1,39 @@
+import { asCardCode } from "@netrunner/data";
+import type { CardScript } from "./types.js";
+
+/**
+ * Clearinghouse (Asset - Hostile, cost 0, trash 3). Printed text: "You can
+ * advance this asset. When your turn begins, you may trash this asset to
+ * do 1 meat damage for each hosted advancement counter."
+ *
+ * "You can advance this asset" needs no extra scripting — any installed
+ * Corp card is already a legal advance target (see actions/misc.ts's
+ * `canAdvance`). The "may trash for damage" is a genuine strategic
+ * decision (destroying your own board for a damage swing, not a costless
+ * "always good" choice), so it uses the real `choice` effect rather than
+ * always-happens.
+ */
+const clearinghouse: CardScript = {
+  code: asCardCode("30061"),
+  triggers: [
+    {
+      window: "turn-begins",
+      side: "corp",
+      matchEvent: { side: "corp" },
+      effect: {
+        kind: "choice",
+        side: "corp",
+        options: [
+          {
+            id: "trash-for-damage",
+            label: "Trash for meat damage",
+            effect: { kind: "sequence", effects: [{ kind: "meatDamagePerSelfAdvancementCounter", base: 0 }, { kind: "trashSelf" }] },
+          },
+          { id: "keep", label: "Keep it installed", effect: { kind: "sequence", effects: [] } },
+        ],
+      },
+    },
+  ],
+};
+
+export default clearinghouse;

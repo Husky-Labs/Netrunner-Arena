@@ -17,6 +17,8 @@ export type Condition =
   | { kind: "selfAdvancementCounterAtLeast"; amount: number }
   /** True if the *source* card (an installed piece of ice) is protecting a remote server — e.g. Palisade's "+2 strength while protecting a remote server". */
   | { kind: "selfProtectingRemote" }
+  /** True if there's an active run whose target is the server the *source* card (ice or root) is installed in — e.g. "whenever the Runner approaches this server" (Manegarm Skunkworks, Anoetic Void), paired with the `run-approached-server` event window. */
+  | { kind: "selfServerIsRunTarget" }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -34,6 +36,8 @@ export type Effect =
   | { kind: "netDamageThenEndRunIfOddCost"; amount: number }
   /** `base` plus 1 per advancement counter on the *source* card (EffectContext.selfId) — e.g. Urtica Cipher. */
   | { kind: "netDamagePerSelfAdvancementCounter"; base: number }
+  /** `base` plus 1 per advancement counter on the *source* card — e.g. Clearinghouse's "1 meat damage for each hosted advancement counter". */
+  | { kind: "meatDamagePerSelfAdvancementCounter"; base: number }
   | { kind: "meatDamage"; amount: number }
   | { kind: "drawCards"; side: Side; amount: number }
   | { kind: "gainClicks"; side: Side; amount: number }
@@ -142,4 +146,19 @@ export type Effect =
       /** Sets the resulting run's `RunState.rezCostModifier` — e.g. Tread Lightly: "the rez cost of each piece of ice is increased by 3 credits" during that run. */
       rezCostModifier?: number;
       onSuccess?: Effect;
-    };
+    }
+  /**
+   * Manegarm Skunkworks: "end the run unless they either spend [click]
+   * [click] or pay X credits." A real Runner choice — "decline and end
+   * the run" is always offered even if a payment path is affordable (the
+   * Runner might prefer to just bail); an unaffordable payment path is
+   * left off the option list entirely rather than offered and rejected.
+   */
+  | { kind: "endRunUnlessRunnerPaysClicksOrCredits"; clicks: number; credits: number }
+  /**
+   * Anoetic Void: "you may pay X credits and trash Y cards from HQ. If you
+   * do, end the run." A real Corp choice, offered only when both parts of
+   * the cost are affordable; which HQ cards are trashed is randomized (see
+   * docs/RULES_QUESTIONS.md).
+   */
+  | { kind: "corpMayPayAndTrashHQToEndRun"; credits: number; trashCount: number };

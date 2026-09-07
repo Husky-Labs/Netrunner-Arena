@@ -54,6 +54,13 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
         ([serverId, server]) => serverId.startsWith("remote-") && server.ice.includes(context.selfId!)
       );
     }
+    case "selfServerIsRunTarget": {
+      if (!context.selfId || !state.run) return false;
+      return Object.entries(state.corp.servers).some(
+        ([serverId, server]) =>
+          serverId === state.run!.attackedServer && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
+      );
+    }
     case "not":
       return !evaluateCondition(state, condition.condition, context);
   }
@@ -188,6 +195,10 @@ export function resolveEffect(
     }
     case "meatDamage":
       return dealDamage(state, effect.amount);
+    case "meatDamagePerSelfAdvancementCounter": {
+      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
+      return dealDamage(state, effect.base + advancement);
+    }
     case "drawCards":
       return effect.side === "corp" ? drawForCorp(state, effect.amount) : drawForRunner(state, effect.amount);
     case "gainClicks": {
@@ -469,6 +480,36 @@ export function resolveEffect(
         },
       }));
       return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
+    }
+    case "endRunUnlessRunnerPaysClicksOrCredits": {
+      const options: { id: string; label: string; effect: Effect }[] = [];
+      if (state.runner.clicks >= effect.clicks) {
+        options.push({ id: "pay-clicks", label: `Spend ${effect.clicks} [click]`, effect: { kind: "loseClicks", side: "runner", amount: effect.clicks } });
+      }
+      if (state.runner.credits >= effect.credits) {
+        options.push({ id: "pay-credits", label: `Pay ${effect.credits} credits`, effect: { kind: "loseCredits", side: "runner", amount: effect.credits } });
+      }
+      options.push({ id: "decline", label: "End the run", effect: { kind: "endTheRun" } });
+      return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
+    }
+    case "corpMayPayAndTrashHQToEndRun": {
+      const options: { id: string; label: string; effect: Effect }[] = [];
+      if (state.corp.credits >= effect.credits && state.corp.hq.length >= effect.trashCount) {
+        options.push({
+          id: "pay",
+          label: `Pay ${effect.credits}c, trash ${effect.trashCount} from HQ, end the run`,
+          effect: {
+            kind: "sequence",
+            effects: [
+              { kind: "loseCredits", side: "corp", amount: effect.credits },
+              { kind: "trashRandomFromHQ", count: effect.trashCount },
+              { kind: "endTheRun" },
+            ],
+          },
+        });
+      }
+      options.push({ id: "decline", label: "Decline", effect: { kind: "sequence", effects: [] } });
+      return resolveEffect(state, { kind: "choice", side: "corp", options }, context);
     }
     case "choice": {
       const prompt: Prompt = {
