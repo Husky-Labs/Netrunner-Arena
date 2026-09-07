@@ -27,6 +27,7 @@ export function collectZoneMembership(state: GameState): Map<InstanceId, string[
     for (const id of server.ice) record(id, `corp.servers.${serverId}.ice`);
     for (const id of server.root) record(id, `corp.servers.${serverId}.root`);
   }
+  for (const id of state.corp.setAside) record(id, "corp.setAside");
 
   record(state.runner.identity, "runner.identity");
   for (const id of state.runner.stack) record(id, "runner.stack");

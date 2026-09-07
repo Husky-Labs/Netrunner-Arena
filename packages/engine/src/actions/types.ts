@@ -1,0 +1,36 @@
+import type { InstanceId, ServerId } from "../state/ids.js";
+import type { GameState } from "../state/game.js";
+
+/**
+ * Where the Corp installs a card (CR §8.5.2a-d). Ignored for Runner installs
+ * — Runner cards go straight to the matching rig row, no destination choice.
+ */
+export type InstallDestination = { serverId: ServerId } | { newRemote: true };
+
+export type Action =
+  | { type: "click-credit" }
+  | { type: "click-draw" }
+  | { type: "click-install"; cardId: InstanceId; destination?: InstallDestination }
+  | { type: "click-advance"; cardId: InstanceId }
+  | { type: "click-trash-resource"; targetId: InstanceId }
+  | { type: "click-remove-tag" }
+  | { type: "click-purge" }
+  | { type: "play"; cardId: InstanceId }
+  | { type: "rez"; cardId: InstanceId }
+  | { type: "score"; cardId: InstanceId }
+  | { type: "resolve-prompt"; optionId: string | null };
+
+export interface RuleViolation {
+  message: string;
+}
+
+export interface GameEvent {
+  kind: string;
+  [key: string]: unknown;
+}
+
+export interface ApplyResult {
+  state: GameState;
+  events: GameEvent[];
+  error?: RuleViolation;
+}

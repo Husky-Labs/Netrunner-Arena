@@ -78,8 +78,8 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
     const viewB = view(stateB, "runner");
     const hqCodesA = stateA.corp.hq.map((id) => viewA.cards[id]!.code);
     const hqCodesB = stateB.corp.hq.map((id) => viewB.cards[id]!.code);
-    expect(hqCodesA).toEqual([null, null, null, null, null]);
-    expect(hqCodesB).toEqual([null, null, null, null, null]);
+    expect(hqCodesA).toEqual(hqCodesA.map(() => null));
+    expect(hqCodesB).toEqual(hqCodesB.map(() => null));
   });
 
   it("keeps advancement counters visible even on a hidden card (they're public tokens)", () => {

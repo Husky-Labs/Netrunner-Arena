@@ -1,5 +1,8 @@
 import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
-import type { GameSetup } from "../../src/state/game.js";
+import { newCardInstance } from "../../src/state/card.js";
+import type { GameSetup, GameState } from "../../src/state/game.js";
+import { allocateInstanceId, type InstanceId } from "../../src/state/ids.js";
+import type { Side } from "../../src/state/side.js";
 
 const CORP_IDENTITY = asCardCode("30077"); // The Syndicate (tutorial, no ability)
 const RUNNER_IDENTITY = asCardCode("30076"); // The Catalyst (tutorial, no ability)
@@ -31,4 +34,23 @@ export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): Ga
     },
     ...overrides,
   };
+}
+
+/**
+ * Test-only: drops a specific card straight into HQ/the grip, bypassing the
+ * shuffle. Card scripts don't exist yet (M5), so tests need a direct way to
+ * get a known card into hand to exercise install/play/rez/score mechanics.
+ */
+export function putInHand(state: GameState, side: Side, code: string): { state: GameState; cardId: InstanceId } {
+  const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
+  const zone = side === "corp" ? ({ kind: "hq" } as const) : ({ kind: "grip" } as const);
+  const card = newCardInstance(id, asCardCode(code), zone);
+  const next: GameState = {
+    ...state,
+    nextInstanceSeq: nextSeq,
+    cards: { ...state.cards, [id]: card },
+    corp: side === "corp" ? { ...state.corp, hq: [...state.corp.hq, id] } : state.corp,
+    runner: side === "runner" ? { ...state.runner, grip: [...state.runner.grip, id] } : state.runner,
+  };
+  return { state: next, cardId: id };
 }

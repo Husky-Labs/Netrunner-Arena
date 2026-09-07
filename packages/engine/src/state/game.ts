@@ -1,4 +1,5 @@
 import { getCard, type CardCode } from "@netrunner/data";
+import { advance, type TurnPhase } from "../phases/turn.js";
 import { newCardInstance, type CardInstance, type ZoneRef } from "./card.js";
 import { allocateInstanceId, type InstanceId, type ServerId } from "./ids.js";
 import { BASE_MEMORY_UNITS, STARTING_CREDITS, STARTING_HAND_SIZE, type CorpState, type RunnerState } from "./player.js";
@@ -15,7 +16,7 @@ export interface GameState {
   version: number;
   rng: RngState;
   nextInstanceSeq: number;
-  turn: { activePlayer: Side; turnNumber: number; phase: string };
+  turn: { activePlayer: Side; turnNumber: number; phase: TurnPhase };
   corp: CorpState;
   runner: RunnerState;
   /** Normalized store — every CardInstance in the game, keyed by id. Zone arrays elsewhere hold ids into this table. */
@@ -128,6 +129,7 @@ export function newGame(setup: GameSetup): GameState {
     scoreArea: [],
     servers,
     nextRemoteSeq: 0,
+    setAside: [],
   };
 
   const runner: RunnerState = {
@@ -151,11 +153,11 @@ export function newGame(setup: GameSetup): GameState {
     setAside: [],
   };
 
-  return {
+  const initial: GameState = {
     version: GAME_STATE_VERSION,
     rng,
     nextInstanceSeq: alloc.nextSeq,
-    turn: { activePlayer: "corp", turnNumber: 1, phase: "not-started" },
+    turn: { activePlayer: "corp", turnNumber: 1, phase: "corp-turn-begin" },
     corp,
     runner,
     cards,
@@ -163,4 +165,8 @@ export function newGame(setup: GameSetup): GameState {
     pendingPrompt: null,
     winner: null,
   };
+  // CR §5.6.1: the Corp's draw phase (gain clicks, mandatory draw) happens
+  // automatically before the action phase — run the system phases forward
+  // so a freshly-dealt game already has 3 clicks and its first card drawn.
+  return advance(initial).state;
 }

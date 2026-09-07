@@ -5,6 +5,8 @@ export const BASE_MAX_HAND_SIZE = 5;
 export const BASE_MEMORY_UNITS = 4;
 export const STARTING_CREDITS = 5;
 export const STARTING_HAND_SIZE = 5;
+export const CORP_CLICKS_PER_TURN = 3;
+export const RUNNER_CLICKS_PER_TURN = 4;
 
 interface PlayerStateCommon {
   credits: number;
@@ -27,6 +29,7 @@ export interface CorpState extends PlayerStateCommon {
   scoreArea: InstanceId[];
   servers: Record<ServerId, Server>;
   nextRemoteSeq: number;
+  setAside: InstanceId[];
 }
 
 export interface RunnerState extends PlayerStateCommon {

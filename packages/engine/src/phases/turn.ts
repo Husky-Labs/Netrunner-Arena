@@ -1,0 +1,130 @@
+import { drawForCorp } from "../actions/draw.js";
+import type { GameEvent } from "../actions/types.js";
+import type { GameState } from "../state/game.js";
+import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, maxHandSize } from "../state/player.js";
+import type { Prompt } from "../state/prompt.js";
+
+/**
+ * Named phases, transcribed from CR §11.2 (Corp turn) / §11.3 (Runner turn):
+ * corp-turn-begin -> corp-draw -> corp-action -> corp-discard ->
+ * runner-turn-begin -> runner-action -> runner-discard -> corp-turn-begin (loop).
+ *
+ * "-action" phases are the only ones requiring a player decision under
+ * normal play; every other phase is deterministic system behavior that
+ * `advance()` below runs through automatically. `turnNumber` increments once
+ * per player-turn (so Corp's 2nd turn is turnNumber 3, Runner's 2nd is 4).
+ */
+export type TurnPhase =
+  | "corp-turn-begin"
+  | "corp-draw"
+  | "corp-action"
+  | "corp-discard"
+  | "runner-turn-begin"
+  | "runner-action"
+  | "runner-discard"
+  | "game-over";
+
+function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[] } | null {
+  switch (state.turn.phase) {
+    case "corp-turn-begin": {
+      const next: GameState = {
+        ...state,
+        corp: { ...state.corp, clicks: CORP_CLICKS_PER_TURN },
+        turn: { ...state.turn, phase: "corp-draw" },
+      };
+      return { state: next, events: [{ kind: "turn-begins", side: "corp", turnNumber: state.turn.turnNumber }] };
+    }
+    case "corp-draw": {
+      const drawn = drawForCorp(state, 1);
+      if (drawn.state.winner !== null) {
+        return { state: { ...drawn.state, turn: { ...drawn.state.turn, phase: "game-over" } }, events: drawn.events };
+      }
+      const next: GameState = { ...drawn.state, turn: { ...drawn.state.turn, phase: "corp-action" } };
+      return { state: next, events: drawn.events };
+    }
+    case "corp-action": {
+      // CR §5.4.2: the action phase ends once the player has no clicks left.
+      if (state.corp.clicks > 0) return null;
+      const next: GameState = { ...state, turn: { ...state.turn, phase: "corp-discard" } };
+      return { state: next, events: [] };
+    }
+    case "corp-discard": {
+      const excess = state.corp.hq.length - maxHandSize(state.corp);
+      if (excess <= 0) {
+        const next: GameState = { ...state, turn: { ...state.turn, phase: "runner-turn-begin" } };
+        return { state: next, events: [] };
+      }
+      const prompt: Prompt = {
+        player: "corp",
+        kind: "discard-to-hand-size",
+        options: state.corp.hq,
+        min: 1,
+        max: 1,
+        source: null,
+      };
+      return { state: { ...state, pendingPrompt: prompt }, events: [{ kind: "discard-required", side: "corp", excess }] };
+    }
+    case "runner-turn-begin": {
+      const next: GameState = {
+        ...state,
+        runner: { ...state.runner, clicks: RUNNER_CLICKS_PER_TURN },
+        turn: { activePlayer: "runner", turnNumber: state.turn.turnNumber + 1, phase: "runner-action" },
+      };
+      return { state: next, events: [{ kind: "turn-begins", side: "runner", turnNumber: next.turn.turnNumber }] };
+    }
+    case "runner-action": {
+      if (state.runner.clicks > 0) return null;
+      const next: GameState = { ...state, turn: { ...state.turn, phase: "runner-discard" } };
+      return { state: next, events: [] };
+    }
+    case "runner-discard": {
+      const excess = state.runner.grip.length - maxHandSize(state.runner);
+      if (excess <= 0) {
+        const next: GameState = {
+          ...state,
+          turn: { activePlayer: "corp", turnNumber: state.turn.turnNumber + 1, phase: "corp-turn-begin" },
+        };
+        return { state: next, events: [] };
+      }
+      const prompt: Prompt = {
+        player: "runner",
+        kind: "discard-to-hand-size",
+        options: state.runner.grip,
+        min: 1,
+        max: 1,
+        source: null,
+      };
+      return {
+        state: { ...state, pendingPrompt: prompt },
+        events: [{ kind: "discard-required", side: "runner", excess }],
+      };
+    }
+    case "game-over":
+      return null;
+  }
+}
+
+/**
+ * Runs the state forward through every deterministic system phase until it
+ * reaches a player-actionable phase, a pending prompt, or game over. Called
+ * at the end of every `apply()` so each call corresponds to one meaningful
+ * player decision, with every intervening system step captured in `events`.
+ */
+export function advance(state: GameState): { state: GameState; events: GameEvent[] } {
+  let current = state;
+  const events: GameEvent[] = [];
+  // Bound the loop defensively — a real game can never cycle through system
+  // phases indefinitely without a player action or a prompt intervening.
+  for (let i = 0; i < 10_000; i++) {
+    if (current.winner !== null || current.pendingPrompt !== null) break;
+    const step = runPhaseStep(current);
+    if (step === null) break;
+    current = step.state;
+    events.push(...step.events);
+  }
+  return { state: current, events };
+}
+
+export function isCorpTurn(state: GameState): boolean {
+  return state.turn.activePlayer === "corp";
+}

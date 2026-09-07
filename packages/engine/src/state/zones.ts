@@ -1,0 +1,156 @@
+import type { CardInstance, ZoneRef } from "./card.js";
+import type { GameState } from "./game.js";
+import type { InstanceId } from "./ids.js";
+import { newCentralServer, newRemoteServer, type Server } from "./server.js";
+import type { RemoteId, ServerId } from "./ids.js";
+
+export function getZoneIds(state: GameState, zone: ZoneRef): readonly InstanceId[] {
+  switch (zone.kind) {
+    case "hq":
+      return state.corp.hq;
+    case "rd":
+      return state.corp.rd;
+    case "archives":
+      return zone.faceup ? state.corp.archivesFaceUp : state.corp.archivesFaceDown;
+    case "corp-score":
+      return state.corp.scoreArea;
+    case "server-ice":
+      return getServer(state, zone.serverId).ice;
+    case "server-root":
+      return getServer(state, zone.serverId).root;
+    case "stack":
+      return state.runner.stack;
+    case "grip":
+      return state.runner.grip;
+    case "heap":
+      return state.runner.heap;
+    case "runner-score":
+      return state.runner.scoreArea;
+    case "rig-program":
+      return state.runner.rig.programs;
+    case "rig-hardware":
+      return state.runner.rig.hardware;
+    case "rig-resource":
+      return state.runner.rig.resources;
+    case "set-aside":
+      return zone.side === "corp" ? state.corp.setAside : state.runner.setAside;
+    case "identity":
+      return [zone.side === "corp" ? state.corp.identity : state.runner.identity];
+  }
+}
+
+export function getServer(state: GameState, serverId: ServerId): Server {
+  const server = state.corp.servers[serverId];
+  if (!server) throw new Error(`Unknown server: ${serverId}`);
+  return server;
+}
+
+/** Immutably replaces the id list for `zone`. Not valid for "identity" zones (identities never move). */
+export function withZoneIds(state: GameState, zone: ZoneRef, ids: InstanceId[]): GameState {
+  switch (zone.kind) {
+    case "hq":
+      return { ...state, corp: { ...state.corp, hq: ids } };
+    case "rd":
+      return { ...state, corp: { ...state.corp, rd: ids } };
+    case "archives":
+      return zone.faceup
+        ? { ...state, corp: { ...state.corp, archivesFaceUp: ids } }
+        : { ...state, corp: { ...state.corp, archivesFaceDown: ids } };
+    case "corp-score":
+      return { ...state, corp: { ...state.corp, scoreArea: ids } };
+    case "server-ice":
+      return withServer(state, zone.serverId, (s) => ({ ...s, ice: ids }));
+    case "server-root":
+      return withServer(state, zone.serverId, (s) => ({ ...s, root: ids }));
+    case "stack":
+      return { ...state, runner: { ...state.runner, stack: ids } };
+    case "grip":
+      return { ...state, runner: { ...state.runner, grip: ids } };
+    case "heap":
+      return { ...state, runner: { ...state.runner, heap: ids } };
+    case "runner-score":
+      return { ...state, runner: { ...state.runner, scoreArea: ids } };
+    case "rig-program":
+      return { ...state, runner: { ...state.runner, rig: { ...state.runner.rig, programs: ids } } };
+    case "rig-hardware":
+      return { ...state, runner: { ...state.runner, rig: { ...state.runner.rig, hardware: ids } } };
+    case "rig-resource":
+      return { ...state, runner: { ...state.runner, rig: { ...state.runner.rig, resources: ids } } };
+    case "set-aside":
+      return zone.side === "corp"
+        ? { ...state, corp: { ...state.corp, setAside: ids } }
+        : { ...state, runner: { ...state.runner, setAside: ids } };
+    case "identity":
+      throw new Error("Identities never change zones");
+  }
+}
+
+export function withServer(state: GameState, serverId: ServerId, update: (s: Server) => Server): GameState {
+  const server = getServer(state, serverId);
+  return {
+    ...state,
+    corp: { ...state.corp, servers: { ...state.corp.servers, [serverId]: update(server) } },
+  };
+}
+
+/** Creates a new remote server and returns its id alongside the updated state. */
+export function createRemoteServer(state: GameState): { state: GameState; remoteId: RemoteId } {
+  const remoteId: RemoteId = `remote-${state.corp.nextRemoteSeq}`;
+  const nextState: GameState = {
+    ...state,
+    corp: {
+      ...state.corp,
+      nextRemoteSeq: state.corp.nextRemoteSeq + 1,
+      servers: { ...state.corp.servers, [remoteId]: newRemoteServer(remoteId) },
+    },
+  };
+  return { state: nextState, remoteId };
+}
+
+/** Removes a remote server once it holds no ice and no root cards (spec §5.1). */
+export function destroyEmptyRemoteIfNeeded(state: GameState, serverId: ServerId): GameState {
+  if (!serverId.startsWith("remote-")) return state;
+  const server = state.corp.servers[serverId];
+  if (!server || server.ice.length > 0 || server.root.length > 0) return state;
+  const rest = Object.fromEntries(
+    Object.entries(state.corp.servers).filter(([id]) => id !== serverId)
+  ) as Record<ServerId, Server>;
+  return { ...state, corp: { ...state.corp, servers: rest } };
+}
+
+/**
+ * Moves a card instance to a new zone, removing it from its current zone
+ * array and appending it to the new one (at the end — callers needing a
+ * specific position, e.g. outermost ice, must reorder afterward).
+ */
+export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): GameState {
+  const card = state.cards[id];
+  if (!card) throw new Error(`Unknown card instance: ${id}`);
+  const oldZone = card.zone;
+  let next = state;
+  if (oldZone.kind !== "identity") {
+    next = withZoneIds(
+      next,
+      oldZone,
+      getZoneIds(next, oldZone).filter((existing) => existing !== id)
+    );
+  }
+  next = withZoneIds(next, newZone, [...getZoneIds(next, newZone), id]);
+  next = { ...next, cards: { ...next.cards, [id]: { ...next.cards[id]!, zone: newZone } } };
+  if (oldZone.kind === "server-ice" || oldZone.kind === "server-root") {
+    next = destroyEmptyRemoteIfNeeded(next, oldZone.serverId);
+  }
+  return next;
+}
+
+export function updateCard(
+  state: GameState,
+  id: InstanceId,
+  update: (card: CardInstance) => CardInstance
+): GameState {
+  const card = state.cards[id];
+  if (!card) throw new Error(`Unknown card instance: ${id}`);
+  return { ...state, cards: { ...state.cards, [id]: update(card) } };
+}
+
+export { newCentralServer };

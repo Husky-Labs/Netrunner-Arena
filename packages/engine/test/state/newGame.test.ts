@@ -10,15 +10,18 @@ describe("newGame (CR §1.6 setup)", () => {
     expect(state.runner.credits).toBe(STARTING_CREDITS);
   });
 
-  it("deals a 5-card opening hand to each player", () => {
+  it("deals a 5-card opening hand, then the Corp's mandatory draw runs automatically", () => {
+    // newGame() runs the system phases forward to the first decision point
+    // (CR §5.6.1: draw phase is automatic) — so HQ already has the extra card.
     const state = newGame(testSetup());
-    expect(state.corp.hq.length).toBe(5);
+    expect(state.corp.hq.length).toBe(6);
     expect(state.runner.grip.length).toBe(5);
+    expect(state.turn.phase).toBe("corp-action");
   });
 
   it("puts the remaining deck into R&D / the Stack", () => {
     const state = newGame(testSetup({}, 40));
-    expect(state.corp.rd.length).toBe(35);
+    expect(state.corp.rd.length).toBe(34);
     expect(state.runner.stack.length).toBe(35);
   });
 
@@ -28,11 +31,11 @@ describe("newGame (CR §1.6 setup)", () => {
     expect(state.turn.turnNumber).toBe(1);
   });
 
-  it("gives the Runner base memory units and no clicks/tags/damage yet", () => {
+  it("gives the Corp their 3 clicks and the Runner base memory units, no tags/damage yet", () => {
     const state = newGame(testSetup());
     expect(state.runner.memoryUnits.available).toBe(BASE_MEMORY_UNITS);
     expect(state.runner.memoryUnits.used).toBe(0);
-    expect(state.corp.clicks).toBe(0);
+    expect(state.corp.clicks).toBe(3);
     expect(state.runner.clicks).toBe(0);
     expect(state.corp.tags).toBe(0);
     expect(state.runner.tags).toBe(0);
@@ -78,7 +81,7 @@ describe("newGame (CR §1.6 setup)", () => {
   it("mulligan reshuffles and redraws a fresh opening hand", () => {
     const noMulligan = newGame(testSetup({ seed: 42, mulligan: { corp: false, runner: false } }));
     const withMulligan = newGame(testSetup({ seed: 42, mulligan: { corp: true, runner: false } }));
-    expect(withMulligan.corp.hq.length).toBe(5);
+    expect(withMulligan.corp.hq.length).toBe(6);
     // Same seed + a mulligan almost certainly reshuffles to a different hand/order.
     expect(withMulligan.corp.hq).not.toEqual(noMulligan.corp.hq);
     // Mulliganing one side must not affect the other's cards.
