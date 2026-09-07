@@ -2,7 +2,7 @@ export * from "./types.js";
 export * from "./eval.js";
 export * from "./bot.js";
 export { chooseCorpAction } from "./policy/corp.js";
-export { chooseRunnerAction } from "./policy/runner.js";
+export { chooseRunnerAction, knownLethalDamage } from "./policy/runner.js";
 
 import type { Action, GameState, RngState, Side } from "@netrunner/engine";
 import { chooseCorpAction } from "./policy/corp.js";

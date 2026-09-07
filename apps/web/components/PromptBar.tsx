@@ -1,0 +1,46 @@
+"use client";
+
+import { getCard, type CardCode } from "@netrunner/data";
+import type { Action, PlayerView } from "@netrunner/engine";
+import { describeAction } from "../lib/labels";
+import { useGameStore } from "../lib/store";
+
+const PROMPT_TEXT: Record<string, string> = {
+  "discard-to-hand-size": "Choose a card to discard (over your maximum hand size).",
+  "access-trash-decision": "Pay to trash this card, or leave it?",
+};
+
+/**
+ * Prompts render as a bottom-center bar, not a blocking modal (spec §10.3)
+ * — the board stays visible and inspectable behind it.
+ */
+export function PromptBar({ view, actions }: { view: PlayerView; actions: Action[] }) {
+  const prompt = view.pendingPrompt;
+  if (!prompt || actions.length === 0) return null;
+
+  const sourceCard = prompt.source ? view.cards[prompt.source] : null;
+  const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
+
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center p-4">
+      <div className="flex max-w-2xl flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
+        <div className="flex flex-col">
+          <span className="text-sm font-semibold text-accent">{PROMPT_TEXT[prompt.kind] ?? prompt.kind.replace(/-/g, " ")}</span>
+          {sourceTitle && <span className="text-xs text-[#9aa3b8]">{sourceTitle}</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {actions.map((action, i) => (
+            <button
+              key={i}
+              type="button"
+              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
+              onClick={() => useGameStore.getState().requestAction(action)}
+            >
+              {describeAction(view, action)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

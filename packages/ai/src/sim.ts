@@ -7,7 +7,7 @@
  * lands there (spec §9.5) — not yet added to .github/workflows/ci.yml.
  */
 import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
-import { apply, legalActions, newGame, seedRng, type GameState, type Side } from "@netrunner/engine";
+import { apply, decidingSide, legalActions, newGame, seedRng, type GameState, type Side } from "@netrunner/engine";
 import { chooseGameAction } from "./index.js";
 import type { Difficulty } from "./types.js";
 
@@ -85,17 +85,17 @@ function playOneGame(seed: number, corpDifficulty: Difficulty, runnerDifficulty:
     for (let i = 0; i < MAX_DECISIONS; i++) {
       if (state.winner !== null) break;
 
-      const decidingSide: Side = state.pendingPrompt ? state.pendingPrompt.player : state.turn.activePlayer;
-      const actions = legalActions(state, decidingSide);
+      const side: Side = decidingSide(state);
+      const actions = legalActions(state, side);
       if (actions.length === 0) {
         // No legal actions for the side that needs to act is an engine bug, not a normal state.
         return { crashed: true, illegalAction: false, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
       }
 
-      const difficulty = decidingSide === "corp" ? corpDifficulty : runnerDifficulty;
-      const botRng = decidingSide === "corp" ? corpBotRng : runnerBotRng;
-      const choice = chooseGameAction(state, decidingSide, actions, difficulty, botRng);
-      if (decidingSide === "corp") corpBotRng = choice.botRng;
+      const difficulty = side === "corp" ? corpDifficulty : runnerDifficulty;
+      const botRng = side === "corp" ? corpBotRng : runnerBotRng;
+      const choice = chooseGameAction(state, side, actions, difficulty, botRng);
+      if (side === "corp") corpBotRng = choice.botRng;
       else runnerBotRng = choice.botRng;
 
       const result = apply(state, choice.action);

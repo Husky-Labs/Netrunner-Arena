@@ -25,7 +25,7 @@ import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js"
  * here keeps the "never read a raw GameState field for scoring" discipline
  * uniform across the whole AI package rather than case-by-case).
  */
-function knownLethalDamage(state: GameState, serverId: ServerId): number {
+export function knownLethalDamage(state: GameState, serverId: ServerId): number {
   const runnerView = view(state, "runner");
   const server = runnerView.corp.servers[serverId];
   if (!server) return 0;

@@ -77,6 +77,25 @@ function legalRunActions(state: GameState, side: Side): Action[] {
 }
 
 /**
+ * Whose decision is it right now? This is NOT always `state.turn.activePlayer`
+ * — a run only ever starts during the Runner's action phase, but mid-run
+ * decisions can belong to either side regardless (the Corp decides
+ * rez/no-rez during Approach Ice while it's still nominally "the Runner's
+ * turn"). Every consumer that drives the game loop (the bot-vs-bot sim
+ * harness, the web app, tests) needs this exact logic; live in one place
+ * rather than have each reimplement (and potentially get wrong) the same
+ * `pendingPrompt` / `turn.activePlayer` fallback.
+ */
+export function decidingSide(state: GameState): Side {
+  if (state.pendingPrompt) return state.pendingPrompt.player;
+  if (state.run) {
+    if (legalActions(state, "corp").length > 0) return "corp";
+    if (legalActions(state, "runner").length > 0) return "runner";
+  }
+  return state.turn.activePlayer;
+}
+
+/**
  * `legalActions` is exhaustive and authoritative (spec §3.4): anything the
  * UI can offer, and anything the AI can choose, must come from this list.
  */

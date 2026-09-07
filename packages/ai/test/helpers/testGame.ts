@@ -1,5 +1,7 @@
 import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
-import { newGame, type GameState, type Side } from "@netrunner/engine";
+import { decidingSide, newGame, type GameState } from "@netrunner/engine";
+
+export { decidingSide };
 
 const CORP_IDENTITY = asCardCode("30077");
 const RUNNER_IDENTITY = asCardCode("30076");
@@ -18,10 +20,6 @@ export function baselineGame(seed = 7): GameState {
     corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_POOL, 40) },
     runner: { identityCode: RUNNER_IDENTITY, deckCodes: buildDeck(RUNNER_POOL, 40) },
   });
-}
-
-export function decidingSide(state: GameState): Side {
-  return state.pendingPrompt ? state.pendingPrompt.player : state.turn.activePlayer;
 }
 
 export { CORP_POOL, RUNNER_POOL };
