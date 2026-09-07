@@ -76,6 +76,10 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
           if (trigger.once === "turn") {
             current = updateCard(current, cardId, (c) => ({ ...c, flags: { ...c.flags, [usedFlag]: true } }));
           }
+          // A trigger's effect can pause on a genuine player choice (spec
+          // §6.6) — stop dispatching further queued triggers until it's
+          // answered, rather than racing ahead as if nothing were pending.
+          if (current.pendingPrompt !== null) return { state: current, events: allEvents };
         }
       }
     }

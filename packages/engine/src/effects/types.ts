@@ -69,4 +69,17 @@ export type Effect =
   /** Trashes the source card itself, to whichever discard pile its owner uses. */
   | { kind: "trashSelf" }
   | { kind: "sequence"; effects: readonly Effect[] }
-  | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect };
+  | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect }
+  /**
+   * A genuine player decision among qualitatively different outcomes (spec
+   * §6.6's prompt system, generalized) — e.g. Wildcat Strike's "resolve 1 of
+   * the following of the Corp's choice", or a subroutine like Ballista's
+   * "trash 1 installed program or end the run" where the two branches are
+   * different enough that randomizing (the `trashRandom*`-style stopgap
+   * used elsewhere) would misrepresent the decision. Sets a pendingPrompt
+   * and pauses; `resolve-prompt` with the chosen option's `id` resumes by
+   * resolving that option's `effect`. Reserve this for choices that matter
+   * strategically — keep using the random-target stopgaps for "which of
+   * several symmetric targets" (see docs/RULES_QUESTIONS.md).
+   */
+  | { kind: "choice"; side: Side; options: readonly { id: string; label: string; effect: Effect }[] };

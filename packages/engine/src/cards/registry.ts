@@ -1,6 +1,8 @@
 import type { CardCode } from "@netrunner/data";
 import type { CardScript } from "./types.js";
 import rene from "./30001-rene-loup-arcemont.js";
+import wildcatStrike from "./30002-wildcat-strike.js";
+import ballista from "./30062-ballista.js";
 import creativeCommission from "./30020-creative-commission.js";
 import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
@@ -93,6 +95,8 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     seamlessLaunch,
     sprint,
     urticaCipher,
+    wildcatStrike,
+    ballista,
   ].map((script) => [script.code, script])
 );
 

@@ -35,7 +35,16 @@ function currentIce(state: GameState): InstanceId | null {
   return server.ice[run.approachIndex] ?? null;
 }
 
-/** Resolves every unbroken subroutine on `iceId`, in printed order, stopping immediately if one ends the run. */
+/**
+ * Resolves every unbroken subroutine on `iceId`, in printed order, stopping
+ * immediately if one ends the run OR sets a pendingPrompt (a genuine choice,
+ * e.g. Ballista's "trash 1 installed program or end the run" — spec §6.6:
+ * prompts are state, not callbacks, so this call simply returns with the
+ * prompt pending; `applyResolvePrompt`'s "effect-choice" branch handles
+ * transitioning the run onward once it's answered). Assumes such a choice
+ * is the last subroutine that needs resolving on this ice this encounter —
+ * see the note in promptResolve.ts.
+ */
 function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { state: GameState; events: GameEvent[] } {
   const card = state.cards[iceId];
   if (!card) return { state, events: [] };
@@ -50,7 +59,7 @@ function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { stat
     const result = resolveEffect(current, subroutines[i]!.effect, { selfId: iceId });
     current = result.state;
     events.push(...result.events);
-    if (current.run?.phase === "run-ends") return { state: current, events };
+    if (current.run?.phase === "run-ends" || current.pendingPrompt !== null) return { state: current, events };
   }
   return { state: current, events };
 }
@@ -123,7 +132,7 @@ export function applyContinueEncounter(state: GameState): { state: GameState; ev
   const iceId = currentIce(state);
   if (!iceId) return { state, events: [] };
   const resolved = resolveUnbrokenSubroutines(state, iceId);
-  if (resolved.state.run?.phase === "run-ends") return resolved;
+  if (resolved.state.run?.phase === "run-ends" || resolved.state.pendingPrompt !== null) return resolved;
   const next: GameState = { ...resolved.state, run: { ...resolved.state.run!, phase: "movement", strengthBoosts: {} } };
   return { state: next, events: resolved.events };
 }

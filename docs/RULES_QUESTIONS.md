@@ -110,3 +110,41 @@ Format per entry:
   `access-trash-decision` pattern) before relying on these cards in the AI
   evaluation (M6) or exposing them in the UI (M7) as anything other than
   "the engine picked for you."
+
+## Generic "choice" effect for genuine qualitatively-different decisions (post-M6 follow-up)
+
+- **Where:** `packages/engine/src/effects/types.ts` (`Effect` kind `"choice"`),
+  `effects/resolve.ts`, `actions/promptResolve.ts`, `actions/legal.ts`,
+  `phases/run.ts` (`resolveUnbrokenSubroutines`, `applyContinueEncounter`),
+  `effects/triggers.ts` (`fireTriggers`).
+- **Why this exists:** a human playtester found that Ballista's "trash 1
+  installed program or end the run" was doing nothing when unbroken — it
+  had zero scripting (see docs/CARD_STATUS.md history), and more generally
+  the engine had no way for a card to offer a real choice between
+  qualitatively different outcomes; only random-target stopgaps existed
+  (the entry above this one). Added a general `{kind: "choice", side,
+  options: [{id, label, effect}]}` effect: resolving it sets a
+  `pendingPrompt` (kind `"effect-choice"`) exactly like the existing
+  `discard-to-hand-size`/`access-trash-decision` prompts, and
+  `resolve-prompt` with the chosen option's `id` resumes by resolving that
+  option's `effect`.
+- **Scoping decision — no pause/resume across a subroutine chain:** if a
+  `choice` effect fires mid-`resolveUnbrokenSubroutines` (e.g. a subroutine
+  choice) and sets a prompt, the loop stops there; `applyResolvePrompt`
+  transitions the run straight to Movement once the prompt is answered,
+  the same way `applyContinueEncounter`'s own tail does. This assumes the
+  paused subroutine was the LAST one needing resolution on that ice this
+  encounter — true for every card scripted so far (Ballista has exactly
+  one subroutine). A future multi-subroutine ice whose choice isn't the
+  final subroutine would need `applyResolvePrompt` to resume
+  `resolveUnbrokenSubroutines` from the next index instead of assuming
+  completion — not built, since nothing needs it yet.
+- **When to reach for `choice` vs. the random-target stopgap above:** use
+  `choice` when the branches are strategically different in kind (trash vs.
+  end-the-run; gain credits vs. draw cards). Keep randomizing when the
+  branches are truly symmetric (which of several identical-in-kind targets
+  to hit) — building a full "choose N targets among many" UI for that case
+  remains future work per the entry above.
+- **Status:** resolved (implemented 2026-09-07) for the "which of two
+  outcomes" shape. The "choose N specific targets" shape (the entry above)
+  is still open.

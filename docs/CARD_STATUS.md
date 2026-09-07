@@ -7,7 +7,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | code | title | side | type | scripted? | tested? | notes |
 |---|---|---|---|---|---|---|
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
-| 30002 | Wildcat Strike | runner | event |  |  |  |
+| 30002 | Wildcat Strike | runner | event | yes | yes | real Corp choice via the new `choice` effect (spec §6.6) |
 | 30003 | Carnivore | runner | hardware | partial | yes | +1mu only; access-time paid ability needs a mid-access prompt hook not yet built |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
@@ -67,7 +67,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
 | 30061 | Clearinghouse | corp | asset |  |  |  |
-| 30062 | Ballista | corp | ice |  |  |  |
+| 30062 | Ballista | corp | ice | yes | yes | real Corp choice via the new `choice` effect; "which program" among 2+ still randomized |
 | 30063 | Pharos | corp | ice |  |  |  |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |
 | 30065 | Retribution | corp | operation | yes | yes | playCondition (tagged) implemented; target among program/hardware randomized (see RULES_QUESTIONS) |

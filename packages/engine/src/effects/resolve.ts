@@ -5,6 +5,7 @@ import type { GameEvent } from "../actions/types.js";
 import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
+import type { Prompt } from "../state/prompt.js";
 import { moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
 import type { Condition, Effect } from "./types.js";
@@ -231,7 +232,7 @@ export function resolveEffect(
         const result = resolveEffect(current, step, context);
         current = result.state;
         events.push(...result.events);
-        if (current.run?.phase === "run-ends" || current.winner !== null) break;
+        if (current.run?.phase === "run-ends" || current.winner !== null || current.pendingPrompt !== null) break;
       }
       return { state: current, events };
     }
@@ -275,6 +276,17 @@ export function resolveEffect(
       let next = updateCard(state, context.selfId, (c) => ({ ...c, counters: { ...c.counters, credit: 0 } }));
       next = gainCredits(next, effect.side, amount);
       return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
+    }
+    case "choice": {
+      const prompt: Prompt = {
+        player: effect.side,
+        kind: "effect-choice",
+        options: effect.options,
+        min: 1,
+        max: 1,
+        source: context.selfId ?? null,
+      };
+      return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }
     case "trashSelf": {
       if (!context.selfId) return { state, events: [] };
