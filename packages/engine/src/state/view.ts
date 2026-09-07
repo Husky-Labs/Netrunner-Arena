@@ -1,5 +1,5 @@
 import type { CardCode } from "@netrunner/data";
-import type { CardInstance, Counters, ZoneRef } from "./card.js";
+import { ownerOfZone, type CardInstance, type Counters, type ZoneRef } from "./card.js";
 import type { GameState } from "./game.js";
 import type { InstanceId } from "./ids.js";
 import type { Prompt } from "./prompt.js";
@@ -37,29 +37,6 @@ export interface PlayerView {
   corp: CorpState;
   runner: RunnerState;
   cards: Record<InstanceId, RedactedCard>;
-}
-
-function ownerOfZone(zone: ZoneRef): Side {
-  switch (zone.kind) {
-    case "hq":
-    case "rd":
-    case "archives":
-    case "corp-score":
-    case "server-ice":
-    case "server-root":
-      return "corp";
-    case "stack":
-    case "grip":
-    case "heap":
-    case "runner-score":
-    case "rig-program":
-    case "rig-hardware":
-    case "rig-resource":
-      return "runner";
-    case "set-aside":
-    case "identity":
-      return zone.side;
-  }
 }
 
 /**

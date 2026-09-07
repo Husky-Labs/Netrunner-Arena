@@ -65,7 +65,7 @@ describe("click-install (CR §8.5)", () => {
 
   it("installs a Runner program into the rig and consumes memory units", () => {
     const base = newGame(testSetup());
-    const { state, cardId } = putInHand(base, "runner", "30004"); // Botulus, cost 2, mu 1
+    const { state, cardId } = putInHand(base, "runner", "30007"); // Fermenter, cost 1, mu 1
     // It's the Corp's action phase in a fresh game; fast-forward to the Runner's turn.
     let s = state;
     for (let i = 0; i < 3; i++) s = apply(s, { type: "click-credit" }).state;
@@ -76,7 +76,7 @@ describe("click-install (CR §8.5)", () => {
     expect(result.error).toBeUndefined();
     expect(result.state.runner.rig.programs).toEqual([cardId]);
     expect(result.state.runner.memoryUnits.used).toBe(1);
-    expect(result.state.runner.credits).toBe(s.runner.credits - 2);
+    expect(result.state.runner.credits).toBe(s.runner.credits - 1);
   });
 
   it("rejects a program install that would exceed available memory", () => {
@@ -87,7 +87,7 @@ describe("click-install (CR §8.5)", () => {
     // Fill all 4 base MU with two 2-cost/2-mu-ish installs is awkward with SG's
     // pool, so directly saturate memory for this test instead.
     s = { ...s, runner: { ...s.runner, memoryUnits: { available: 4, used: 4 } } };
-    const withCard = putInHand(s, "runner", "30004");
+    const withCard = putInHand(s, "runner", "30007");
     const result = apply(withCard.state, { type: "click-install", cardId: withCard.cardId });
     expect(result.error).toBeDefined();
   });

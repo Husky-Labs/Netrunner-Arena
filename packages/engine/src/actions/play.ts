@@ -49,7 +49,7 @@ export function applyPlay(
 
   const onPlay = getCardScript(card.code)?.onPlay;
   if (onPlay) {
-    const result = resolveEffect(next, onPlay);
+    const result = resolveEffect(next, onPlay, { selfId: cardId });
     next = result.state;
     events.push(...result.events);
   }

@@ -173,9 +173,9 @@ export function newGame(setup: GameSetup): GameState {
   // start-of-game static (e.g. Haas-Bioroid: Precision Design's +1 max hand
   // size) — resolve it once here, for both sides, before anything else.
   const corpOnInstall = getCardScript(setup.corp.identityCode)?.onInstall;
-  if (corpOnInstall) initial = resolveEffect(initial, corpOnInstall).state;
+  if (corpOnInstall) initial = resolveEffect(initial, corpOnInstall, { selfId: corpIdentityId }).state;
   const runnerOnInstall = getCardScript(setup.runner.identityCode)?.onInstall;
-  if (runnerOnInstall) initial = resolveEffect(initial, runnerOnInstall).state;
+  if (runnerOnInstall) initial = resolveEffect(initial, runnerOnInstall, { selfId: runnerIdentityId }).state;
 
   // CR §5.6.1: the Corp's draw phase (gain clicks, mandatory draw) happens
   // automatically before the action phase — run the system phases forward

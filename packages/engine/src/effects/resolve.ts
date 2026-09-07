@@ -1,12 +1,21 @@
+import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState } from "../state/game.js";
-import { moveCard } from "../state/zones.js";
+import type { InstanceId } from "../state/ids.js";
+import { moveCard, updateCard } from "../state/zones.js";
 import { nextInt } from "../util/rng.js";
 import type { Condition, Effect } from "./types.js";
 
-export function evaluateCondition(state: GameState, condition: Condition): boolean {
+/** Context a handful of self-referential effects need — the source card, when resolving from one (subroutines, activated/triggered abilities on an installed card). */
+export interface EffectContext {
+  selfId?: InstanceId;
+  /** The subject of the event a trigger fired on (e.g. the card that was just installed) — set only when resolving a TriggeredAbility.effect. */
+  eventCardId?: InstanceId;
+}
+
+export function evaluateCondition(state: GameState, condition: Condition, context: EffectContext = {}): boolean {
   switch (condition.kind) {
     case "clicksRemaining": {
       const player = condition.side === "corp" ? state.corp : state.runner;
@@ -20,8 +29,12 @@ export function evaluateCondition(state: GameState, condition: Condition): boole
       return state.corp.hq.length > 0;
     case "archivesFaceDownNonEmpty":
       return state.corp.archivesFaceDown.length > 0;
+    case "selfVirusCounterAtLeast": {
+      const virus = (context.selfId ? state.cards[context.selfId]?.counters.virus : 0) ?? 0;
+      return virus >= condition.amount;
+    }
     case "not":
-      return !evaluateCondition(state, condition.condition);
+      return !evaluateCondition(state, condition.condition, context);
   }
 }
 
@@ -58,8 +71,29 @@ function dealDamage(state: GameState, amount: number): { state: GameState; event
 }
 
 /** Interprets one Effect against `state` (spec §7.2 — effects are data, the engine resolves them). */
-export function resolveEffect(state: GameState, effect: Effect): { state: GameState; events: GameEvent[] } {
+export function resolveEffect(
+  state: GameState,
+  effect: Effect,
+  context: EffectContext = {}
+): { state: GameState; events: GameEvent[] } {
   switch (effect.kind) {
+    case "gainCreditsPerSelfVirusCounter": {
+      if (!context.selfId) return { state, events: [] };
+      const virus = state.cards[context.selfId]?.counters.virus ?? 0;
+      const amount = virus * effect.perCounter;
+      return {
+        state: gainCredits(state, effect.side, amount),
+        events: [{ kind: "gained-credits", side: effect.side, amount }],
+      };
+    }
+    case "addVirusCounterToSelf": {
+      if (!context.selfId) return { state, events: [] };
+      const next = updateCard(state, context.selfId, (c) => ({
+        ...c,
+        counters: { ...c.counters, virus: c.counters.virus + effect.amount },
+      }));
+      return { state: next, events: [{ kind: "virus-counter-added", cardId: context.selfId, amount: effect.amount }] };
+    }
     case "endTheRun":
       return endRun(state, false);
     case "gainCredits":
@@ -151,7 +185,7 @@ export function resolveEffect(state: GameState, effect: Effect): { state: GameSt
       let current = state;
       const events: GameEvent[] = [];
       for (const step of effect.effects) {
-        const result = resolveEffect(current, step);
+        const result = resolveEffect(current, step, context);
         current = result.state;
         events.push(...result.events);
         if (current.run?.phase === "run-ends" || current.winner !== null) break;
@@ -159,8 +193,22 @@ export function resolveEffect(state: GameState, effect: Effect): { state: GameSt
       return { state: current, events };
     }
     case "ifThen": {
-      const branch = evaluateCondition(state, effect.condition) ? effect.then : effect.else;
-      return branch ? resolveEffect(state, branch) : { state, events: [] };
+      const branch = evaluateCondition(state, effect.condition, context) ? effect.then : effect.else;
+      return branch ? resolveEffect(state, branch, context) : { state, events: [] };
+    }
+    case "addVirusCounterToEventCard": {
+      const targetId = context.eventCardId;
+      if (!targetId) return { state, events: [] };
+      const target = state.cards[targetId];
+      if (!target || !getCard(target.code).subtypes.includes("Virus")) return { state, events: [] };
+      const next = updateCard(state, targetId, (c) => ({ ...c, counters: { ...c.counters, virus: c.counters.virus + effect.amount } }));
+      return { state: next, events: [{ kind: "virus-counter-added", cardId: targetId, amount: effect.amount }] };
+    }
+    case "derezHostIce": {
+      const hostId = context.selfId ? state.cards[context.selfId]?.hostedOn : null;
+      if (!hostId) return { state, events: [] };
+      const next = updateCard(state, hostId, (c) => ({ ...c, rezzed: false }));
+      return { state: next, events: [{ kind: "derezzed", cardId: hostId }] };
     }
   }
 }

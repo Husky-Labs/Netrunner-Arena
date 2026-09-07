@@ -14,7 +14,7 @@ describe("30065 Retribution", () => {
 
   it("trashes the Runner's only installed program when tagged", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
-    const { state: withCard, cardId: programId } = putInHand(base, "runner", "30004"); // Botulus
+    const { state: withCard, cardId: programId } = putInHand(base, "runner", "30007"); // Fermenter
     let s = { ...withCard, runner: { ...withCard.runner, memoryUnits: { available: 4, used: 0 } } };
     s = apply(s, { type: "click-install", cardId: programId }).state;
     // Fast-forward back to a Corp turn.

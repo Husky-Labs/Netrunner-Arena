@@ -9,12 +9,12 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
 | 30002 | Wildcat Strike | runner | event |  |  |  |
 | 30003 | Carnivore | runner | hardware |  |  |  |
-| 30004 | Botulus | runner | program |  |  |  |
+| 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program |  |  |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
-| 30007 | Fermenter | runner | program |  |  |  |
-| 30008 | Leech | runner | program |  |  |  |
-| 30009 | Cookbook | runner | resource |  |  |  |
+| 30007 | Fermenter | runner | program | yes | yes |  |
+| 30008 | Leech | runner | program | yes | yes |  |
+| 30009 | Cookbook | runner | resource | yes | yes | "may" simplified to always (see RULES_QUESTIONS) |
 | 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity |  |  |  |
 | 30011 | Mutual Favor | runner | event |  |  |  |
 | 30012 | Tread Lightly | runner | event |  |  |  |
@@ -22,7 +22,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30014 | Pennyshaver | runner | hardware |  |  |  |
 | 30015 | Carmen | runner | program |  |  |  |
 | 30016 | Marjanah | runner | program |  |  |  |
-| 30017 | Tranquilizer | runner | program |  |  |  |
+| 30017 | Tranquilizer | runner | program | yes | yes |  |
 | 30018 | Red Team | runner | resource |  |  |  |
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
 | 30020 | Creative Commission | runner | event | yes | yes |  |

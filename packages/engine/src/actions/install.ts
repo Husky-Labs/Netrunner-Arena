@@ -7,10 +7,14 @@ import { moveCard, createRemoteServer } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
-function applyOnInstall(state: GameState, code: Parameters<typeof getCard>[0]): { state: GameState; events: GameEvent[] } {
+function applyOnInstall(
+  state: GameState,
+  cardId: InstanceId,
+  code: Parameters<typeof getCard>[0]
+): { state: GameState; events: GameEvent[] } {
   const onInstall = getCardScript(code)?.onInstall;
   if (!onInstall) return { state, events: [] };
-  return resolveEffect(state, onInstall);
+  return resolveEffect(state, onInstall, { selfId: cardId });
 }
 
 const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
@@ -56,7 +60,11 @@ export function canInstallCorp(
   return null;
 }
 
-export function canInstallRunner(state: GameState, cardId: InstanceId): RuleViolation | null {
+function allInstalledIce(state: GameState): InstanceId[] {
+  return Object.values(state.corp.servers).flatMap((s) => s.ice);
+}
+
+export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarget?: InstanceId): RuleViolation | null {
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
   if (card.zone.kind !== "grip") return { message: "Runner can only install from the grip" };
@@ -71,6 +79,10 @@ export function canInstallRunner(state: GameState, cardId: InstanceId): RuleViol
     const memoryCost = def.memoryCost ?? 0;
     const available = state.runner.memoryUnits.available - state.runner.memoryUnits.used;
     if (memoryCost > available) return { message: "Not enough memory units" };
+  }
+  if (def.subtypes.includes("Trojan")) {
+    if (!hostTarget) return { message: "This program must be installed hosted on a piece of ice" };
+    if (!allInstalledIce(state).includes(hostTarget)) return { message: "Host target must be an installed piece of ice" };
   }
   return null;
 }
@@ -107,13 +119,13 @@ export function applyClickInstall(
       next = moveCard(next, action.cardId, { kind: "server-root", serverId });
     }
     const events: GameEvent[] = [{ kind: "installed", side: "corp", cardId: action.cardId, serverId }];
-    const onInstall = applyOnInstall(next, card.code);
+    const onInstall = applyOnInstall(next, action.cardId, card.code);
     next = onInstall.state;
     events.push(...onInstall.events);
     return { state: next, events };
   }
 
-  const violation = canInstallRunner(state, action.cardId);
+  const violation = canInstallRunner(state, action.cardId, action.hostTarget);
   if (violation) return { state, events: [], error: violation };
   const def = getCard(card.code);
   let next = payClickCredit(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(card.code) });
@@ -127,8 +139,19 @@ export function applyClickInstall(
       runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } },
     };
   }
+  if (def.subtypes.includes("Trojan") && action.hostTarget) {
+    const hostId = action.hostTarget;
+    next = {
+      ...next,
+      cards: {
+        ...next.cards,
+        [action.cardId]: { ...next.cards[action.cardId]!, hostedOn: hostId },
+        [hostId]: { ...next.cards[hostId]!, hosted: [...next.cards[hostId]!.hosted, action.cardId] },
+      },
+    };
+  }
   const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: action.cardId }];
-  const onInstall = applyOnInstall(next, card.code);
+  const onInstall = applyOnInstall(next, action.cardId, card.code);
   next = onInstall.state;
   events.push(...onInstall.events);
   return { state: next, events };

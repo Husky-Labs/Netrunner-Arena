@@ -24,6 +24,11 @@ import governmentSubsidy from "./30064-government-subsidy.js";
 import hanseiReview from "./30048-hansei-review.js";
 import predictivePlanogram from "./30056-predictive-planogram.js";
 import retribution from "./30065-retribution.js";
+import botulus from "./30004-botulus.js";
+import fermenter from "./30007-fermenter.js";
+import leech from "./30008-leech.js";
+import cookbook from "./30009-cookbook.js";
+import tranquilizer from "./30017-tranquilizer.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
   [
@@ -51,6 +56,11 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     hanseiReview,
     predictivePlanogram,
     retribution,
+    botulus,
+    fermenter,
+    leech,
+    cookbook,
+    tranquilizer,
   ].map((script) => [script.code, script])
 );
 

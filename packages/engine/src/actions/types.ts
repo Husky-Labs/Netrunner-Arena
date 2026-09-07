@@ -10,7 +10,9 @@ export type InstallDestination = { serverId: ServerId } | { newRemote: true };
 export type Action =
   | { type: "click-credit" }
   | { type: "click-draw" }
-  | { type: "click-install"; cardId: InstanceId; destination?: InstallDestination }
+  /** `hostTarget` is required for Trojan programs (CR: "install only on a piece of ice") — ignored for every other installable card. */
+  | { type: "click-install"; cardId: InstanceId; destination?: InstallDestination; hostTarget?: InstanceId }
+  | { type: "use-ability"; cardId: InstanceId; abilityIndex: number }
   | { type: "click-advance"; cardId: InstanceId }
   | { type: "click-trash-resource"; targetId: InstanceId }
   | { type: "click-remove-tag" }

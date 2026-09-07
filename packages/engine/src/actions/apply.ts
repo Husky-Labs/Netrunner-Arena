@@ -1,4 +1,5 @@
 import { drawForCorp, drawForRunner } from "./draw.js";
+import { applyUseAbility, canUseAbility } from "./ability.js";
 import { applyBreakSubroutines, applyPumpStrength, canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford, gainCredits, payClickCredit } from "./costs.js";
 import { applyClickInstall, canInstallCorp, canInstallRunner } from "./install.js";
@@ -83,6 +84,17 @@ export function apply(state: GameState, action: Action): ApplyResult {
     return fail(state, { message: "A prompt is pending; only resolve-prompt is legal" });
   }
 
+  // Defense in depth (spec §3.4: apply() stays defensive even though a
+  // well-behaved caller only submits what legalActions offered): while a
+  // run is active, no basic turn action is legal — only the run's own
+  // decisions (rez/no-rez, break/pump/continue-encounter, jack-out/
+  // continue-movement) are. legalActions() already enforces this by
+  // construction; this is a backstop against a caller bypassing it.
+  const RUN_SCOPED_ACTIONS = new Set(["rez", "no-rez", "break-subroutines", "pump-strength", "continue-encounter", "jack-out", "continue-movement"]);
+  if (state.run !== null && !RUN_SCOPED_ACTIONS.has(action.type)) {
+    return fail(state, { message: `A run is in progress; ${action.type} is not a run action` });
+  }
+
   const side = state.turn.activePlayer;
   const isActionPhase = state.turn.phase === "corp-action" || state.turn.phase === "runner-action";
 
@@ -103,7 +115,10 @@ export function apply(state: GameState, action: Action): ApplyResult {
     }
     case "click-install": {
       if (!isActionPhase) return fail(state, { message: "Not an action phase" });
-      const violation = side === "corp" ? canInstallCorp(state, action.cardId, action.destination) : canInstallRunner(state, action.cardId);
+      const violation =
+        side === "corp"
+          ? canInstallCorp(state, action.cardId, action.destination)
+          : canInstallRunner(state, action.cardId, action.hostTarget);
       if (violation) return fail(state, violation);
       const result = applyClickInstall(state, action);
       if (result.error) return fail(state, result.error);
@@ -196,6 +211,13 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case "continue-movement": {
       if (state.run?.phase !== "movement") return fail(state, { message: "Not in the Movement phase" });
       const result = applyContinueMovement(state);
+      return finalize(result.state, result.events);
+    }
+    case "use-ability": {
+      const violation = canUseAbility(state, action.cardId, action.abilityIndex);
+      if (violation) return fail(state, violation);
+      const result = applyUseAbility(state, action.cardId, action.abilityIndex);
+      if (result.error) return fail(state, result.error);
       return finalize(result.state, result.events);
     }
   }

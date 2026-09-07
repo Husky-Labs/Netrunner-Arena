@@ -16,9 +16,19 @@ function activeCardIds(state: GameState, side: Side): InstanceId[] {
   return [state.runner.identity, ...rig, ...state.runner.scoreArea];
 }
 
-/** `"$self"` in a filter value resolves to the id of the card whose trigger is being checked — e.g. `{ cardId: "$self" }` for "when THIS agenda is scored" vs. omitting the filter for "whenever AN agenda is scored" (spec: Tāo Salonga). */
+/**
+ * `"$self"` in a filter value resolves to the id of the card whose trigger
+ * is being checked — e.g. `{ cardId: "$self" }` for "when THIS agenda is
+ * scored" vs. omitting the filter for "whenever AN agenda is scored" (spec:
+ * Tāo Salonga). An array filter value is a membership check — e.g.
+ * `{ serverId: ["hq", "rd", "archives"] }` for "a successful run on a
+ * central server" (Leech).
+ */
 function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId: InstanceId): boolean {
-  return Object.entries(filter).every(([key, value]) => event[key] === (value === "$self" ? selfId : value));
+  return Object.entries(filter).every(([key, value]) => {
+    if (Array.isArray(value)) return value.includes(event[key]);
+    return event[key] === (value === "$self" ? selfId : value);
+  });
 }
 
 /**
@@ -51,7 +61,8 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
           const usedFlag = `usedTrigger:${trigger.window}`;
           if (trigger.once === "turn" && card.flags[usedFlag]) continue;
 
-          const result = resolveEffect(current, trigger.effect);
+          const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
+          const result = resolveEffect(current, trigger.effect, eventCardId ? { selfId: cardId, eventCardId } : { selfId: cardId });
           current = result.state;
           allEvents.push(...result.events);
           queue.push(...result.events);

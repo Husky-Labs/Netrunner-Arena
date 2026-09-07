@@ -10,16 +10,40 @@ export interface Subroutine {
 }
 
 export interface BreakAbility {
-  cost: { credits: number };
+  /** Either credits (normal icebreakers) or the source card's own hosted virus counters (e.g. Botulus). */
+  cost: { credits: number } | { virusCounters: number };
   /** Subtypes this ability's subroutines-broken must belong to; undefined = any. */
   subtypeFilter?: readonly string[];
   /** How many unbroken (matching) subroutines one use of this ability breaks. */
   maxSubs: number;
+  /**
+   * Trojan-hosted break abilities (e.g. Botulus) skip the normal strength
+   * >= ice-strength gate entirely and only apply while hosted on the ice
+   * currently being encountered — they aren't "Interface ->" icebreakers.
+   */
+  requiresHostedOnCurrentIce?: boolean;
 }
 
 export interface PumpAbility {
-  cost: { credits: number };
+  cost: { credits: number } | { virusCounters: number };
+  /** Can be negative (e.g. Leech reducing the encountered ice's strength). */
   strengthBoost: number;
+  /** Which instance the strengthBoost applies to — the breaker itself (default) or the ice currently being encountered. */
+  target?: "self" | "encounteredIce";
+  /** Same "no strength gate, must be hosted on the current ice" carve-out as BreakAbility — Leech isn't an icebreaker. */
+  requiresHostedOnCurrentIce?: boolean;
+}
+
+/**
+ * A player-activatable paid ability on an installed card (spec §7.1
+ * `abilities`), usable during the owner's action phase — e.g. Fermenter's
+ * "click, trash: Gain 2 credits for each hosted virus counter." `once:
+ * "turn"` reuses the same per-turn flag mechanism as TriggeredAbility.
+ */
+export interface ActivatedAbility {
+  cost: { clicks?: number; credits?: number; trashSelf?: boolean };
+  effect: Effect;
+  once?: "turn";
 }
 
 /**
@@ -64,4 +88,5 @@ export interface CardScript {
   /** Any installable type: what happens right after it's installed (CR §8.5.16f). */
   onInstall?: Effect;
   triggers?: readonly TriggeredAbility[];
+  abilities?: readonly ActivatedAbility[];
 }

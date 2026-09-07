@@ -47,7 +47,7 @@ function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { stat
   for (let i = 0; i < subroutines.length; i++) {
     if (broken.has(i)) continue;
     events.push({ kind: "subroutine-resolved", iceId, index: i });
-    const result = resolveEffect(current, subroutines[i]!.effect);
+    const result = resolveEffect(current, subroutines[i]!.effect, { selfId: iceId });
     current = result.state;
     events.push(...result.events);
     if (current.run?.phase === "run-ends") return { state: current, events };
@@ -149,7 +149,12 @@ export function currentEncounterIce(state: GameState): InstanceId | null {
 
 export function effectiveStrength(state: GameState, iceId: InstanceId): number {
   const def = getCard(state.cards[iceId]!.code);
-  return "strength" in def ? (def.strength ?? 0) : 0;
+  const base = "strength" in def ? (def.strength ?? 0) : 0;
+  // Per-encounter modifiers targeting the ice itself (e.g. Leech's hosted
+  // virus counter: "-1 strength for the remainder of this encounter")
+  // share the same strengthBoosts map as breaker pumps, keyed by instance id.
+  const boost = state.run?.strengthBoosts[iceId] ?? 0;
+  return base + boost;
 }
 
 export function effectiveBreakerStrength(state: GameState, breakerId: InstanceId): number {

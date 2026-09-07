@@ -4,6 +4,7 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import { currentEncounterIce } from "../phases/run.js";
 import type { Side } from "../state/side.js";
+import { canUseAbility } from "./ability.js";
 import { canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford } from "./costs.js";
 import { canInstallCorp, canInstallRunner } from "./install.js";
@@ -17,6 +18,21 @@ const CLICK_RUN_COST = { clicks: 1, credits: 0 };
 
 function allDestinations(state: GameState): { serverId: ServerId }[] {
   return (Object.keys(state.corp.servers) as ServerId[]).map((serverId) => ({ serverId }));
+}
+
+function allInstalledIce(state: GameState): InstanceId[] {
+  return Object.values(state.corp.servers).flatMap((s) => s.ice);
+}
+
+function legalAbilityActions(state: GameState, cardIds: readonly InstanceId[]): Action[] {
+  const actions: Action[] = [];
+  for (const cardId of cardIds) {
+    const script = getCardScript(state.cards[cardId]!.code);
+    script?.abilities?.forEach((_, abilityIndex) => {
+      if (!canUseAbility(state, cardId, abilityIndex)) actions.push({ type: "use-ability", cardId, abilityIndex });
+    });
+  }
+  return actions;
 }
 
 function legalRunActions(state: GameState, side: Side): Action[] {
@@ -129,6 +145,11 @@ export function legalActions(state: GameState, side: Side): Action[] {
         }
       }
       if (!canPurge(state)) actions.push({ type: "click-purge" });
+      const allCorpInstalled = [
+        state.corp.identity,
+        ...Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]),
+      ];
+      actions.push(...legalAbilityActions(state, allCorpInstalled));
     }
     // Rez (non-ice) and score are available in any paid-ability window on the
     // Corp's own turn (CR §5.6.1b/5.6.2a/5.6.3b), not only the action phase.
@@ -143,8 +164,16 @@ export function legalActions(state: GameState, side: Side): Action[] {
       for (const cardId of state.runner.grip) {
         const card = state.cards[cardId]!;
         const def = getCard(card.code);
-        if (["program", "hardware", "resource"].includes(def.typeCode) && !canInstallRunner(state, cardId)) {
-          actions.push({ type: "click-install", cardId });
+        if (["program", "hardware", "resource"].includes(def.typeCode)) {
+          if (def.subtypes.includes("Trojan")) {
+            for (const hostId of allInstalledIce(state)) {
+              if (!canInstallRunner(state, cardId, hostId)) {
+                actions.push({ type: "click-install", cardId, hostTarget: hostId });
+              }
+            }
+          } else if (!canInstallRunner(state, cardId)) {
+            actions.push({ type: "click-install", cardId });
+          }
         }
         if (def.typeCode === "event" && !canPlay(state, cardId)) {
           actions.push({ type: "play", cardId });
@@ -156,6 +185,14 @@ export function legalActions(state: GameState, side: Side): Action[] {
           actions.push({ type: "run", serverId });
         }
       }
+      actions.push(
+        ...legalAbilityActions(state, [
+          state.runner.identity,
+          ...state.runner.rig.programs,
+          ...state.runner.rig.hardware,
+          ...state.runner.rig.resources,
+        ])
+      );
     }
   }
 

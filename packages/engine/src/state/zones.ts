@@ -1,4 +1,4 @@
-import type { CardInstance, ZoneRef } from "./card.js";
+import { ownerOfZone, type CardInstance, type ZoneRef } from "./card.js";
 import type { GameState } from "./game.js";
 import type { InstanceId } from "./ids.js";
 import { newCentralServer, newRemoteServer, type Server } from "./server.js";
@@ -118,15 +118,24 @@ export function destroyEmptyRemoteIfNeeded(state: GameState, serverId: ServerId)
   return { ...state, corp: { ...state.corp, servers: rest } };
 }
 
+const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
+
 /**
  * Moves a card instance to a new zone, removing it from its current zone
  * array and appending it to the new one (at the end — callers needing a
  * specific position, e.g. outermost ice, must reorder afterward).
+ *
+ * Hosting (spec §5.2) is handled bidirectionally: if `id` is hosted on
+ * another card, moving `id` off the board unlinks it from its host's
+ * `hosted` list; if `id` itself hosts other cards and is leaving an
+ * installed zone, each hosted child is trashed too (e.g. "if the host ice
+ * is uninstalled, this program is trashed" — Botulus, Tranquilizer).
  */
 export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): GameState {
   const card = state.cards[id];
   if (!card) throw new Error(`Unknown card instance: ${id}`);
   const oldZone = card.zone;
+  const leavingBoard = INSTALLED_ZONE_KINDS.has(oldZone.kind) && !INSTALLED_ZONE_KINDS.has(newZone.kind);
   let next = state;
   if (oldZone.kind !== "identity") {
     next = withZoneIds(
@@ -142,6 +151,22 @@ export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): Ga
   const targetIds = getZoneIds(next, newZone);
   next = withZoneIds(next, newZone, targetIds.includes(id) ? [...targetIds] : [...targetIds, id]);
   next = { ...next, cards: { ...next.cards, [id]: { ...next.cards[id]!, zone: newZone } } };
+
+  if (card.hostedOn && leavingBoard) {
+    const host = next.cards[card.hostedOn];
+    if (host) {
+      next = { ...next, cards: { ...next.cards, [card.hostedOn]: { ...host, hosted: host.hosted.filter((h) => h !== id) } } };
+    }
+  }
+  if (card.hosted.length > 0 && leavingBoard) {
+    for (const hostedId of card.hosted) {
+      const hostedCard = next.cards[hostedId];
+      if (!hostedCard) continue;
+      const ownerHeap: ZoneRef = ownerOfZone(hostedCard.zone) === "corp" ? { kind: "archives", faceup: true } : { kind: "heap" };
+      next = moveCard(next, hostedId, ownerHeap);
+    }
+  }
+
   if (oldZone.kind === "server-ice" || oldZone.kind === "server-root") {
     next = destroyEmptyRemoteIfNeeded(next, oldZone.serverId);
   }

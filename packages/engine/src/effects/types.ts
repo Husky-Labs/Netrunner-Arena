@@ -7,6 +7,8 @@ export type Condition =
   | { kind: "runnerCreditsAtMost"; amount: number }
   | { kind: "hqNonEmpty" }
   | { kind: "archivesFaceDownNonEmpty" }
+  /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Tranquilizer's "if there are 3 or more hosted virus counters". */
+  | { kind: "selfVirusCounterAtLeast"; amount: number }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -39,5 +41,13 @@ export type Effect =
   | { kind: "moveRandomCardArchivesToHQ" }
   /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives face-up, matching CR's general trash default (facedown is the hand-size-discard special case only). */
   | { kind: "trashRandomFromHQ"; count: number }
+  /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Fermenter's "gain 2 credits for each hosted virus counter." */
+  | { kind: "gainCreditsPerSelfVirusCounter"; side: Side; perCounter: number }
+  /** Places `amount` virus counters on the source card itself (EffectContext.selfId). */
+  | { kind: "addVirusCounterToSelf"; amount: number }
+  /** Derezzes the ice the source card (EffectContext.selfId) is hosted on — e.g. Tranquilizer. No-op if not hosted on anything. */
+  | { kind: "derezHostIce" }
+  /** Places a virus counter on EffectContext.eventCardId — e.g. Cookbook reacting to "you install a virus program". No-op if that card isn't a Virus (context-free — the check reads the live card, not the event). */
+  | { kind: "addVirusCounterToEventCard"; amount: number }
   | { kind: "sequence"; effects: readonly Effect[] }
   | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect };

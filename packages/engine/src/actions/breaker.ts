@@ -46,10 +46,18 @@ export function canBreakSubroutines(state: GameState, breakerId: InstanceId, abi
   if (!iceId) return { message: "No ice to break" };
   const found = getBreakAbility(state, breakerId, abilityIndex);
   if (!found) return { message: "No such break ability" };
-  if (effectiveBreakerStrength(state, breakerId) < effectiveStrength(state, iceId)) {
+
+  if (found.ability.requiresHostedOnCurrentIce) {
+    if (found.breaker.hostedOn !== iceId) return { message: "Must be hosted on the ice being encountered" };
+  } else if (effectiveBreakerStrength(state, breakerId) < effectiveStrength(state, iceId)) {
     return { message: "Icebreaker strength is too low to interface with this ice" };
   }
-  if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+
+  if ("credits" in found.ability.cost) {
+    if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+  } else {
+    if (found.breaker.counters.virus < found.ability.cost.virusCounters) return { message: "Not enough hosted virus counters" };
+  }
   if (eligibleSubroutines(state, iceId, found.ability.subtypeFilter).length === 0) {
     return { message: "No eligible subroutines to break" };
   }
@@ -67,11 +75,21 @@ export function applyBreakSubroutines(
   const found = getBreakAbility(state, breakerId, abilityIndex)!;
   const toBreak = eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
   const existing = state.run!.brokenSubroutines[iceId] ?? [];
-  const next: GameState = {
-    ...state,
-    runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits },
-    run: { ...state.run!, brokenSubroutines: { ...state.run!.brokenSubroutines, [iceId]: [...existing, ...toBreak] } },
-  };
+
+  let next: GameState =
+    "credits" in found.ability.cost
+      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits } }
+      : {
+          ...state,
+          cards: {
+            ...state.cards,
+            [breakerId]: {
+              ...found.breaker,
+              counters: { ...found.breaker.counters, virus: found.breaker.counters.virus - found.ability.cost.virusCounters },
+            },
+          },
+        };
+  next = { ...next, run: { ...next.run!, brokenSubroutines: { ...next.run!.brokenSubroutines, [iceId]: [...existing, ...toBreak] } } };
   return { state: next, events: [{ kind: "subroutines-broken", iceId, breakerId, indices: toBreak }] };
 }
 
@@ -79,7 +97,15 @@ export function canPumpStrength(state: GameState, breakerId: InstanceId, ability
   if (!state.run || state.run.phase !== "encounter-ice") return { message: "Not encountering ice" };
   const found = getPumpAbility(state, breakerId, abilityIndex);
   if (!found) return { message: "No such pump ability" };
-  if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+  if (found.ability.requiresHostedOnCurrentIce) {
+    const iceId = currentEncounterIce(state);
+    if (found.breaker.hostedOn !== iceId) return { message: "Must be hosted on the ice being encountered" };
+  }
+  if ("credits" in found.ability.cost) {
+    if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+  } else if (found.breaker.counters.virus < found.ability.cost.virusCounters) {
+    return { message: "Not enough hosted virus counters" };
+  }
   return null;
 }
 
@@ -91,14 +117,25 @@ export function applyPumpStrength(
   const violation = canPumpStrength(state, breakerId, abilityIndex);
   if (violation) return { state, events: [], error: violation };
   const found = getPumpAbility(state, breakerId, abilityIndex)!;
-  const currentBoost = state.run!.strengthBoosts[breakerId] ?? 0;
-  const next: GameState = {
-    ...state,
-    runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits },
-    run: {
-      ...state.run!,
-      strengthBoosts: { ...state.run!.strengthBoosts, [breakerId]: currentBoost + found.ability.strengthBoost },
-    },
+  const targetId = found.ability.target === "encounteredIce" ? currentEncounterIce(state)! : breakerId;
+  const currentBoost = state.run!.strengthBoosts[targetId] ?? 0;
+
+  let next: GameState =
+    "credits" in found.ability.cost
+      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits } }
+      : {
+          ...state,
+          cards: {
+            ...state.cards,
+            [breakerId]: {
+              ...found.breaker,
+              counters: { ...found.breaker.counters, virus: found.breaker.counters.virus - found.ability.cost.virusCounters },
+            },
+          },
+        };
+  next = {
+    ...next,
+    run: { ...next.run!, strengthBoosts: { ...next.run!.strengthBoosts, [targetId]: currentBoost + found.ability.strengthBoost } },
   };
-  return { state: next, events: [{ kind: "strength-pumped", breakerId, amount: found.ability.strengthBoost }] };
+  return { state: next, events: [{ kind: "strength-pumped", targetId, amount: found.ability.strengthBoost }] };
 }
