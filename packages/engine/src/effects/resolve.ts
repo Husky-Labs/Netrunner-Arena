@@ -6,7 +6,7 @@ import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard, updateCard } from "../state/zones.js";
-import { nextInt } from "../util/rng.js";
+import { nextInt, shuffle } from "../util/rng.js";
 import type { Condition, Effect } from "./types.js";
 
 /** Context a handful of self-referential effects need — the source card, when resolving from one (subroutines, activated/triggered abilities on an installed card). */
@@ -119,6 +119,10 @@ export function resolveEffect(
     }
     case "netDamage":
       return dealDamage(state, effect.amount);
+    case "netDamagePerSelfAdvancementCounter": {
+      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
+      return dealDamage(state, effect.base + advancement);
+    }
     case "meatDamage":
       return dealDamage(state, effect.amount);
     case "drawCards":
@@ -173,6 +177,15 @@ export function resolveEffect(
       const next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "heap" });
       return { state: next, events: [{ kind: "trashed", side: "runner", cardId, by: "corp" }] };
     }
+    case "advanceRandomEligibleCard": {
+      const installed = Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]);
+      const pool = effect.excludeInstalledThisTurn ? installed.filter((id) => !state.cards[id]?.flags.installedThisTurn) : installed;
+      if (pool.length === 0) return { state, events: [] };
+      const draw = nextInt(state.rng, pool.length);
+      const cardId = pool[draw.value]!;
+      const next = updateCard({ ...state, rng: draw.state }, cardId, (c) => ({ ...c, counters: { ...c.counters, advancement: c.counters.advancement + effect.amount } }));
+      return { state: next, events: [{ kind: "advanced", cardId, previousAdvancementCount: state.cards[cardId]!.counters.advancement }] };
+    }
     case "moveRandomCardArchivesToHQ": {
       const pool = [...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
       if (pool.length === 0) return { state, events: [] };
@@ -194,6 +207,22 @@ export function resolveEffect(
         events.push({ kind: "trashed", side: "corp", cardId, by: "corp" });
       }
       return { state: current, events };
+    }
+    case "shuffleRandomFromHQIntoRD": {
+      let current = state;
+      const moved: InstanceId[] = [];
+      for (let i = 0; i < effect.count; i++) {
+        const hq = current.corp.hq;
+        if (hq.length === 0) break;
+        const draw = nextInt(current.rng, hq.length);
+        current = { ...current, rng: draw.state };
+        const cardId = hq[draw.value]!;
+        current = moveCard(current, cardId, { kind: "rd" });
+        moved.push(cardId);
+      }
+      const shuffled = shuffle(current.corp.rd, current.rng);
+      current = { ...current, rng: shuffled.state, corp: { ...current.corp, rd: shuffled.result } };
+      return { state: current, events: [{ kind: "shuffled-into-rd", cardIds: moved }] };
     }
     case "sequence": {
       let current = state;

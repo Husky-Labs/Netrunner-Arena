@@ -123,6 +123,7 @@ export function applyClickInstall(
     } else {
       next = moveCard(next, action.cardId, { kind: "server-root", serverId });
     }
+    next = { ...next, cards: { ...next.cards, [action.cardId]: { ...next.cards[action.cardId]!, flags: { ...next.cards[action.cardId]!.flags, installedThisTurn: true } } } };
     const events: GameEvent[] = [{ kind: "installed", side: "corp", cardId: action.cardId, serverId }];
     const onInstall = applyOnInstall(next, action.cardId, card.code);
     next = onInstall.state;

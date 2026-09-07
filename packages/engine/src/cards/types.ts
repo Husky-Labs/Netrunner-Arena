@@ -89,6 +89,8 @@ export interface CardScript {
   playCondition?: Condition;
   /** Any installable type: what happens right after it's installed (CR §8.5.16f). */
   onInstall?: Effect;
+  /** Fires when the Runner accesses this card during a breach, before the trash decision (CR §11.6 step 1) — traps like Urtica Cipher. Resolves even if the card is unrezzed/facedown, since accessing reveals it regardless. */
+  onAccess?: Effect;
   triggers?: readonly TriggeredAbility[];
   abilities?: readonly ActivatedAbility[];
   /** A conditional discount on this card's own install cost (e.g. Carmen: "costs 2 less if you made a successful run this turn"). */

@@ -25,6 +25,8 @@ export type Effect =
   | { kind: "gainCredits"; side: Side; amount: number }
   | { kind: "loseCredits"; side: Side; amount: number }
   | { kind: "netDamage"; amount: number }
+  /** `base` plus 1 per advancement counter on the *source* card (EffectContext.selfId) — e.g. Urtica Cipher. */
+  | { kind: "netDamagePerSelfAdvancementCounter"; base: number }
   | { kind: "meatDamage"; amount: number }
   | { kind: "drawCards"; side: Side; amount: number }
   | { kind: "gainClicks"; side: Side; amount: number }
@@ -44,8 +46,12 @@ export type Effect =
   | { kind: "trashRandomInstalledRunnerCard"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   /** Same "random stand-in for a real choice" caveat as trashRandomInstalledRunnerCard. */
   | { kind: "moveRandomCardArchivesToHQ" }
+  /** Places `amount` advancement counters on a random eligible installed Corp card — e.g. Seamless Launch ("1 installed card you did not install this turn"). Same random-target caveat. */
+  | { kind: "advanceRandomEligibleCard"; amount: number; excludeInstalledThisTurn?: boolean }
   /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives face-up, matching CR's general trash default (facedown is the hand-size-discard special case only). */
   | { kind: "trashRandomFromHQ"; count: number }
+  /** Moves `count` random cards from HQ to R&D, then shuffles R&D (e.g. Sprint) — random selection stands in for the Corp's real choice of which cards. */
+  | { kind: "shuffleRandomFromHQIntoRD"; count: number }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Fermenter's "gain 2 credits for each hosted virus counter." */
   | { kind: "gainCreditsPerSelfVirusCounter"; side: Side; perCounter: number }
   /** Places `amount` virus counters on the source card itself (EffectContext.selfId). */

@@ -1,5 +1,7 @@
 import { getCard } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
+import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Prompt } from "../state/prompt.js";
@@ -97,13 +99,35 @@ export function continueBreach(state: GameState, events: GameEvent[] = []): { st
   throw new Error("continueBreach: exceeded iteration bound — likely an infinite loop");
 }
 
-/** CR §11.6: reveal, an optional mid-access ability (the basic trash ability), then a mandatory steal if it's an agenda. */
+/** CR §11.6: reveal (incl. any "when accessed" trap effect), an optional mid-access ability (the basic trash ability), then a mandatory steal if it's an agenda. */
 function accessCard(state: GameState, cardId: InstanceId): { state: GameState; events: GameEvent[] } {
   const card = state.cards[cardId];
   if (!card) return { state, events: [] };
   const def = getCard(card.code);
   const events: GameEvent[] = [{ kind: "accessed", cardId }];
 
+  // Traps fire on access regardless of rez/facedown status — accessing
+  // reveals the card either way (spec §7.3's example is Urtica Cipher).
+  const onAccess = getCardScript(card.code)?.onAccess;
+  if (onAccess) {
+    const result = resolveEffect(state, onAccess, { selfId: cardId });
+    events.push(...result.events);
+    const next = result.state;
+    if (next.winner !== null || next.run === null || next.run.phase === "run-ends") {
+      return { state: next, events };
+    }
+    return accessCardEffects(next, cardId, def, events);
+  }
+
+  return accessCardEffects(state, cardId, def, events);
+}
+
+function accessCardEffects(
+  state: GameState,
+  cardId: InstanceId,
+  def: ReturnType<typeof getCard>,
+  events: GameEvent[]
+): { state: GameState; events: GameEvent[] } {
   if (def.typeCode === "agenda") {
     // CR §7.2.3: the Runner MUST steal an accessed agenda — not optional.
     let next = moveCard(state, cardId, { kind: "runner-score" });

@@ -45,12 +45,12 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30037 | Nico Campaign | corp | asset | yes | yes |  |
 | 30038 | Ansel 1.0 | corp | ice |  |  |  |
 | 30039 | Brân 1.0 | corp | ice |  |  |  |
-| 30040 | Seamless Launch | corp | operation |  |  |  |
-| 30041 | Sprint | corp | operation |  |  |  |
+| 30040 | Seamless Launch | corp | operation | yes | yes | target among eligible cards randomized (see RULES_QUESTIONS) |
+| 30041 | Sprint | corp | operation | yes | yes | which 2 HQ cards shuffled back is randomized (see RULES_QUESTIONS) |
 | 30042 | Manegarm Skunkworks | corp | upgrade |  |  |  |
 | 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
 | 30044 | Longevity Serum | corp | agenda |  |  |  |
-| 30045 | Urtica Cipher | corp | asset |  |  |  |
+| 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap |
 | 30046 | Diviner | corp | ice |  |  |  |
 | 30047 | Karunā | corp | ice |  |  |  |
 | 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
