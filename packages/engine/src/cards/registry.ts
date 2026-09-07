@@ -21,6 +21,9 @@ import tithe from "./30073-tithe.js";
 import whitespace from "./30074-whitespace.js";
 import hedgeFund from "./30075-hedge-fund.js";
 import governmentSubsidy from "./30064-government-subsidy.js";
+import hanseiReview from "./30048-hansei-review.js";
+import predictivePlanogram from "./30056-predictive-planogram.js";
+import retribution from "./30065-retribution.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
   [
@@ -45,6 +48,9 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     whitespace,
     hedgeFund,
     governmentSubsidy,
+    hanseiReview,
+    predictivePlanogram,
+    retribution,
   ].map((script) => [script.code, script])
 );
 

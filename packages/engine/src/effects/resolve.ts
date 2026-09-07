@@ -117,9 +117,8 @@ export function resolveEffect(state: GameState, effect: Effect): { state: GameSt
     }
     case "trashRandomInstalledRunnerCard": {
       const rig = state.runner.rig;
-      const pool = effect.cardType
-        ? rig[effect.cardType === "program" ? "programs" : effect.cardType === "hardware" ? "hardware" : "resources"]
-        : [...rig.programs, ...rig.hardware, ...rig.resources];
+      const types = effect.cardTypes ?? (["program", "hardware", "resource"] as const);
+      const pool = types.flatMap((t) => (t === "program" ? rig.programs : t === "hardware" ? rig.hardware : rig.resources));
       if (pool.length === 0) return { state, events: [] };
       const draw = nextInt(state.rng, pool.length);
       const cardId = pool[draw.value]!;
@@ -133,6 +132,20 @@ export function resolveEffect(state: GameState, effect: Effect): { state: GameSt
       const cardId = pool[draw.value]!;
       const next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "hq" });
       return { state: next, events: [{ kind: "moved-to-hq", cardId }] };
+    }
+    case "trashRandomFromHQ": {
+      let current = state;
+      const events: GameEvent[] = [];
+      for (let i = 0; i < effect.count; i++) {
+        const hq = current.corp.hq;
+        if (hq.length === 0) break;
+        const draw = nextInt(current.rng, hq.length);
+        current = { ...current, rng: draw.state };
+        const cardId = hq[draw.value]!;
+        current = moveCard(current, cardId, { kind: "archives", faceup: true });
+        events.push({ kind: "trashed", side: "corp", cardId, by: "corp" });
+      }
+      return { state: current, events };
     }
     case "sequence": {
       let current = state;

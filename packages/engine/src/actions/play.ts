@@ -1,6 +1,6 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
-import { resolveEffect } from "../effects/resolve.js";
+import { evaluateCondition, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
@@ -21,6 +21,10 @@ export function canPlay(state: GameState, cardId: InstanceId): RuleViolation | n
   const cost = def.typeCode === "operation" || def.typeCode === "event" ? (def.cost ?? 0) : 0;
   if (!canAfford(state, side, { clicks: CLICK_PLAY_COST.clicks, credits: cost })) {
     return { message: "Cannot afford play cost" };
+  }
+  const playCondition = getCardScript(card.code)?.playCondition;
+  if (playCondition && !evaluateCondition(state, playCondition)) {
+    return { message: "This card's play condition isn't met" };
   }
   return null;
 }

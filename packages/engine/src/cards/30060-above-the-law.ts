@@ -15,7 +15,7 @@ const aboveTheLaw: CardScript = {
       window: "scored",
       side: "corp",
       matchEvent: { cardId: "$self" },
-      effect: { kind: "trashRandomInstalledRunnerCard", cardType: "resource" },
+      effect: { kind: "trashRandomInstalledRunnerCard", cardTypes: ["resource"] },
     },
   ],
 };

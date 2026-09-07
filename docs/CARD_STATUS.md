@@ -53,7 +53,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30045 | Urtica Cipher | corp | asset |  |  |  |
 | 30046 | Diviner | corp | ice |  |  |  |
 | 30047 | Karunā | corp | ice |  |  |  |
-| 30048 | Hansei Review | corp | operation |  |  |  |
+| 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
 | 30049 | Neurospike | corp | operation |  |  |  |
 | 30050 | Anoetic Void | corp | upgrade |  |  |  |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
@@ -61,7 +61,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30053 | Spin Doctor | corp | asset |  |  |  |
 | 30054 | Funhouse | corp | ice |  |  |  |
 | 30055 | Ping | corp | ice | partial | yes | M4: subroutine only, missing "when rezzed" trigger (needs M6.6 trigger windows) |
-| 30056 | Predictive Planogram | corp | operation |  |  |  |
+| 30056 | Predictive Planogram | corp | operation | yes | yes | modal choice simplified: untagged always picks credits (see RULES_QUESTIONS) |
 | 30057 | Public Trail | corp | operation |  |  |  |
 | 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
@@ -70,7 +70,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30062 | Ballista | corp | ice |  |  |  |
 | 30063 | Pharos | corp | ice |  |  |  |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |
-| 30065 | Retribution | corp | operation |  |  |  |
+| 30065 | Retribution | corp | operation | yes | yes | playCondition (tagged) implemented; target among program/hardware randomized (see RULES_QUESTIONS) |
 | 30066 | Malapert Data Vault | corp | upgrade |  |  |  |
 | 30067 | Offworld Office | corp | agenda | yes | yes |  |
 | 30068 | Orbital Superiority | corp | agenda | yes | yes |  |

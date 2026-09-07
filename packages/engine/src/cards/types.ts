@@ -1,8 +1,8 @@
 import type { CardCode } from "@netrunner/data";
-import type { Effect } from "../effects/types.js";
+import type { Condition, Effect } from "../effects/types.js";
 import type { Side } from "../state/side.js";
 
-export type { Effect };
+export type { Condition, Effect };
 
 export interface Subroutine {
   text: string;
@@ -59,6 +59,8 @@ export interface CardScript {
   pumpAbilities?: readonly PumpAbility[];
   /** Operations/events: what happens when played (CR §8.6). */
   onPlay?: Effect;
+  /** Operations/events: an extra legality gate beyond cost/zone/type (e.g. "Play only if the Runner is tagged"). */
+  playCondition?: Condition;
   /** Any installable type: what happens right after it's installed (CR §8.5.16f). */
   onInstall?: Effect;
   triggers?: readonly TriggeredAbility[];

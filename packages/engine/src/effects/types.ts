@@ -34,8 +34,10 @@ export type Effect =
    * corp-side choices — see docs/RULES_QUESTIONS.md ("target selection is
    * randomized, not chosen").
    */
-  | { kind: "trashRandomInstalledRunnerCard"; cardType?: "program" | "hardware" | "resource" }
+  | { kind: "trashRandomInstalledRunnerCard"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   /** Same "random stand-in for a real choice" caveat as trashRandomInstalledRunnerCard. */
   | { kind: "moveRandomCardArchivesToHQ" }
+  /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives face-up, matching CR's general trash default (facedown is the hand-size-discard special case only). */
+  | { kind: "trashRandomFromHQ"; count: number }
   | { kind: "sequence"; effects: readonly Effect[] }
   | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect };

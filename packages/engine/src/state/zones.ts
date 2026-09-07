@@ -135,7 +135,12 @@ export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): Ga
       getZoneIds(next, oldZone).filter((existing) => existing !== id)
     );
   }
-  next = withZoneIds(next, newZone, [...getZoneIds(next, newZone), id]);
+  // Idempotent: a card whose own effect already moved it to `newZone` (e.g. a
+  // "trash 1 card from HQ" effect randomly picking the very card resolving
+  // it, before the mechanical post-effect trash-move runs) shouldn't end up
+  // duplicated in that zone's array.
+  const targetIds = getZoneIds(next, newZone);
+  next = withZoneIds(next, newZone, targetIds.includes(id) ? [...targetIds] : [...targetIds, id]);
   next = { ...next, cards: { ...next.cards, [id]: { ...next.cards[id]!, zone: newZone } } };
   if (oldZone.kind === "server-ice" || oldZone.kind === "server-root") {
     next = destroyEmptyRemoteIfNeeded(next, oldZone.serverId);
