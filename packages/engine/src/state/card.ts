@@ -1,0 +1,64 @@
+import type { CardCode } from "@netrunner/data";
+import type { InstanceId, ServerId } from "./ids.js";
+
+export interface Counters {
+  advancement: number;
+  credit: number;
+  virus: number;
+  power: number;
+  agenda: number;
+}
+
+export function emptyCounters(): Counters {
+  return { advancement: 0, credit: 0, virus: 0, power: 0, agenda: 0 };
+}
+
+/**
+ * Where a card instance lives. This is the single source of truth for zone
+ * membership — `GameState.cards[id].zone` must always agree with whichever
+ * zone array (in CorpState/RunnerState/Server) actually lists that id. See
+ * the property test "every InstanceId in exactly one zone" (spec §12.4).
+ */
+export type ZoneRef =
+  | { kind: "hq" }
+  | { kind: "rd" }
+  | { kind: "archives"; faceup: boolean }
+  | { kind: "corp-score" }
+  | { kind: "server-ice"; serverId: ServerId }
+  | { kind: "server-root"; serverId: ServerId }
+  | { kind: "stack" }
+  | { kind: "grip" }
+  | { kind: "heap" }
+  | { kind: "runner-score" }
+  | { kind: "rig-program" }
+  | { kind: "rig-hardware" }
+  | { kind: "rig-resource" }
+  | { kind: "set-aside"; side: "corp" | "runner" }
+  | { kind: "identity"; side: "corp" | "runner" };
+
+export interface CardInstance {
+  id: InstanceId;
+  code: CardCode;
+  zone: ZoneRef;
+  facedown: boolean;
+  rezzed: boolean;
+  counters: Counters;
+  hostedOn: InstanceId | null;
+  /** Ids of cards hosted on this one (spec §5.2 — Botulus/Tranquilizer-style hosting). */
+  hosted: InstanceId[];
+  flags: Record<string, unknown>;
+}
+
+export function newCardInstance(id: InstanceId, code: CardCode, zone: ZoneRef): CardInstance {
+  return {
+    id,
+    code,
+    zone,
+    facedown: false,
+    rezzed: false,
+    counters: emptyCounters(),
+    hostedOn: null,
+    hosted: [],
+    flags: {},
+  };
+}

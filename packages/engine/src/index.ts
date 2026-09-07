@@ -1,1 +1,15 @@
-export const ENGINE_PACKAGE_PLACEHOLDER = true;
+// Public API (spec §3.4). Immutable, deterministic, serializable — see each
+// module's doc comment for the invariant it's responsible for.
+
+export * from "./state/side.js";
+export * from "./state/ids.js";
+export * from "./state/card.js";
+export * from "./state/server.js";
+export * from "./state/player.js";
+export * from "./state/prompt.js";
+export * from "./state/run.js";
+export * from "./state/game.js";
+export * from "./state/view.js";
+export * from "./state/serialize.js";
+export * from "./state/invariants.js";
+export * from "./util/rng.js";

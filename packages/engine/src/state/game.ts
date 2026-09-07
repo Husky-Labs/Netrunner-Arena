@@ -1,0 +1,166 @@
+import { getCard, type CardCode } from "@netrunner/data";
+import { newCardInstance, type CardInstance, type ZoneRef } from "./card.js";
+import { allocateInstanceId, type InstanceId, type ServerId } from "./ids.js";
+import { BASE_MEMORY_UNITS, STARTING_CREDITS, STARTING_HAND_SIZE, type CorpState, type RunnerState } from "./player.js";
+import type { Prompt } from "./prompt.js";
+import type { RunState } from "./run.js";
+import { newCentralServer, type Server } from "./server.js";
+import type { Side } from "./side.js";
+import { seedRng, shuffle, type RngState } from "../util/rng.js";
+
+export type { Side };
+
+export interface GameState {
+  /** Bumped whenever the shape of GameState changes; serialize()/deserialize() are versioned. */
+  version: number;
+  rng: RngState;
+  nextInstanceSeq: number;
+  turn: { activePlayer: Side; turnNumber: number; phase: string };
+  corp: CorpState;
+  runner: RunnerState;
+  /** Normalized store — every CardInstance in the game, keyed by id. Zone arrays elsewhere hold ids into this table. */
+  cards: Record<InstanceId, CardInstance>;
+  run: RunState | null;
+  pendingPrompt: Prompt | null;
+  winner: Side | "draw" | null;
+}
+
+export const GAME_STATE_VERSION = 1;
+
+export interface GameSetup {
+  seed: number;
+  corp: { identityCode: CardCode; deckCodes: CardCode[] };
+  runner: { identityCode: CardCode; deckCodes: CardCode[] };
+  /**
+   * Whether each player takes a mulligan on their opening hand (CR §1.6.6a).
+   * TEMPORARY: this bypasses the mulligan decision instead of using the
+   * prompt system, because the action/apply layer that resolves prompts
+   * (packages/engine/src/actions) doesn't exist until M3. Replace with a
+   * real pendingPrompt-driven mulligan once that lands.
+   */
+  mulligan?: { corp: boolean; runner: boolean };
+}
+
+class InstanceAllocator {
+  constructor(
+    private seq: number,
+    private readonly cards: Record<InstanceId, CardInstance>
+  ) {}
+
+  place(code: CardCode, zone: ZoneRef): InstanceId {
+    const { id, nextSeq } = allocateInstanceId(this.seq);
+    this.seq = nextSeq;
+    this.cards[id] = newCardInstance(id, code, zone);
+    return id;
+  }
+
+  get nextSeq(): number {
+    return this.seq;
+  }
+}
+
+function dealOpeningHand(
+  deckIds: readonly InstanceId[],
+  mulligan: boolean,
+  rng: RngState
+): { hand: InstanceId[]; rest: InstanceId[]; rng: RngState } {
+  let order = deckIds;
+  let currentRng = rng;
+  if (mulligan) {
+    const reshuffled = shuffle(deckIds, currentRng);
+    order = reshuffled.result;
+    currentRng = reshuffled.state;
+  }
+  return {
+    hand: order.slice(0, STARTING_HAND_SIZE),
+    rest: order.slice(STARTING_HAND_SIZE),
+    rng: currentRng,
+  };
+}
+
+/** CR §1.6 setup: bank credits, shuffle decks, draw opening hands, optional mulligan, Corp goes first. */
+export function newGame(setup: GameSetup): GameState {
+  const cards: Record<InstanceId, CardInstance> = {};
+  const alloc = new InstanceAllocator(0, cards);
+  let rng = seedRng(setup.seed);
+
+  const corpIdentityId = alloc.place(setup.corp.identityCode, { kind: "identity", side: "corp" });
+  const corpShuffle = shuffle(setup.corp.deckCodes, rng);
+  rng = corpShuffle.state;
+  const corpDeckIds = corpShuffle.result.map((code) => alloc.place(code, { kind: "rd" }));
+  const corpDeal = dealOpeningHand(corpDeckIds, setup.mulligan?.corp ?? false, rng);
+  rng = corpDeal.rng;
+  for (const id of corpDeal.hand) cards[id]!.zone = { kind: "hq" };
+  for (const id of corpDeal.rest) cards[id]!.zone = { kind: "rd" };
+
+  const runnerIdentityId = alloc.place(setup.runner.identityCode, { kind: "identity", side: "runner" });
+  const runnerShuffle = shuffle(setup.runner.deckCodes, rng);
+  rng = runnerShuffle.state;
+  const runnerDeckIds = runnerShuffle.result.map((code) => alloc.place(code, { kind: "stack" }));
+  const runnerDeal = dealOpeningHand(runnerDeckIds, setup.mulligan?.runner ?? false, rng);
+  rng = runnerDeal.rng;
+  for (const id of runnerDeal.hand) cards[id]!.zone = { kind: "grip" };
+  for (const id of runnerDeal.rest) cards[id]!.zone = { kind: "stack" };
+
+  const runnerIdentityDef = getCard(setup.runner.identityCode);
+  const runnerBaseLink =
+    runnerIdentityDef.typeCode === "identity" ? (runnerIdentityDef.baseLink ?? 0) : 0;
+
+  const servers: Record<ServerId, Server> = {
+    hq: newCentralServer("hq"),
+    rd: newCentralServer("rd"),
+    archives: newCentralServer("archives"),
+  };
+
+  const corp: CorpState = {
+    side: "corp",
+    credits: STARTING_CREDITS,
+    clicks: 0,
+    tags: 0,
+    identity: corpIdentityId,
+    agendaPoints: 0,
+    handSizeModifier: 0,
+    badPublicity: 0,
+    hq: corpDeal.hand,
+    rd: corpDeal.rest,
+    archivesFaceUp: [],
+    archivesFaceDown: [],
+    scoreArea: [],
+    servers,
+    nextRemoteSeq: 0,
+  };
+
+  const runner: RunnerState = {
+    side: "runner",
+    credits: STARTING_CREDITS,
+    clicks: 0,
+    tags: 0,
+    identity: runnerIdentityId,
+    agendaPoints: 0,
+    handSizeModifier: 0,
+    coreDamage: 0,
+    // Base MU is 4 unless an identity specifies otherwise (CR §1.20.2); none
+    // of the four System Gateway Runner identities do.
+    memoryUnits: { available: BASE_MEMORY_UNITS, used: 0 },
+    link: runnerBaseLink,
+    stack: runnerDeal.rest,
+    grip: runnerDeal.hand,
+    heap: [],
+    scoreArea: [],
+    rig: { programs: [], hardware: [], resources: [] },
+    setAside: [],
+  };
+
+  return {
+    version: GAME_STATE_VERSION,
+    rng,
+    nextInstanceSeq: alloc.nextSeq,
+    turn: { activePlayer: "corp", turnNumber: 1, phase: "not-started" },
+    corp,
+    runner,
+    cards,
+    run: null,
+    pendingPrompt: null,
+    winner: null,
+  };
+}

@@ -15,7 +15,7 @@ import {
   RawPackListSchema,
   type RawCard,
 } from "../src/schema.js";
-import type { CardDef } from "../src/types.js";
+import { asCardCode, type CardDef } from "../src/types.js";
 
 // Pinned commit of https://github.com/Null-Signal-Games/netrunner-cards-json
 // (the project moved from NetrunnerDB/netrunner-cards-json to this org/name;
@@ -42,7 +42,7 @@ function parseSubtypes(keywords: string | null | undefined): string[] {
 
 function toCardDef(raw: RawCard): CardDef {
   const common = {
-    code: raw.code,
+    code: asCardCode(raw.code),
     title: raw.title,
     sideCode: raw.side_code,
     factionCode: raw.faction_code,
