@@ -1,9 +1,25 @@
 import { drawForCorp } from "../actions/draw.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState } from "../state/game.js";
+import type { InstanceId } from "../state/ids.js";
 import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, maxHandSize } from "../state/player.js";
 import type { Prompt } from "../state/prompt.js";
 import { runRunPhaseStep } from "./run.js";
+
+/**
+ * Clears every card's `flags` at the start of each turn — the only thing
+ * `flags` is used for right now is "once per turn" trigger bookkeeping
+ * (spec §6.6 / cards/types.ts TriggeredAbility.once), so wiping all of them
+ * on both corp-turn-begin and runner-turn-begin is a safe, simple default.
+ * Revisit if `flags` grows other, longer-lived uses.
+ */
+function clearAllCardFlags(state: GameState): GameState {
+  const cards = { ...state.cards };
+  for (const id of Object.keys(cards) as InstanceId[]) {
+    if (Object.keys(cards[id]!.flags).length > 0) cards[id] = { ...cards[id]!, flags: {} };
+  }
+  return { ...state, cards };
+}
 
 /**
  * Named phases, transcribed from CR §11.2 (Corp turn) / §11.3 (Runner turn):
@@ -29,7 +45,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
   switch (state.turn.phase) {
     case "corp-turn-begin": {
       const next: GameState = {
-        ...state,
+        ...clearAllCardFlags(state),
         corp: { ...state.corp, clicks: CORP_CLICKS_PER_TURN },
         turn: { ...state.turn, phase: "corp-draw" },
       };
@@ -67,7 +83,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
     }
     case "runner-turn-begin": {
       const next: GameState = {
-        ...state,
+        ...clearAllCardFlags(state),
         runner: { ...state.runner, clicks: RUNNER_CLICKS_PER_TURN },
         turn: { activePlayer: "runner", turnNumber: state.turn.turnNumber + 1, phase: "runner-action" },
       };

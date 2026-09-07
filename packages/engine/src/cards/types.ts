@@ -1,12 +1,8 @@
 import type { CardCode } from "@netrunner/data";
+import type { Effect } from "../effects/types.js";
+import type { Side } from "../state/side.js";
 
-/**
- * Effects are data, not closures (spec §7.2) — the engine interprets them.
- * Only `endTheRun` exists in M4; the rest of the effect vocabulary
- * (damage, credits, traces, composite effects...) arrives with M5 as real
- * card scripts need them. Extend this union there, not speculatively now.
- */
-export type Effect = { kind: "endTheRun" };
+export type { Effect };
 
 export interface Subroutine {
   text: string;
@@ -27,18 +23,43 @@ export interface PumpAbility {
 }
 
 /**
- * One file per card, registered by code (spec §7.1). M4 only needs enough
- * shape to drive the run/encounter machine for a couple of real cards
- * (Palisade, Ping, Cleaver) — the full 77-card pass with statics, triggers,
- * and activated abilities is M5. `strength`/`subroutines`/breaker fields
- * here are the subset of CardScript needed for that; extend, don't rewrite,
- * when M5 adds the rest (statics/triggers/onInstall from spec §7.1).
+ * A reaction to a named trigger window (spec §6.6). `window` matches a
+ * `GameEvent.kind` emitted elsewhere in the engine (see actions/types.ts and
+ * the various `events.push({kind: ...})` call sites) — the dispatcher in
+ * effects/triggers.ts fires this whenever that event kind appears in a
+ * turn's event log. `side` restricts it to only fire when the event's own
+ * `side` field (if any) matches (e.g. "when YOUR turn begins"). `once:
+ * "turn"` limits it to firing once per turn — tracked via a flag on the
+ * card instance that's cleared at the start of every turn (spec §6.6:
+ * cards subscribe by window; this is the simplest condition real SG cards
+ * need beyond plain window-matching, e.g. René "Loup" Arcemont's "the first
+ * time each turn").
+ */
+export interface TriggeredAbility {
+  window: string;
+  effect: Effect;
+  side?: Side;
+  once?: "turn";
+  /** Extra event fields that must match (shallow-equal) for this to fire — e.g. `{ by: "runner" }` to distinguish "you trash a card" from "a card of yours is trashed". */
+  matchEvent?: Record<string, unknown>;
+}
+
+/**
+ * One file per card, registered by code (spec §7.1). Fields are added as
+ * real card text needs them — this is the subset M4/M5 have needed so far,
+ * not the full final shape (statics and paid activated abilities beyond
+ * icebreakers aren't modeled yet; add them the same incremental way).
  */
 export interface CardScript {
   code: CardCode;
-  /** Ice only, in printed order (spec §7.1). */
+  /** Ice only, in printed order. */
   subroutines?: readonly Subroutine[];
   /** Icebreakers only. */
   breakAbilities?: readonly BreakAbility[];
   pumpAbilities?: readonly PumpAbility[];
+  /** Operations/events: what happens when played (CR §8.6). */
+  onPlay?: Effect;
+  /** Any installable type: what happens right after it's installed (CR §8.5.16f). */
+  onInstall?: Effect;
+  triggers?: readonly TriggeredAbility[];
 }

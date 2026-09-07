@@ -1,12 +1,14 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
-import type { Effect } from "../cards/types.js";
 import type { GameEvent } from "../actions/types.js";
 import { startBreach } from "./breach.js";
+import { endRun, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
 import { getServer } from "../state/zones.js";
+
+export { endRun };
 
 /** CR §11.4 Initiation: announce the server, fill the bad publicity fund, set position to the outermost ice. */
 export function startRun(state: GameState, serverId: ServerId): { state: GameState; events: GameEvent[] } {
@@ -31,20 +33,6 @@ function currentIce(state: GameState): InstanceId | null {
   if (!run || run.approachIndex < 0) return null;
   const server = getServer(state, run.attackedServer);
   return server.ice[run.approachIndex] ?? null;
-}
-
-function resolveEffect(state: GameState, effect: Effect): { state: GameState; events: GameEvent[] } {
-  switch (effect.kind) {
-    case "endTheRun":
-      return endRun(state, false);
-  }
-}
-
-/** Ends the run immediately from any phase (spec §6.4) — an interrupt, not a return value. */
-export function endRun(state: GameState, successful: boolean): { state: GameState; events: GameEvent[] } {
-  if (!state.run) return { state, events: [] };
-  const next: GameState = { ...state, run: { ...state.run, phase: "run-ends", successful } };
-  return { state: next, events: [{ kind: "run-ends", successful }] };
 }
 
 /** Resolves every unbroken subroutine on `iceId`, in printed order, stopping immediately if one ends the run. */

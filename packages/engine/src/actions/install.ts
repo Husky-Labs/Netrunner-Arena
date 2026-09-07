@@ -1,9 +1,17 @@
 import { getCard } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
+import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import { moveCard, createRemoteServer } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
+
+function applyOnInstall(state: GameState, code: Parameters<typeof getCard>[0]): { state: GameState; events: GameEvent[] } {
+  const onInstall = getCardScript(code)?.onInstall;
+  if (!onInstall) return { state, events: [] };
+  return resolveEffect(state, onInstall);
+}
 
 const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 
@@ -98,10 +106,11 @@ export function applyClickInstall(
     } else {
       next = moveCard(next, action.cardId, { kind: "server-root", serverId });
     }
-    return {
-      state: next,
-      events: [{ kind: "installed", side: "corp", cardId: action.cardId, serverId }],
-    };
+    const events: GameEvent[] = [{ kind: "installed", side: "corp", cardId: action.cardId, serverId }];
+    const onInstall = applyOnInstall(next, card.code);
+    next = onInstall.state;
+    events.push(...onInstall.events);
+    return { state: next, events };
   }
 
   const violation = canInstallRunner(state, action.cardId);
@@ -118,5 +127,9 @@ export function applyClickInstall(
       runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } },
     };
   }
-  return { state: next, events: [{ kind: "installed", side: "runner", cardId: action.cardId }] };
+  const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: action.cardId }];
+  const onInstall = applyOnInstall(next, card.code);
+  next = onInstall.state;
+  events.push(...onInstall.events);
+  return { state: next, events };
 }

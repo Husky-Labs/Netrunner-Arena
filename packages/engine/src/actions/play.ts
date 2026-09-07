@@ -1,4 +1,6 @@
 import { getCard } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
+import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
@@ -24,10 +26,9 @@ export function canPlay(state: GameState, cardId: InstanceId): RuleViolation | n
 }
 
 /**
- * Pays the cost, resolves the card's play ability, then trashes it (CR
- * §8.6.1). No card scripts exist until M5 — the play ability resolution is a
- * no-op for now, so this only handles the mechanical cost-pay-and-trash
- * shell that every operation/event goes through regardless of its text.
+ * Pays the cost, resolves the card's play ability (if scripted), then
+ * trashes it (CR §8.6.1 — resolve, then trash, in that order). A card with
+ * no script (or no `onPlay`) just goes through the cost-pay-and-trash shell.
  */
 export function applyPlay(
   state: GameState,
@@ -40,7 +41,16 @@ export function applyPlay(
   const def = getCard(card.code);
   const cost = def.typeCode === "operation" || def.typeCode === "event" ? (def.cost ?? 0) : 0;
   let next = payClickCredit(state, side, { clicks: CLICK_PLAY_COST.clicks, credits: cost });
+  const events: GameEvent[] = [{ kind: "played", side, cardId }];
+
+  const onPlay = getCardScript(card.code)?.onPlay;
+  if (onPlay) {
+    const result = resolveEffect(next, onPlay);
+    next = result.state;
+    events.push(...result.events);
+  }
+
   const trashZone = side === "corp" ? ({ kind: "archives", faceup: true } as const) : ({ kind: "heap" } as const);
   next = moveCard(next, cardId, trashZone);
-  return { state: next, events: [{ kind: "played", side, cardId }] };
+  return { state: next, events };
 }

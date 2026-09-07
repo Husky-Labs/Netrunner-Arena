@@ -14,6 +14,7 @@ import {
   applyNoRez,
   startRun,
 } from "../phases/run.js";
+import { fireTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
 import type { Action, ApplyResult, GameEvent, RuleViolation } from "./types.js";
 
@@ -27,10 +28,35 @@ function checkWinConditions(state: GameState): GameState {
   return state;
 }
 
+/**
+ * Alternates triggers <-> system-phase-advancement (each can produce events
+ * the other cares about — a trigger's effect might end a turn, and a phase
+ * transition like "turn begins" is itself a trigger window) until the state
+ * settles: no pending prompt/winner, and the last round produced no new
+ * triggered events. Bounded defensively against a scripting bug creating a
+ * trigger/phase cycle.
+ */
 function finalize(state: GameState, events: GameEvent[]): ApplyResult {
-  const checked = checkWinConditions(state);
-  const advanced = advance(checked);
-  return { state: advanced.state, events: [...events, ...advanced.events] };
+  let current = checkWinConditions(state);
+  const allEvents = [...events];
+  let pendingEvents = events;
+
+  for (let i = 0; i < 100; i++) {
+    if (current.winner !== null) break;
+    const triggered = fireTriggers(current, pendingEvents);
+    current = checkWinConditions(triggered.state);
+    allEvents.push(...triggered.events);
+
+    if (current.winner !== null || current.pendingPrompt !== null) break;
+    const advanced = advance(current);
+    current = checkWinConditions(advanced.state);
+    allEvents.push(...advanced.events);
+
+    if (advanced.events.length === 0) break;
+    pendingEvents = advanced.events;
+  }
+
+  return { state: current, events: allEvents };
 }
 
 function fail(state: GameState, error: RuleViolation): ApplyResult {

@@ -6,7 +6,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 
 | code | title | side | type | scripted? | tested? | notes |
 |---|---|---|---|---|---|---|
-| 30001 | René “Loup” Arcemont: Party Animal | runner | identity |  |  |  |
+| 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
 | 30002 | Wildcat Strike | runner | event |  |  |  |
 | 30003 | Carnivore | runner | hardware |  |  |  |
 | 30004 | Botulus | runner | program |  |  |  |
@@ -35,7 +35,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30027 | Telework Contract | runner | resource |  |  |  |
 | 30028 | Jailbreak | runner | event |  |  |  |
 | 30029 | Overclock | runner | event |  |  |  |
-| 30030 | Sure Gamble | runner | event |  |  |  |
+| 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware |  |  |  |
 | 30032 | Mayfly | runner | program |  |  |  |
 | 30033 | Smartware Distributor | runner | resource |  |  |  |
@@ -80,6 +80,6 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30072 | Palisade | corp | ice | partial | yes | M4: subroutine only, missing conditional +2 str while protecting a remote (M5 static-effects layer) |
 | 30073 | Tithe | corp | ice |  |  |  |
 | 30074 | Whitespace | corp | ice |  |  |  |
-| 30075 | Hedge Fund | corp | operation |  |  |  |
+| 30075 | Hedge Fund | corp | operation | yes | yes |  |
 | 30076 | The Catalyst: Convention Breaker | runner | identity |  |  |  |
 | 30077 | The Syndicate: Profit over Principle | corp | identity |  |  |  |

@@ -1,0 +1,66 @@
+import { getCardScript } from "../cards/registry.js";
+import type { GameEvent } from "../actions/types.js";
+import type { GameState } from "../state/game.js";
+import type { InstanceId } from "../state/ids.js";
+import type { Side } from "../state/side.js";
+import { updateCard } from "../state/zones.js";
+import { resolveEffect } from "./resolve.js";
+
+/** Cards currently active for `side` (spec §6.6/CR §4.3.5 — hand/deck/discard cards are inactive). */
+function activeCardIds(state: GameState, side: Side): InstanceId[] {
+  if (side === "corp") {
+    const servers = Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]);
+    return [state.corp.identity, ...servers, ...state.corp.scoreArea];
+  }
+  const rig = [...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
+  return [state.runner.identity, ...rig, ...state.runner.scoreArea];
+}
+
+function matchesEvent(event: GameEvent, filter: Record<string, unknown>): boolean {
+  return Object.entries(filter).every(([key, value]) => event[key] === value);
+}
+
+/**
+ * Fires every matching TriggeredAbility for each event just produced (spec
+ * §6.6). Simultaneous triggers are ordered active-player-first (CR §9.12.1);
+ * within a side, in card-id order — good enough until a real scenario needs
+ * player-chosen ordering. Bounded to avoid a runaway trigger->event->trigger
+ * cycle from a scripting bug.
+ */
+export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]): { state: GameState; events: GameEvent[] } {
+  let current = state;
+  const allEvents: GameEvent[] = [];
+  const queue = [...newEvents];
+  let iterations = 0;
+
+  while (queue.length > 0) {
+    if (++iterations > 1000) throw new Error("fireTriggers: exceeded iteration bound — likely a trigger cycle");
+    const event = queue.shift()!;
+    const sideOrder: Side[] = current.turn.activePlayer === "corp" ? ["corp", "runner"] : ["runner", "corp"];
+
+    for (const owner of sideOrder) {
+      for (const cardId of activeCardIds(current, owner)) {
+        const card = current.cards[cardId];
+        if (!card) continue;
+        const script = getCardScript(card.code);
+        for (const trigger of script?.triggers ?? []) {
+          if (trigger.window !== event.kind) continue;
+          if (trigger.side && trigger.side !== owner) continue;
+          if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent)) continue;
+          const usedFlag = `usedTrigger:${trigger.window}`;
+          if (trigger.once === "turn" && card.flags[usedFlag]) continue;
+
+          const result = resolveEffect(current, trigger.effect);
+          current = result.state;
+          allEvents.push(...result.events);
+          queue.push(...result.events);
+          if (trigger.once === "turn") {
+            current = updateCard(current, cardId, (c) => ({ ...c, flags: { ...c.flags, [usedFlag]: true } }));
+          }
+        }
+      }
+    }
+  }
+
+  return { state: current, events: allEvents };
+}
