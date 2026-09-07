@@ -1,4 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
+import { resolveEffect } from "../effects/resolve.js";
 import { advance, type TurnPhase } from "../phases/turn.js";
 import { newCardInstance, type CardInstance, type ZoneRef } from "./card.js";
 import { allocateInstanceId, type InstanceId, type ServerId } from "./ids.js";
@@ -153,7 +155,7 @@ export function newGame(setup: GameSetup): GameState {
     setAside: [],
   };
 
-  const initial: GameState = {
+  let initial: GameState = {
     version: GAME_STATE_VERSION,
     rng,
     nextInstanceSeq: alloc.nextSeq,
@@ -165,6 +167,16 @@ export function newGame(setup: GameSetup): GameState {
     pendingPrompt: null,
     winner: null,
   };
+
+  // Identities are never "installed" via the install action, but a script's
+  // onInstall effect is the natural place for an identity's permanent,
+  // start-of-game static (e.g. Haas-Bioroid: Precision Design's +1 max hand
+  // size) — resolve it once here, for both sides, before anything else.
+  const corpOnInstall = getCardScript(setup.corp.identityCode)?.onInstall;
+  if (corpOnInstall) initial = resolveEffect(initial, corpOnInstall).state;
+  const runnerOnInstall = getCardScript(setup.runner.identityCode)?.onInstall;
+  if (runnerOnInstall) initial = resolveEffect(initial, runnerOnInstall).state;
+
   // CR §5.6.1: the Corp's draw phase (gain clicks, mandatory draw) happens
   // automatically before the action phase — run the system phases forward
   // so a freshly-dealt game already has 3 clicks and its first card drawn.

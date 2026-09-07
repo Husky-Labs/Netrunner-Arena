@@ -28,8 +28,9 @@ export function applyAdvance(
   if (violation) return { state, events: [], error: violation };
   let next = payClickCredit(state, "corp", ADVANCE_COST);
   const card = next.cards[cardId]!;
-  next = { ...next, cards: { ...next.cards, [cardId]: { ...card, counters: { ...card.counters, advancement: card.counters.advancement + 1 } } } };
-  return { state: next, events: [{ kind: "advanced", cardId }] };
+  const previousAdvancementCount = card.counters.advancement;
+  next = { ...next, cards: { ...next.cards, [cardId]: { ...card, counters: { ...card.counters, advancement: previousAdvancementCount + 1 } } } };
+  return { state: next, events: [{ kind: "advanced", cardId, previousAdvancementCount }] };
 }
 
 export function canTrashResource(state: GameState, targetId: InstanceId): RuleViolation | null {

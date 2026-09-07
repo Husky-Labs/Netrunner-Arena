@@ -16,8 +16,9 @@ function activeCardIds(state: GameState, side: Side): InstanceId[] {
   return [state.runner.identity, ...rig, ...state.runner.scoreArea];
 }
 
-function matchesEvent(event: GameEvent, filter: Record<string, unknown>): boolean {
-  return Object.entries(filter).every(([key, value]) => event[key] === value);
+/** `"$self"` in a filter value resolves to the id of the card whose trigger is being checked — e.g. `{ cardId: "$self" }` for "when THIS agenda is scored" vs. omitting the filter for "whenever AN agenda is scored" (spec: Tāo Salonga). */
+function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId: InstanceId): boolean {
+  return Object.entries(filter).every(([key, value]) => event[key] === (value === "$self" ? selfId : value));
 }
 
 /**
@@ -46,7 +47,7 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
         for (const trigger of script?.triggers ?? []) {
           if (trigger.window !== event.kind) continue;
           if (trigger.side && trigger.side !== owner) continue;
-          if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent)) continue;
+          if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent, cardId)) continue;
           const usedFlag = `usedTrigger:${trigger.window}`;
           if (trigger.once === "turn" && card.flags[usedFlag]) continue;
 

@@ -69,7 +69,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
       const excess = state.corp.hq.length - maxHandSize(state.corp);
       if (excess <= 0) {
         const next: GameState = { ...state, turn: { ...state.turn, phase: "runner-turn-begin" } };
-        return { state: next, events: [] };
+        return { state: next, events: [{ kind: "corp-discard-ends" }] };
       }
       const prompt: Prompt = {
         player: "corp",

@@ -1,14 +1,51 @@
 import type { CardCode } from "@netrunner/data";
 import type { CardScript } from "./types.js";
 import rene from "./30001-rene-loup-arcemont.js";
+import creativeCommission from "./30020-creative-commission.js";
+import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
+import luminalTransubstantiation from "./30036-luminal-transubstantiation.js";
+import haasBioroidPrecisionDesign from "./30035-haas-bioroid-precision-design.js";
+import jintekiRestoringHumanity from "./30043-jinteki-restoring-humanity.js";
+import nbnRealityPlus from "./30051-nbn-reality-plus.js";
+import tomorrowsHeadline from "./30052-tomorrows-headline.js";
 import cleaver from "./30006-cleaver.js";
+import weylandBuiltToLast from "./30059-weyland-consortium-built-to-last.js";
+import aboveTheLaw from "./30060-above-the-law.js";
 import ping from "./30055-ping.js";
+import offworldOffice from "./30067-offworld-office.js";
+import orbitalSuperiority from "./30068-orbital-superiority.js";
+import superconductingHub from "./30070-superconducting-hub.js";
 import palisade from "./30072-palisade.js";
+import tithe from "./30073-tithe.js";
+import whitespace from "./30074-whitespace.js";
 import hedgeFund from "./30075-hedge-fund.js";
+import governmentSubsidy from "./30064-government-subsidy.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
-  [rene, sureGamble, cleaver, ping, palisade, hedgeFund].map((script) => [script.code, script])
+  [
+    rene,
+    creativeCommission,
+    vrcation,
+    sureGamble,
+    haasBioroidPrecisionDesign,
+    luminalTransubstantiation,
+    jintekiRestoringHumanity,
+    nbnRealityPlus,
+    tomorrowsHeadline,
+    cleaver,
+    weylandBuiltToLast,
+    aboveTheLaw,
+    ping,
+    offworldOffice,
+    orbitalSuperiority,
+    superconductingHub,
+    palisade,
+    tithe,
+    whitespace,
+    hedgeFund,
+    governmentSubsidy,
+  ].map((script) => [script.code, script])
 );
 
 /** A card with no scripted behavior (pure stats) registers nothing and is legal to look up (spec §7.1). */

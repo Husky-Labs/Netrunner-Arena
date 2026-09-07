@@ -87,3 +87,26 @@ Format per entry:
   illegal (underpaid) action.
 - **Status:** open — wire it into `costs.ts`'s payment logic once an M5 card
   can actually give the Corp bad publicity.
+
+## "You may [beneficial, costless]" always happens; target selection among symmetric options is randomized (M5 scoping)
+
+- **Where:** `packages/engine/src/effects/resolve.ts` (`trashRandomInstalledRunnerCard`), various card scripts under `packages/engine/src/cards/`
+- **Rule:** many cards read "you may [gain/draw/trash]" (a real optional
+  decision) or "trash 1 installed program" (the corp specifically chooses
+  which one among the Runner's rig).
+- **What we implemented:** "you may X" with no cost/downside always resolves
+  X — no prompt. Choosing *which* card among multiple otherwise-symmetric
+  legal targets (e.g. Above the Law's "may trash 1 installed resource" when
+  the Runner has 2+ resources) picks uniformly at random via the seeded RNG,
+  not via player/AI choice.
+- **Why conservative-ish, not fully conservative:** this always reaches a
+  *legal* state (a valid choice was made), so it never produces an illegal
+  action — but it isn't a full implementation of player agency, and an AI
+  built on top of it (M6) would play these spots worse than a human. This is
+  a scope tradeoff (breadth of cards scripted vs. depth of the prompt
+  system) rather than a rules-ambiguity conservative reading.
+- **Status:** open — replace with real "choose N targets" prompts (a
+  generalization of the existing `discard-to-hand-size` /
+  `access-trash-decision` pattern) before relying on these cards in the AI
+  evaluation (M6) or exposing them in the UI (M7) as anything other than
+  "the engine picked for you."

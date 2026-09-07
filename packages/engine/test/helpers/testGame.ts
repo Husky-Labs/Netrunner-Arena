@@ -1,4 +1,5 @@
-import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
+import { ALL_CARDS, asCardCode, getCard, type CardCode } from "@netrunner/data";
+import { apply } from "../../src/actions/apply.js";
 import { newCardInstance } from "../../src/state/card.js";
 import type { GameSetup, GameState } from "../../src/state/game.js";
 import { allocateInstanceId, type InstanceId } from "../../src/state/ids.js";
@@ -36,11 +37,6 @@ export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): Ga
   };
 }
 
-/**
- * Test-only: drops a specific card straight into HQ/the grip, bypassing the
- * shuffle. Card scripts don't exist yet (M5), so tests need a direct way to
- * get a known card into hand to exercise install/play/rez/score mechanics.
- */
 /** Test-only: places a specific card on top of R&D, bypassing the shuffle. */
 export function putOnTopOfRD(state: GameState, code: string): { state: GameState; cardId: InstanceId } {
   const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
@@ -54,6 +50,11 @@ export function putOnTopOfRD(state: GameState, code: string): { state: GameState
   return { state: next, cardId: id };
 }
 
+/**
+ * Test-only: drops a specific card straight into HQ/the grip, bypassing the
+ * shuffle, so a test can get a known card into hand without relying on deck
+ * order.
+ */
 export function putInHand(state: GameState, side: Side, code: string): { state: GameState; cardId: InstanceId } {
   const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
   const zone = side === "corp" ? ({ kind: "hq" } as const) : ({ kind: "grip" } as const);
@@ -66,4 +67,31 @@ export function putInHand(state: GameState, side: Side, code: string): { state: 
     runner: side === "runner" ? { ...state.runner, grip: [...state.runner.grip, id] } : state.runner,
   };
   return { state: next, cardId: id };
+}
+
+/**
+ * Test-only: installs an agenda into a fresh remote and sets its advancement
+ * counters directly to its scoring requirement, skipping the clicks/credits
+ * it would normally take — most card tests care about the "on scored"
+ * effect, not the advancing itself (that's covered by actions/rezScore.test.ts).
+ */
+export function installAndPrepareToScore(state: GameState, code: string): { state: GameState; cardId: InstanceId } {
+  const def = getCard(asCardCode(code));
+  if (def.typeCode !== "agenda") throw new Error(`${code} is not an agenda`);
+  const placed = putInHand(state, "corp", code);
+  const installed = apply(placed.state, {
+    type: "click-install",
+    cardId: placed.cardId,
+    destination: { newRemote: true },
+  });
+  if (installed.error) throw new Error(`installAndPrepareToScore: ${installed.error.message}`);
+  const card = installed.state.cards[placed.cardId]!;
+  const withAdvancement: GameState = {
+    ...installed.state,
+    cards: {
+      ...installed.state.cards,
+      [placed.cardId]: { ...card, counters: { ...card.counters, advancement: def.advancementCost } },
+    },
+  };
+  return { state: withAdvancement, cardId: placed.cardId };
 }

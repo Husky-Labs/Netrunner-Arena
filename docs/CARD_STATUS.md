@@ -25,8 +25,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30017 | Tranquilizer | runner | program |  |  |  |
 | 30018 | Red Team | runner | resource |  |  |  |
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
-| 30020 | Creative Commission | runner | event |  |  |  |
-| 30021 | VRcation | runner | event |  |  |  |
+| 30020 | Creative Commission | runner | event | yes | yes |  |
+| 30021 | VRcation | runner | event | yes | yes |  |
 | 30022 | DZMZ Optimizer | runner | hardware |  |  |  |
 | 30023 | Pantograph | runner | hardware |  |  |  |
 | 30024 | Conduit | runner | program |  |  |  |
@@ -40,15 +40,15 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30032 | Mayfly | runner | program |  |  |  |
 | 30033 | Smartware Distributor | runner | resource |  |  |  |
 | 30034 | Verbal Plasticity | runner | resource |  |  |  |
-| 30035 | Haas-Bioroid: Precision Design | corp | identity |  |  |  |
-| 30036 | Luminal Transubstantiation | corp | agenda |  |  |  |
+| 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
+| 30036 | Luminal Transubstantiation | corp | agenda | partial | yes | partial: gain-3-clicks done, missing the "cannot score another agenda this turn" lock |
 | 30037 | Nico Campaign | corp | asset |  |  |  |
 | 30038 | Ansel 1.0 | corp | ice |  |  |  |
 | 30039 | Brân 1.0 | corp | ice |  |  |  |
 | 30040 | Seamless Launch | corp | operation |  |  |  |
 | 30041 | Sprint | corp | operation |  |  |  |
 | 30042 | Manegarm Skunkworks | corp | upgrade |  |  |  |
-| 30043 | Jinteki: Restoring Humanity | corp | identity |  |  |  |
+| 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
 | 30044 | Longevity Serum | corp | agenda |  |  |  |
 | 30045 | Urtica Cipher | corp | asset |  |  |  |
 | 30046 | Diviner | corp | ice |  |  |  |
@@ -56,30 +56,30 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30048 | Hansei Review | corp | operation |  |  |  |
 | 30049 | Neurospike | corp | operation |  |  |  |
 | 30050 | Anoetic Void | corp | upgrade |  |  |  |
-| 30051 | NBN: Reality Plus | corp | identity |  |  |  |
-| 30052 | Tomorrowʼs Headline | corp | agenda |  |  |  |
+| 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
+| 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset |  |  |  |
 | 30054 | Funhouse | corp | ice |  |  |  |
 | 30055 | Ping | corp | ice | partial | yes | M4: subroutine only, missing "when rezzed" trigger (needs M6.6 trigger windows) |
 | 30056 | Predictive Planogram | corp | operation |  |  |  |
 | 30057 | Public Trail | corp | operation |  |  |  |
 | 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
-| 30059 | Weyland Consortium: Built to Last | corp | identity |  |  |  |
-| 30060 | Above the Law | corp | agenda |  |  |  |
+| 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
+| 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
 | 30061 | Clearinghouse | corp | asset |  |  |  |
 | 30062 | Ballista | corp | ice |  |  |  |
 | 30063 | Pharos | corp | ice |  |  |  |
-| 30064 | Government Subsidy | corp | operation |  |  |  |
+| 30064 | Government Subsidy | corp | operation | yes | yes |  |
 | 30065 | Retribution | corp | operation |  |  |  |
 | 30066 | Malapert Data Vault | corp | upgrade |  |  |  |
-| 30067 | Offworld Office | corp | agenda |  |  |  |
-| 30068 | Orbital Superiority | corp | agenda |  |  |  |
+| 30067 | Offworld Office | corp | agenda | yes | yes |  |
+| 30068 | Orbital Superiority | corp | agenda | yes | yes |  |
 | 30069 | Send a Message | corp | agenda |  |  |  |
-| 30070 | Superconducting Hub | corp | agenda |  |  |  |
+| 30070 | Superconducting Hub | corp | agenda | yes | yes | "may draw" simplified to always draw (see RULES_QUESTIONS); +2 max hand size applied permanently at score time, not as a true static |
 | 30071 | Regolith Mining License | corp | asset |  |  |  |
 | 30072 | Palisade | corp | ice | partial | yes | M4: subroutine only, missing conditional +2 str while protecting a remote (M5 static-effects layer) |
-| 30073 | Tithe | corp | ice |  |  |  |
-| 30074 | Whitespace | corp | ice |  |  |  |
+| 30073 | Tithe | corp | ice | yes | yes |  |
+| 30074 | Whitespace | corp | ice | yes | yes |  |
 | 30075 | Hedge Fund | corp | operation | yes | yes |  |
-| 30076 | The Catalyst: Convention Breaker | runner | identity |  |  |  |
-| 30077 | The Syndicate: Profit over Principle | corp | identity |  |  |  |
+| 30076 | The Catalyst: Convention Breaker | runner | identity | n/a | n/a | no ability (tutorial identity), nothing to script |
+| 30077 | The Syndicate: Profit over Principle | corp | identity | n/a | n/a | no ability (tutorial identity), nothing to script |
