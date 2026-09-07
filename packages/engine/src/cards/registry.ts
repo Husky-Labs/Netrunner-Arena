@@ -37,6 +37,11 @@ import regolithMiningLicense from "./30071-regolith-mining-license.js";
 import buzzsaw from "./30005-buzzsaw.js";
 import carmen from "./30015-carmen.js";
 import marjanah from "./30016-marjanah.js";
+import carnivore from "./30003-carnivore.js";
+import dzmzOptimizer from "./30022-dzmz-optimizer.js";
+import pantograph from "./30023-pantograph.js";
+import t400MemoryDiamond from "./30031-t400-memory-diamond.js";
+import verbalPlasticity from "./30034-verbal-plasticity.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
   [
@@ -77,6 +82,11 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     buzzsaw,
     carmen,
     marjanah,
+    carnivore,
+    dzmzOptimizer,
+    pantograph,
+    t400MemoryDiamond,
+    verbalPlasticity,
   ].map((script) => [script.code, script])
 );
 

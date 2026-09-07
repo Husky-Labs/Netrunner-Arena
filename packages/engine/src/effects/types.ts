@@ -32,6 +32,8 @@ export type Effect =
   | { kind: "giveTag"; amount: number }
   | { kind: "removeTag"; amount: number }
   | { kind: "modifyMaxHandSize"; side: Side; amount: number }
+  /** Permanently raises the Runner's available memory units — e.g. a console's printed "+1 mu" (applied once at install, since nothing in this card pool removes it afterward). */
+  | { kind: "modifyMaxMemoryUnits"; amount: number }
   /**
    * Picks uniformly at random among eligible installed Runner cards and
    * trashes one (no-op if none are eligible). A stopgap for "may trash 1

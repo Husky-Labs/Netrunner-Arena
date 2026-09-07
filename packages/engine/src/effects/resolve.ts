@@ -156,6 +156,13 @@ export function resolveEffect(
           : { ...state, runner: { ...state.runner, handSizeModifier: state.runner.handSizeModifier + effect.amount } };
       return { state: next, events: [{ kind: "max-hand-size-modified", side: effect.side, amount: effect.amount }] };
     }
+    case "modifyMaxMemoryUnits": {
+      const next: GameState = {
+        ...state,
+        runner: { ...state.runner, memoryUnits: { ...state.runner.memoryUnits, available: state.runner.memoryUnits.available + effect.amount } },
+      };
+      return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount }] };
+    }
     case "trashRandomInstalledRunnerCard": {
       const rig = state.runner.rig;
       const types = effect.cardTypes ?? (["program", "hardware", "resource"] as const);

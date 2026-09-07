@@ -8,7 +8,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 |---|---|---|---|---|---|---|
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
 | 30002 | Wildcat Strike | runner | event |  |  |  |
-| 30003 | Carnivore | runner | hardware |  |  |  |
+| 30003 | Carnivore | runner | hardware | partial | yes | +1mu only; access-time paid ability needs a mid-access prompt hook not yet built |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
@@ -19,7 +19,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30011 | Mutual Favor | runner | event |  |  |  |
 | 30012 | Tread Lightly | runner | event |  |  |  |
 | 30013 | Docklands Pass | runner | hardware |  |  |  |
-| 30014 | Pennyshaver | runner | hardware | yes | yes |  |
+| 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively |
 | 30015 | Carmen | runner | program | yes | yes |  |
 | 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
@@ -27,8 +27,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
-| 30022 | DZMZ Optimizer | runner | hardware |  |  |  |
-| 30023 | Pantograph | runner | hardware |  |  |  |
+| 30022 | DZMZ Optimizer | runner | hardware | partial | yes | +1mu only; "first program each turn costs less" needs a discount-provided-by-another-card lookup |
+| 30023 | Pantograph | runner | hardware | partial | yes | +1mu and the credit gain done; "may install from grip" needs a real card-choice prompt |
 | 30024 | Conduit | runner | program |  |  |  |
 | 30025 | Echelon | runner | program |  |  |  |
 | 30026 | Unity | runner | program |  |  |  |
@@ -36,10 +36,10 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30028 | Jailbreak | runner | event |  |  |  |
 | 30029 | Overclock | runner | event |  |  |  |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
-| 30031 | T400 Memory Diamond | runner | hardware |  |  |  |
+| 30031 | T400 Memory Diamond | runner | hardware | yes | yes |  |
 | 30032 | Mayfly | runner | program |  |  |  |
 | 30033 | Smartware Distributor | runner | resource | yes | yes |  |
-| 30034 | Verbal Plasticity | runner | resource |  |  |  |
+| 30034 | Verbal Plasticity | runner | resource | yes | yes |  |
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
 | 30036 | Luminal Transubstantiation | corp | agenda | partial | yes | partial: gain-3-clicks done, missing the "cannot score another agenda this turn" lock |
 | 30037 | Nico Campaign | corp | asset | yes | yes |  |
