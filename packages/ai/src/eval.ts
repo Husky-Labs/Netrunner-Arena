@@ -1,0 +1,166 @@
+import { getCard, type CardCode } from "@netrunner/data";
+import type { InstanceId, PlayerView, RedactedCard, Side } from "@netrunner/engine";
+
+/**
+ * Weighted-sum evaluator (spec §9.2). All weights live here, in one object,
+ * so they're inspectable and tunable without touching the policy logic.
+ * Kept to the features spec §9.2 names explicitly, plus the diminishing-
+ * returns credit curve it calls for — everything else (bluffing, opponent-
+ * knowledge modeling) is Hard-difficulty scope not yet implemented; see
+ * policy/*.ts.
+ */
+export const WEIGHTS = {
+  // Shared
+  agendaPointSelf: 40,
+  agendaPointOpponent: -45,
+  creditSqrt: 3,
+  tagged: -8,
+
+  // Corp
+  corpCardsInHq: 0.1,
+  corpInstalledIce: 3,
+  corpRezzedIceRemote: 8,
+  corpRezzedIceCentral: 4,
+  corpSafeScoringRemote: 25,
+  corpRdSize: 0.3,
+  corpAdvancement: 6,
+
+  // Runner
+  runnerBreakerCoverage: 6,
+  runnerInstalledResource: 3,
+  runnerGripSafety: 5,
+  runnerUnrezzedRemoteCards: -2,
+  runnerEstimatedRunCost: -0.5,
+} as const;
+
+const WIN_SCORE = 1_000_000;
+const ICE_SUBTYPES = ["Barrier", "Sentry", "Code Gate"] as const;
+
+function diminishingCredits(credits: number): number {
+  return Math.sqrt(Math.max(0, credits)) * WEIGHTS.creditSqrt;
+}
+
+function cardDef(code: CardCode | null) {
+  return code ? getCard(code) : null;
+}
+
+function cardsFor(view: PlayerView, ids: readonly InstanceId[]): RedactedCard[] {
+  return ids.map((id) => view.cards[id]).filter((c): c is RedactedCard => !!c);
+}
+
+/**
+ * Estimates whether a remote is safe from the Runner breaking in this turn
+ * — spec §9.2 names this "the central Corp concept" and asks for an
+ * explicit function. Heuristic: any unrezzed ice is an unknown (scary)
+ * quantity; rezzed ice is safe only if its strength exceeds what the
+ * Runner's credits could plausibly pump through, roughly `credits / 2`
+ * strength worth of pump (most SG pump abilities cost ~2 credits/point).
+ */
+export function remoteIsSafe(view: PlayerView, ice: readonly RedactedCard[]): boolean {
+  if (ice.length === 0) return false;
+  const runnerPumpBudget = Math.floor(view.runner.credits / 2);
+  for (const card of ice) {
+    if (!card.rezzed) return true; // unknown ice reads as a credible threat
+    const def = cardDef(card.code);
+    const strength = def && "strength" in def ? (def.strength ?? 0) : 0;
+    if (strength > runnerPumpBudget) return true;
+  }
+  return false;
+}
+
+function corpFeatures(view: PlayerView): number {
+  let score = 0;
+  score += view.corp.agendaPoints * WEIGHTS.agendaPointSelf;
+  score += view.runner.agendaPoints * WEIGHTS.agendaPointOpponent;
+  score += diminishingCredits(view.corp.credits);
+  score += view.corp.hq.length * WEIGHTS.corpCardsInHq;
+  score += view.corp.rd.length * WEIGHTS.corpRdSize;
+  if (view.runner.tags > 0) score -= WEIGHTS.tagged; // a corp benefits from the runner being tagged
+
+  for (const server of Object.values(view.corp.servers)) {
+    const ice = cardsFor(view, server.ice);
+    const rezzedCount = ice.filter((c) => c.rezzed).length;
+    score += ice.length * WEIGHTS.corpInstalledIce; // even unrezzed ice deters runs, just by existing
+    score += rezzedCount * (server.kind === "remote" ? WEIGHTS.corpRezzedIceRemote : WEIGHTS.corpRezzedIceCentral);
+    if (server.kind === "remote" && server.root.length > 0 && remoteIsSafe(view, ice)) {
+      score += WEIGHTS.corpSafeScoringRemote;
+    }
+    // Advancement counters are public tokens (spec §5.2) — reward progress
+    // toward scoring regardless of which side is asking, so the Corp bot
+    // doesn't just sit on cards in hand instead of building a board.
+    for (const card of cardsFor(view, server.root)) score += card.counters.advancement * WEIGHTS.corpAdvancement;
+  }
+  return score;
+}
+
+function runnerBreakerSubtypes(view: PlayerView): Set<string> {
+  const subtypes = new Set<string>();
+  for (const id of view.runner.rig.programs) {
+    const card = view.cards[id];
+    const def = card?.code ? getCard(card.code) : null;
+    if (def?.subtypes.includes("Icebreaker")) {
+      for (const s of def.subtypes) if (s !== "Icebreaker") subtypes.add(s);
+    }
+  }
+  return subtypes;
+}
+
+function runnerFeatures(view: PlayerView): number {
+  let score = 0;
+  score += view.runner.agendaPoints * WEIGHTS.agendaPointSelf;
+  score += view.corp.agendaPoints * WEIGHTS.agendaPointOpponent;
+  score += diminishingCredits(view.runner.credits);
+  score += view.runner.tags * WEIGHTS.tagged;
+  score += view.runner.grip.length * WEIGHTS.runnerGripSafety;
+  score += view.runner.rig.resources.length * WEIGHTS.runnerInstalledResource;
+
+  const breakerSubtypes = runnerBreakerSubtypes(view);
+  let rezzedIceSubtypeCount = 0;
+  let coveredSubtypeCount = 0;
+  let estimatedRunCost = 0;
+  for (const server of Object.values(view.corp.servers)) {
+    for (const card of cardsFor(view, server.ice)) {
+      if (!card.rezzed) {
+        estimatedRunCost += 3; // unknown ice: assume a moderate tax
+        continue;
+      }
+      const def = cardDef(card.code);
+      if (!def) continue;
+      estimatedRunCost += "strength" in def ? (def.strength ?? 0) : 0;
+      for (const subtype of def.subtypes) {
+        if (!ICE_SUBTYPES.includes(subtype as (typeof ICE_SUBTYPES)[number])) continue;
+        rezzedIceSubtypeCount += 1;
+        if (breakerSubtypes.has(subtype) || breakerSubtypes.has("AI")) coveredSubtypeCount += 1;
+      }
+    }
+    if (server.kind === "remote") {
+      estimatedRunCost += server.root.length > 0 ? 2 : 0;
+      score += server.root.filter((id) => !view.cards[id]?.rezzed).length * WEIGHTS.runnerUnrezzedRemoteCards;
+    }
+  }
+  const coverageRatio = rezzedIceSubtypeCount === 0 ? 1 : coveredSubtypeCount / rezzedIceSubtypeCount;
+  score += coverageRatio * WEIGHTS.runnerBreakerCoverage;
+  score += estimatedRunCost * WEIGHTS.runnerEstimatedRunCost;
+  return score;
+}
+
+/** Weighted-sum evaluation of `view` from `side`'s perspective (spec §9.2). Terminal states dominate everything else. */
+export function evaluate(view: PlayerView, side: Side): number {
+  if (view.winner === side) return WIN_SCORE;
+  if (view.winner !== null) return -WIN_SCORE;
+  return side === "corp" ? corpFeatures(view) : runnerFeatures(view);
+}
+
+/**
+ * A myopic evaluator for Easy difficulty (spec §9.4: "greedy on the
+ * evaluator" with no tactical awareness) — just the material score (agenda
+ * points, credits), ignoring the tactical safety/coverage terms. Terminal
+ * states still dominate.
+ */
+export function evaluateSimple(view: PlayerView, side: Side): number {
+  if (view.winner === side) return WIN_SCORE;
+  if (view.winner !== null) return -WIN_SCORE;
+  const self = side === "corp" ? view.corp : view.runner;
+  const opponent = side === "corp" ? view.runner : view.corp;
+  return self.agendaPoints * WEIGHTS.agendaPointSelf + opponent.agendaPoints * WEIGHTS.agendaPointOpponent + diminishingCredits(self.credits);
+}

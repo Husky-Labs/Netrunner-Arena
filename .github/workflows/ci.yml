@@ -23,4 +23,3 @@ jobs:
       - run: pnpm test
       - name: Bot-vs-bot smoke (200 games)
         run: pnpm sim --games 200 --seed 1 --corp normal --runner normal
-        if: false # enabled starting at M6 once packages/ai exists

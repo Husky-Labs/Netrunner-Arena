@@ -35,6 +35,9 @@ importers:
 
   packages/ai:
     dependencies:
+      '@netrunner/data':
+        specifier: workspace:*
+        version: link:../data
       '@netrunner/engine':
         specifier: workspace:*
         version: link:../engine

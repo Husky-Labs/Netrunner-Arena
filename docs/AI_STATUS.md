@@ -1,0 +1,73 @@
+# AI status (M6)
+
+`packages/ai` implements the spec §9 heuristic bot: a weighted-sum evaluator
+(`src/eval.ts`) reading only `PlayerView` (never raw `GameState`), 1-ply
+lookahead via `apply()` on the bot's own candidate actions (`src/bot.ts`),
+per-side tactical gates (`src/policy/{corp,runner}.ts`), a Web Worker entry
+point (`src/worker.ts`) for M7 to load, and a bot-vs-bot CLI harness
+(`src/sim.ts`, wired into CI as a 200-game smoke run).
+
+## Met
+
+- **Zero crashes, zero illegal actions.** Every sim run performed during
+  development (10, 50, and 200-game samples, multiple seeds) has been clean.
+  Spec §9.1: "a bot returning an illegal action is a crash, not a warning" —
+  satisfied.
+- **No-cheat invariance**, spec's explicit hard requirement: `packages/ai/test/noCheat.test.ts`
+  mutates the acting side's hidden zones (Runner grip/stack when Corp
+  decides, Corp HQ/R&D when Runner decides) and asserts the bot's chosen
+  action is unchanged, because the evaluator only ever sees `view()` output.
+- Difficulty tiers (easy/normal/hard), the 2-second hard-cap-then-fallback,
+  and a separate seeded bot RNG for tie-breaking are all implemented per
+  spec §9.1/§9.4.
+
+## Not met: Normal-vs-Normal balance
+
+Spec §9.5's exit test: "500 bot-vs-bot games: 0 crashes, 0 illegal actions,
+games end in < 40 turns, neither side above ~70% win rate at Normal."
+
+Current measured state (200 games, seed 1, Normal/Normal):
+
+```
+Average game length: 66.7 turns
+Win rate — Corp: 10.0%, Runner: 90.0%
+Win conditions: {"agenda": 20, "decked-out": 180}
+```
+
+Both the turn-length and win-rate targets are missed. Root cause: the
+evaluator is a 1-ply lookahead over the Corp's *own* candidate action, so it
+can never see that installing/advancing an agenda this turn leaves it
+exposed to a Runner attack next turn — multi-turn threat assessment is
+exactly the kind of thing a deeper search or an explicit "protect this
+server before it's run" planning step would fix, and neither exists yet.
+Two tuning iterations were tried and measured against the sim harness:
+
+1. Rebalancing `WEIGHTS` in `eval.ts` (raised ice/advancement weights,
+   lowered the naive "cards in HQ" weight that was rewarding the Corp for
+   hoarding cards instead of building a board) improved Corp's win rate
+   from ~0% (deck-out in ~19 turns) to a stable ~14% (avg ~64 turns) over
+   several samples.
+2. Relaxing the Corp's `isUnprotectedAgendaInstall` policy gate in
+   `policy/corp.ts` (from "veto unless it can be scored this turn" to "veto
+   only a fully naked install with zero clicks left") was tried on the
+   hypothesis that the strict gate was over-conservative. Measured result:
+   *worse*, not better (14% → 8% Corp win rate over 50 games, same seed) —
+   the 1-ply evaluator can't compensate for the extra risk it's being asked
+   to take, so the change was reverted. That gate's doc comment records the
+   measurement so the same idea isn't retried blind.
+
+Per the spec's own framing ("Weights... tunable and testable," "if Hard
+isn't hard enough, that's a tuning task"), this is logged as a known,
+open-ended gap rather than silently claimed as done. The `sim` harness
+(`pnpm sim --games <N> --seed <N> --corp <difficulty> --runner <difficulty>`)
+is the tool for anyone picking this back up — closing the gap further would
+most likely need either a 2-ply search for the Corp (simulating the
+Runner's best reply before scoring a candidate install) or an explicit
+"servers currently worth protecting" planning pass, neither of which was
+attempted here given the session's time constraints and the decision to
+move on to M7 (UI) with a working, honest baseline.
+
+## Not yet implemented
+
+- Hard-difficulty bluffing/trap-card awareness (spec §9.3's "Hard" sketch).
+- A 2-ply or deeper search for either side.
