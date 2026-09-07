@@ -45,7 +45,8 @@ export interface PumpAbility {
  * "turn"` reuses the same per-turn flag mechanism as TriggeredAbility.
  */
 export interface ActivatedAbility {
-  cost: { clicks?: number; credits?: number; trashSelf?: boolean };
+  /** `removeSelfFromGame` (CR's "remove from the game" — e.g. Spin Doctor) is distinct from `trashSelf`: it goes to a `set-aside` zone, never Archives/heap, and is never accessible again. */
+  cost: { clicks?: number; credits?: number; trashSelf?: boolean; removeSelfFromGame?: boolean };
   effect: Effect;
   once?: "turn";
 }

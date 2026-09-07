@@ -49,6 +49,9 @@ export function applyUseAbility(
     const discard = owner === "corp" ? ({ kind: "archives", faceup: true } as const) : ({ kind: "heap" } as const);
     next = moveCard(next, cardId, discard);
   }
+  if (ability.cost.removeSelfFromGame) {
+    next = moveCard(next, cardId, { kind: "set-aside", side: owner });
+  }
   if (ability.once === "turn") {
     next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, [`usedAbility:${abilityIndex}`]: true } }));
   }

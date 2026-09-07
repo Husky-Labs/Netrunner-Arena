@@ -271,6 +271,31 @@ export function resolveEffect(
       }
       return { state: current, events };
     }
+    case "shuffleRandomFromArchivesIntoRD": {
+      let current = state;
+      const moved: InstanceId[] = [];
+      for (let i = 0; i < effect.count; i++) {
+        const pool = [...current.corp.archivesFaceUp, ...current.corp.archivesFaceDown];
+        if (pool.length === 0) break;
+        const draw = nextInt(current.rng, pool.length);
+        current = { ...current, rng: draw.state };
+        const cardId = pool[draw.value]!;
+        current = moveCard(current, cardId, { kind: "rd" });
+        moved.push(cardId);
+      }
+      const shuffled = shuffle(current.corp.rd, current.rng);
+      current = { ...current, rng: shuffled.state, corp: { ...current.corp, rd: shuffled.result } };
+      return { state: current, events: [{ kind: "shuffled-into-rd", cardIds: moved }] };
+    }
+    case "rezRandomUnrezzedIceIgnoringCost": {
+      const allIce = Object.values(state.corp.servers).flatMap((s) => s.ice);
+      const eligible = allIce.filter((id) => !state.cards[id]!.rezzed);
+      if (eligible.length === 0) return { state, events: [] };
+      const draw = nextInt(state.rng, eligible.length);
+      const cardId = eligible[draw.value]!;
+      const next = updateCard({ ...state, rng: draw.state }, cardId, (c) => ({ ...c, rezzed: true }));
+      return { state: next, events: [{ kind: "rezzed", cardId }] };
+    }
     case "shuffleRandomFromHQIntoRD": {
       let current = state;
       const moved: InstanceId[] = [];

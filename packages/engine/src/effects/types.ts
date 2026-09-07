@@ -59,6 +59,10 @@ export type Effect =
   | { kind: "trashRandomFromHQ"; count: number }
   /** Moves `count` random cards from HQ to R&D, then shuffles R&D (e.g. Sprint) — random selection stands in for the Corp's real choice of which cards. */
   | { kind: "shuffleRandomFromHQIntoRD"; count: number }
+  /** Moves up to `count` random cards from Archives (face-up or face-down) to R&D, then shuffles R&D — e.g. Spin Doctor, Longevity Serum. */
+  | { kind: "shuffleRandomFromArchivesIntoRD"; count: number }
+  /** Rezzes a random unrezzed installed piece of ice at no credit cost — e.g. Send a Message: "you may rez 1 installed piece of ice, ignoring all costs." No-op if none is unrezzed. */
+  | { kind: "rezRandomUnrezzedIceIgnoringCost" }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Fermenter's "gain 2 credits for each hosted virus counter." */
   | { kind: "gainCreditsPerSelfVirusCounter"; side: Side; perCounter: number }
   /** Places `amount` virus counters on the source card itself (EffectContext.selfId). */

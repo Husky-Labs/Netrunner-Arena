@@ -189,3 +189,22 @@ Format per entry:
 - **Status:** open — revisit once/if a run-scoped spendable credit pool is
   built generally (would also let the bad-publicity fund entry above be
   resolved at the same time, since they're the same underlying mechanic).
+
+## "Trash any number of cards from X" simplified to zero (found scripting Longevity Serum)
+
+- **Where:** `packages/engine/src/cards/30044-longevity-serum.ts`
+- **Rule:** Longevity Serum: "When you score this agenda, trash any number
+  of cards from HQ." A real quantity-and-identity choice with no single
+  "correct" default — unlike "may [costless, beneficial]" (always do it)
+  or "trash 1 of several symmetric targets" (random pick), there's no safe
+  assumption about how many of the Corp's own hand cards they'd want gone.
+- **What we implemented:** always trash 0 — i.e. this half of the card's
+  text is a no-op; only the "shuffle up to 3 from Archives into R&D" half
+  is implemented.
+- **Why conservative:** never forces the Corp to give up a card they might
+  need, which is the risk of any nonzero default; under-delivers the
+  card's own value rather than over-acting on the player's behalf.
+- **Status:** open — would need a real "choose 0 to N cards from HQ"
+  multi-select prompt (a further generalization beyond the existing
+  `choice` effect, which only supports selecting exactly one option) to
+  implement properly.

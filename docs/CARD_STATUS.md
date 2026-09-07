@@ -49,7 +49,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30041 | Sprint | corp | operation | yes | yes | which 2 HQ cards shuffled back is randomized (see RULES_QUESTIONS) |
 | 30042 | Manegarm Skunkworks | corp | upgrade |  |  |  |
 | 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
-| 30044 | Longevity Serum | corp | agenda |  |  |  |
+| 30044 | Longevity Serum | corp | agenda | yes | yes | "trash any number from HQ" simplified to 0 (see RULES_QUESTIONS); Archives->R&D shuffle randomized |
 | 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap |
 | 30046 | Diviner | corp | ice | yes | yes | inspects the actually-trashed card via damage-trashed events |
 | 30047 | Karunā | corp | ice | yes | yes | extra mid-encounter jack-out window simplified away (see file comment) |
@@ -58,7 +58,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30050 | Anoetic Void | corp | upgrade |  |  |  |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
-| 30053 | Spin Doctor | corp | asset |  |  |  |
+| 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf) |
 | 30054 | Funhouse | corp | ice |  |  |  |
 | 30055 | Ping | corp | ice | yes | yes | rez-tag trigger added; "during a run against this server" always true for ice rez in this engine |
 | 30056 | Predictive Planogram | corp | operation | yes | yes | modal choice simplified: untagged always picks credits (see RULES_QUESTIONS) |
@@ -74,7 +74,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30066 | Malapert Data Vault | corp | upgrade |  |  |  |
 | 30067 | Offworld Office | corp | agenda | yes | yes |  |
 | 30068 | Orbital Superiority | corp | agenda | yes | yes |  |
-| 30069 | Send a Message | corp | agenda |  |  |  |
+| 30069 | Send a Message | corp | agenda | yes | yes | rezRandomUnrezzedIceIgnoringCost; "may" always happens |
 | 30070 | Superconducting Hub | corp | agenda | yes | yes | "may draw" simplified to always draw (see RULES_QUESTIONS); +2 max hand size applied permanently at score time, not as a true static |
 | 30071 | Regolith Mining License | corp | asset | yes | yes |  |
 | 30072 | Palisade | corp | ice | yes | yes | strengthModifier static via new selfProtectingRemote condition |
