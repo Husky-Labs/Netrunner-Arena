@@ -5,7 +5,7 @@ import type { CardInstance } from "../state/card.js";
 import { evaluateCondition } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
+import { countInstalledIcebreakers, currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
 /** Applies a BreakAbility's costDiscount (e.g. Marjanah) if its condition holds; a no-op for a virusCounters cost. */
@@ -119,6 +119,11 @@ export function canPumpStrength(state: GameState, breakerId: InstanceId, ability
   return null;
 }
 
+/** The ability's own printed strengthBoost plus its per-installed-icebreaker term, if any (e.g. Unity). */
+function dynamicStrengthBoost(state: GameState, ability: PumpAbility): number {
+  return ability.strengthBoost + (ability.strengthBoostPerInstalledIcebreaker ?? 0) * countInstalledIcebreakers(state);
+}
+
 export function applyPumpStrength(
   state: GameState,
   breakerId: InstanceId,
@@ -129,6 +134,7 @@ export function applyPumpStrength(
   const found = getPumpAbility(state, breakerId, abilityIndex)!;
   const targetId = found.ability.target === "encounteredIce" ? currentEncounterIce(state)! : breakerId;
   const currentBoost = state.run!.strengthBoosts[targetId] ?? 0;
+  const boostAmount = dynamicStrengthBoost(state, found.ability);
 
   let next: GameState =
     "credits" in found.ability.cost
@@ -145,7 +151,7 @@ export function applyPumpStrength(
         };
   next = {
     ...next,
-    run: { ...next.run!, strengthBoosts: { ...next.run!.strengthBoosts, [targetId]: currentBoost + found.ability.strengthBoost } },
+    run: { ...next.run!, strengthBoosts: { ...next.run!.strengthBoosts, [targetId]: currentBoost + boostAmount } },
   };
-  return { state: next, events: [{ kind: "strength-pumped", targetId, amount: found.ability.strengthBoost }] };
+  return { state: next, events: [{ kind: "strength-pumped", targetId, amount: boostAmount }] };
 }

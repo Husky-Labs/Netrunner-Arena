@@ -30,6 +30,8 @@ export interface PumpAbility {
   cost: { credits: number } | { virusCounters: number };
   /** Can be negative (e.g. Leech reducing the encountered ice's strength). */
   strengthBoost: number;
+  /** Added to `strengthBoost` per currently-installed icebreaker (including self) — e.g. Unity: "+X strength, X = number of installed icebreakers". */
+  strengthBoostPerInstalledIcebreaker?: number;
   /** Which instance the strengthBoost applies to — the breaker itself (default) or the ice currently being encountered. */
   target?: "self" | "encounteredIce";
   /** Same "no strength gate, must be hosted on the current ice" carve-out as BreakAbility — Leech isn't an icebreaker. */
@@ -97,6 +99,8 @@ export interface CardScript {
   installCostDiscount?: { condition: Condition; amount: number };
   /** Ice only: a conditional strength bonus while `condition` holds — e.g. Palisade ("+2 while protecting a remote"), Pharos ("+5 while 3+ hosted advancement counters"). Evaluated live by `effectiveStrength()`, not baked into the printed strength. */
   strengthModifier?: { condition: Condition; amount: number };
+  /** Icebreakers only: a permanent strength bonus per currently-installed icebreaker (including self) — e.g. Echelon: "+1 strength for each installed icebreaker". Evaluated live by `effectiveBreakerStrength()`. */
+  breakerStrengthPerInstalledIcebreaker?: number;
   /**
    * A discount this card grants to a *different* card's install cost — e.g.
    * DZMZ Optimizer's "the first program you install each turn costs 1

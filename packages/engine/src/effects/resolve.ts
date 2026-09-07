@@ -131,6 +131,20 @@ export function resolveEffect(
     }
     case "netDamage":
       return dealDamage(state, effect.amount);
+    case "netDamageThenEndRunIfOddCost": {
+      const result = dealDamage(state, effect.amount);
+      const trashedIds = result.events.filter((e) => e.kind === "damage-trashed").map((e) => e.cardId as InstanceId);
+      const oddCostTrashed = trashedIds.some((id) => {
+        const card = state.cards[id]; // read from the pre-damage state — the card is in the heap now
+        if (!card) return false;
+        const def = getCard(card.code);
+        const cost = ("cost" in def ? def.cost : null) ?? 0;
+        return cost > 0 && cost % 2 === 1;
+      });
+      if (!oddCostTrashed) return result;
+      const ended = endRun(result.state, false);
+      return { state: ended.state, events: [...result.events, ...ended.events] };
+    }
     case "netDamagePerSelfAdvancementCounter": {
       const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
       return dealDamage(state, effect.base + advancement);

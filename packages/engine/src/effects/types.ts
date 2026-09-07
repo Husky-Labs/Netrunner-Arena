@@ -30,6 +30,8 @@ export type Effect =
   | { kind: "gainCredits"; side: Side; amount: number }
   | { kind: "loseCredits"; side: Side; amount: number }
   | { kind: "netDamage"; amount: number }
+  /** Diviner: net damage, then end the run if any card trashed by it has an odd printed play/install cost (0 doesn't count). */
+  | { kind: "netDamageThenEndRunIfOddCost"; amount: number }
   /** `base` plus 1 per advancement counter on the *source* card (EffectContext.selfId) — e.g. Urtica Cipher. */
   | { kind: "netDamagePerSelfAdvancementCounter"; base: number }
   | { kind: "meatDamage"; amount: number }

@@ -5,6 +5,11 @@ import wildcatStrike from "./30002-wildcat-strike.js";
 import ballista from "./30062-ballista.js";
 import neurospike from "./30049-neurospike.js";
 import pharos from "./30063-pharos.js";
+import karuna from "./30047-karuna.js";
+import diviner from "./30046-diviner.js";
+import echelon from "./30025-echelon.js";
+import unity from "./30026-unity.js";
+import mayfly from "./30032-mayfly.js";
 import creativeCommission from "./30020-creative-commission.js";
 import vrcation from "./30021-vrcation.js";
 import sureGamble from "./30030-sure-gamble.js";
@@ -101,6 +106,11 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     ballista,
     neurospike,
     pharos,
+    karuna,
+    diviner,
+    echelon,
+    unity,
+    mayfly,
   ].map((script) => [script.code, script])
 );
 

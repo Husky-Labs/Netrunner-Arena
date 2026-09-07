@@ -174,9 +174,15 @@ export function effectiveStrength(state: GameState, iceId: InstanceId): number {
   return base + boost + staticBonus;
 }
 
+/** Currently-installed Runner programs with the Icebreaker subtype — e.g. Echelon/Unity's "+X per installed icebreaker (including this one)". */
+export function countInstalledIcebreakers(state: GameState): number {
+  return state.runner.rig.programs.filter((id) => getCard(state.cards[id]!.code).subtypes.includes("Icebreaker")).length;
+}
+
 export function effectiveBreakerStrength(state: GameState, breakerId: InstanceId): number {
   const def = getCard(state.cards[breakerId]!.code);
   const base = "strength" in def ? (def.strength ?? 0) : 0;
   const boost = state.run?.strengthBoosts[breakerId] ?? 0;
-  return base + boost;
+  const perIcebreaker = getCardScript(state.cards[breakerId]!.code)?.breakerStrengthPerInstalledIcebreaker ?? 0;
+  return base + boost + perIcebreaker * countInstalledIcebreakers(state);
 }

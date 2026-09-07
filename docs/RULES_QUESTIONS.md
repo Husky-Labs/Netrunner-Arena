@@ -148,3 +148,23 @@ Format per entry:
 - **Status:** resolved (implemented 2026-09-07) for the "which of two
   outcomes" shape. The "choose N specific targets" shape (the entry above)
   is still open.
+
+## Choice-pause mid-subroutine-chain doesn't resume later subroutines (found scripting Karunā)
+
+- **Where:** `packages/engine/src/cards/30047-karuna.ts`, `packages/engine/src/actions/promptResolve.ts`
+- **Rule:** Karunā: "Subroutine Do 2 net damage. The Runner may jack out.
+  Subroutine Do 2 net damage." — the Runner gets an extra jack-out window
+  between the two subroutines, on top of the normal Movement-phase one.
+- **What we implemented:** both subroutines just resolve in sequence with
+  no extra jack-out window. Modeling the real window would need a `choice`
+  effect (side: runner, options "jack out" / "continue") embedded in the
+  first subroutine, but the engine's choice-pause mechanism only supports
+  the choice being the LAST thing needing resolution on that ice this
+  encounter (see the entry above on the generic `choice` effect) — a
+  choice followed by a second subroutine isn't supported yet.
+- **Why conservative:** under-offers a Runner option (they can still jack
+  out normally in Movement after both subroutines resolve) rather than
+  risk the second subroutine silently never resolving.
+- **Status:** open — needs `applyResolvePrompt` to resume
+  `resolveUnbrokenSubroutines` from the next index after a mid-chain choice
+  instead of assuming the choice was the last subroutine.

@@ -30,14 +30,14 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
 | 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFreeFromGrip |
 | 30024 | Conduit | runner | program |  |  |  |
-| 30025 | Echelon | runner | program |  |  |  |
-| 30026 | Unity | runner | program |  |  |  |
+| 30025 | Echelon | runner | program | yes | yes | breakerStrengthPerInstalledIcebreaker static |
+| 30026 | Unity | runner | program | yes | yes | PumpAbility.strengthBoostPerInstalledIcebreaker (dynamic pump amount) |
 | 30027 | Telework Contract | runner | resource | yes | yes |  |
 | 30028 | Jailbreak | runner | event |  |  |  |
 | 30029 | Overclock | runner | event |  |  |  |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware | yes | yes |  |
-| 30032 | Mayfly | runner | program |  |  |  |
+| 30032 | Mayfly | runner | program | yes | yes | AI breaker (no subtype filter); self-trashes on run-complete |
 | 30033 | Smartware Distributor | runner | resource | yes | yes |  |
 | 30034 | Verbal Plasticity | runner | resource | yes | yes |  |
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
@@ -51,8 +51,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
 | 30044 | Longevity Serum | corp | agenda |  |  |  |
 | 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap |
-| 30046 | Diviner | corp | ice |  |  |  |
-| 30047 | Karunā | corp | ice |  |  |  |
+| 30046 | Diviner | corp | ice | yes | yes | inspects the actually-trashed card via damage-trashed events |
+| 30047 | Karunā | corp | ice | yes | yes | extra mid-encounter jack-out window simplified away (see file comment) |
 | 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
 | 30049 | Neurospike | corp | operation | yes | yes |  |
 | 30050 | Anoetic Void | corp | upgrade |  |  |  |
