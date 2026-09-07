@@ -29,6 +29,11 @@ import fermenter from "./30007-fermenter.js";
 import leech from "./30008-leech.js";
 import cookbook from "./30009-cookbook.js";
 import tranquilizer from "./30017-tranquilizer.js";
+import pennyshaver from "./30014-pennyshaver.js";
+import teleworkContract from "./30027-telework-contract.js";
+import smartwareDistributor from "./30033-smartware-distributor.js";
+import nicoCampaign from "./30037-nico-campaign.js";
+import regolithMiningLicense from "./30071-regolith-mining-license.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
   [
@@ -61,6 +66,11 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     leech,
     cookbook,
     tranquilizer,
+    pennyshaver,
+    teleworkContract,
+    smartwareDistributor,
+    nicoCampaign,
+    regolithMiningLicense,
   ].map((script) => [script.code, script])
 );
 

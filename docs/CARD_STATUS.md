@@ -19,7 +19,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30011 | Mutual Favor | runner | event |  |  |  |
 | 30012 | Tread Lightly | runner | event |  |  |  |
 | 30013 | Docklands Pass | runner | hardware |  |  |  |
-| 30014 | Pennyshaver | runner | hardware |  |  |  |
+| 30014 | Pennyshaver | runner | hardware | yes | yes |  |
 | 30015 | Carmen | runner | program |  |  |  |
 | 30016 | Marjanah | runner | program |  |  |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
@@ -32,17 +32,17 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30024 | Conduit | runner | program |  |  |  |
 | 30025 | Echelon | runner | program |  |  |  |
 | 30026 | Unity | runner | program |  |  |  |
-| 30027 | Telework Contract | runner | resource |  |  |  |
+| 30027 | Telework Contract | runner | resource | yes | yes |  |
 | 30028 | Jailbreak | runner | event |  |  |  |
 | 30029 | Overclock | runner | event |  |  |  |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware |  |  |  |
 | 30032 | Mayfly | runner | program |  |  |  |
-| 30033 | Smartware Distributor | runner | resource |  |  |  |
+| 30033 | Smartware Distributor | runner | resource | yes | yes |  |
 | 30034 | Verbal Plasticity | runner | resource |  |  |  |
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
 | 30036 | Luminal Transubstantiation | corp | agenda | partial | yes | partial: gain-3-clicks done, missing the "cannot score another agenda this turn" lock |
-| 30037 | Nico Campaign | corp | asset |  |  |  |
+| 30037 | Nico Campaign | corp | asset | yes | yes |  |
 | 30038 | Ansel 1.0 | corp | ice |  |  |  |
 | 30039 | Brân 1.0 | corp | ice |  |  |  |
 | 30040 | Seamless Launch | corp | operation |  |  |  |
@@ -76,7 +76,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30068 | Orbital Superiority | corp | agenda | yes | yes |  |
 | 30069 | Send a Message | corp | agenda |  |  |  |
 | 30070 | Superconducting Hub | corp | agenda | yes | yes | "may draw" simplified to always draw (see RULES_QUESTIONS); +2 max hand size applied permanently at score time, not as a true static |
-| 30071 | Regolith Mining License | corp | asset |  |  |  |
+| 30071 | Regolith Mining License | corp | asset | yes | yes |  |
 | 30072 | Palisade | corp | ice | partial | yes | M4: subroutine only, missing conditional +2 str while protecting a remote (M5 static-effects layer) |
 | 30073 | Tithe | corp | ice | yes | yes |  |
 | 30074 | Whitespace | corp | ice | yes | yes |  |

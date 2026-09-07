@@ -9,6 +9,8 @@ export type Condition =
   | { kind: "archivesFaceDownNonEmpty" }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Tranquilizer's "if there are 3 or more hosted virus counters". */
   | { kind: "selfVirusCounterAtLeast"; amount: number }
+  /** Reads the credit counter count off the *source* card — e.g. "when it is empty" (Nico Campaign, Telework Contract, Regolith Mining License). */
+  | { kind: "selfCreditCounterAtMost"; amount: number }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -49,5 +51,13 @@ export type Effect =
   | { kind: "derezHostIce" }
   /** Places a virus counter on EffectContext.eventCardId — e.g. Cookbook reacting to "you install a virus program". No-op if that card isn't a Virus (context-free — the check reads the live card, not the event). */
   | { kind: "addVirusCounterToEventCard"; amount: number }
+  /** Places `amount` credit counters on the source card (EffectContext.selfId) — e.g. "when you rez this asset, load N credits onto it". */
+  | { kind: "loadCreditsToSelf"; amount: number }
+  /** Moves up to `amount` credit counters from the source card to `side`'s credit pool. */
+  | { kind: "takeCreditsFromSelf"; side: Side; amount: number }
+  /** Moves every credit counter on the source card to `side`'s credit pool (e.g. Pennyshaver's "take all credits from it"). */
+  | { kind: "takeAllCreditsFromSelf"; side: Side }
+  /** Trashes the source card itself, to whichever discard pile its owner uses. */
+  | { kind: "trashSelf" }
   | { kind: "sequence"; effects: readonly Effect[] }
   | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect };

@@ -2,6 +2,7 @@ import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
 import type { GameEvent } from "../actions/types.js";
+import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard, updateCard } from "../state/zones.js";
@@ -32,6 +33,10 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
     case "selfVirusCounterAtLeast": {
       const virus = (context.selfId ? state.cards[context.selfId]?.counters.virus : 0) ?? 0;
       return virus >= condition.amount;
+    }
+    case "selfCreditCounterAtMost": {
+      const credit = (context.selfId ? state.cards[context.selfId]?.counters.credit : 0) ?? 0;
+      return credit <= condition.amount;
     }
     case "not":
       return !evaluateCondition(state, condition.condition, context);
@@ -209,6 +214,38 @@ export function resolveEffect(
       if (!hostId) return { state, events: [] };
       const next = updateCard(state, hostId, (c) => ({ ...c, rezzed: false }));
       return { state: next, events: [{ kind: "derezzed", cardId: hostId }] };
+    }
+    case "loadCreditsToSelf": {
+      if (!context.selfId) return { state, events: [] };
+      const next = updateCard(state, context.selfId, (c) => ({ ...c, counters: { ...c.counters, credit: c.counters.credit + effect.amount } }));
+      return { state: next, events: [{ kind: "credits-loaded", cardId: context.selfId, amount: effect.amount }] };
+    }
+    case "takeCreditsFromSelf": {
+      if (!context.selfId) return { state, events: [] };
+      const card = state.cards[context.selfId];
+      if (!card) return { state, events: [] };
+      const amount = Math.min(effect.amount, card.counters.credit);
+      let next = updateCard(state, context.selfId, (c) => ({ ...c, counters: { ...c.counters, credit: c.counters.credit - amount } }));
+      next = gainCredits(next, effect.side, amount);
+      return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
+    }
+    case "takeAllCreditsFromSelf": {
+      if (!context.selfId) return { state, events: [] };
+      const card = state.cards[context.selfId];
+      if (!card) return { state, events: [] };
+      const amount = card.counters.credit;
+      let next = updateCard(state, context.selfId, (c) => ({ ...c, counters: { ...c.counters, credit: 0 } }));
+      next = gainCredits(next, effect.side, amount);
+      return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
+    }
+    case "trashSelf": {
+      if (!context.selfId) return { state, events: [] };
+      const card = state.cards[context.selfId];
+      if (!card) return { state, events: [] };
+      const owner = ownerOfZone(card.zone);
+      const discard = owner === "corp" ? ({ kind: "archives", faceup: true } as const) : ({ kind: "heap" } as const);
+      const next = moveCard(state, context.selfId, discard);
+      return { state: next, events: [{ kind: "trashed", side: owner, cardId: context.selfId, by: owner }] };
     }
   }
 }

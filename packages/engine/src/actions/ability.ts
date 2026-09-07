@@ -14,6 +14,9 @@ export function canUseAbility(state: GameState, cardId: InstanceId, abilityIndex
   if (!card) return { message: "Unknown card" };
   if (!INSTALLED_ZONE_KINDS.has(card.zone.kind)) return { message: "Card is not installed" };
   const owner = ownerOfZone(card.zone);
+  // Corp assets/upgrades/ice have no active text while unrezzed (CR §4.3.5);
+  // Runner rig cards are always active once installed (no rez concept).
+  if (owner === "corp" && !card.rezzed) return { message: "Card is not rezzed" };
   if (state.turn.activePlayer !== owner) return { message: "Not this card's controller's turn" };
   const isActionPhase = state.turn.phase === (owner === "corp" ? "corp-action" : "runner-action");
   if (!isActionPhase) return { message: "Not an action phase" };

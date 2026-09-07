@@ -6,11 +6,18 @@ import type { Side } from "../state/side.js";
 import { updateCard } from "../state/zones.js";
 import { resolveEffect } from "./resolve.js";
 
-/** Cards currently active for `side` (spec §6.6/CR §4.3.5 — hand/deck/discard cards are inactive). */
+/**
+ * Cards currently active for `side` (spec §6.6/CR §4.3.5 — hand/deck/discard
+ * cards are inactive, and so is a face-down/unrezzed Corp asset/upgrade/ice:
+ * its triggers and abilities aren't live until it's rezzed). Runner rig
+ * cards have no rez concept and are always active once installed.
+ */
 function activeCardIds(state: GameState, side: Side): InstanceId[] {
   if (side === "corp") {
-    const servers = Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]);
-    return [state.corp.identity, ...servers, ...state.corp.scoreArea];
+    const installed = Object.values(state.corp.servers)
+      .flatMap((s) => [...s.ice, ...s.root])
+      .filter((id) => state.cards[id]?.rezzed);
+    return [state.corp.identity, ...installed, ...state.corp.scoreArea];
   }
   const rig = [...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
   return [state.runner.identity, ...rig, ...state.runner.scoreArea];
