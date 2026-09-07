@@ -1,7 +1,10 @@
 import { getCard } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
+import { currentEncounterIce } from "../phases/run.js";
 import type { Side } from "../state/side.js";
+import { canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford } from "./costs.js";
 import { canInstallCorp, canInstallRunner } from "./install.js";
 import { canAdvance, canPurge, canRemoveTag, canTrashResource } from "./misc.js";
@@ -10,9 +13,51 @@ import { canRez, canScore } from "./rezScore.js";
 import type { Action } from "./types.js";
 
 const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
+const CLICK_RUN_COST = { clicks: 1, credits: 0 };
 
 function allDestinations(state: GameState): { serverId: ServerId }[] {
   return (Object.keys(state.corp.servers) as ServerId[]).map((serverId) => ({ serverId }));
+}
+
+function legalRunActions(state: GameState, side: Side): Action[] {
+  const run = state.run;
+  if (!run) return [];
+  const actions: Action[] = [];
+
+  if (run.phase === "approach-ice" && side === "corp") {
+    const iceId = state.corp.servers[run.attackedServer]?.ice[run.approachIndex];
+    if (iceId) {
+      if (!canRez(state, iceId)) actions.push({ type: "rez", cardId: iceId });
+      actions.push({ type: "no-rez" });
+    }
+  }
+
+  if (run.phase === "encounter-ice" && side === "runner") {
+    const iceId = currentEncounterIce(state);
+    if (iceId) {
+      for (const breakerId of state.runner.rig.programs) {
+        const script = getCardScript(state.cards[breakerId]!.code);
+        script?.breakAbilities?.forEach((_, abilityIndex) => {
+          if (!canBreakSubroutines(state, breakerId, abilityIndex)) {
+            actions.push({ type: "break-subroutines", breakerId, abilityIndex });
+          }
+        });
+        script?.pumpAbilities?.forEach((_, abilityIndex) => {
+          if (!canPumpStrength(state, breakerId, abilityIndex)) {
+            actions.push({ type: "pump-strength", breakerId, abilityIndex });
+          }
+        });
+      }
+    }
+    actions.push({ type: "continue-encounter" });
+  }
+
+  if (run.phase === "movement" && side === "runner") {
+    actions.push({ type: "jack-out" });
+    actions.push({ type: "continue-movement" });
+  }
+
+  return actions;
 }
 
 /**
@@ -30,8 +75,16 @@ export function legalActions(state: GameState, side: Side): Action[] {
         optionId: id,
       }));
     }
+    if (state.pendingPrompt.kind === "access-trash-decision") {
+      return (state.pendingPrompt.options as string[]).map((optionId) => ({ type: "resolve-prompt", optionId }));
+    }
     return [];
   }
+
+  // Run decisions can belong to either side regardless of whose turn it is
+  // (a run only ever happens during the Runner's action phase, but the Corp
+  // decides rez/no-rez during it) — handle before the active-player gate.
+  if (state.run) return legalRunActions(state, side);
 
   if (state.turn.activePlayer !== side) return [];
 
@@ -98,6 +151,11 @@ export function legalActions(state: GameState, side: Side): Action[] {
         }
       }
       if (!canRemoveTag(state)) actions.push({ type: "click-remove-tag" });
+      if (canAfford(state, "runner", CLICK_RUN_COST)) {
+        for (const serverId of Object.keys(state.corp.servers) as ServerId[]) {
+          actions.push({ type: "run", serverId });
+        }
+      }
     }
   }
 

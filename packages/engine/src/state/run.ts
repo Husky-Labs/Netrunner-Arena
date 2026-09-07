@@ -1,18 +1,41 @@
 import type { InstanceId, ServerId } from "./ids.js";
 
 /**
- * Placeholder shape for the CR §11.4 run state machine, sufficient to type
- * GameState.run (null when no run is active) ahead of the M4 run/breach/
- * access implementation. Expanded, not replaced, when that lands.
+ * Named phases, transcribed literally from CR §11.4 (Timing Structure of a
+ * Run): Initiation -> Approach Ice -> Encounter Ice -> Movement -> Success
+ * -> Run Ends. "initiation" is transient — `startRun` resolves it in the
+ * same call that creates the RunState, per spec §6.4.
  */
+export type RunPhase = "initiation" | "approach-ice" | "encounter-ice" | "movement" | "success" | "run-ends";
+
 export interface RunState {
   attackedServer: ServerId;
-  phase: "initiation" | "approach-ice" | "encounter-ice" | "movement" | "success" | "run-ends";
-  /** Index into the attacked server's `ice` array (outermost-first traversal order). */
+  phase: RunPhase;
+  /** Index into the attacked server's `ice` array (spec §5.1: innermost-first). -1 once there's no ice left to approach — the Runner is approaching the server itself. */
   approachIndex: number;
   successful: boolean;
-  brokenSubroutines: Record<InstanceId, readonly number[]>;
+  /** Ice instance id -> indices (into that ice's printed subroutine list) broken so far. */
+  brokenSubroutines: Record<InstanceId, number[]>;
+  /** Icebreaker instance id -> temporary +strength for the CURRENT encounter only (CR §9.5.7b: pump abilities imply "for the remainder of the current encounter"). Cleared on every encounter-ice entry. */
+  strengthBoosts: Record<InstanceId, number>;
+  /** Stack of access-count modifiers evaluated at breach time (spec §6.5) — always 0 until M5 scripts cards like Docklands Pass. */
   accessCountModifier: number;
+  /** Sum of active rez-cost modifiers for this run (spec §6.4) — always 0 until M5. */
   rezCostModifier: number;
-  runCredits: number;
+  /** CR §11.4.1b "fills their bad publicity fund" — tracked but not yet spendable; see docs/RULES_QUESTIONS.md. */
+  badPublicityFund: number;
+  breach: BreachState | null;
+}
+
+/**
+ * Breach/access sub-state (CR §11.5/§11.6). `rootQueue` holds root-of-server
+ * candidates (unlimited, spec §6.5); `deckAccessesRemaining` counts the
+ * separate "top of R&D" / "random from HQ" portion, default 1. Archives
+ * flattens both piles into `rootQueue` up front (after turning facedown
+ * cards faceup) since all of them are always candidates there.
+ */
+export interface BreachState {
+  serverId: ServerId;
+  rootQueue: InstanceId[];
+  deckAccessesRemaining: number;
 }

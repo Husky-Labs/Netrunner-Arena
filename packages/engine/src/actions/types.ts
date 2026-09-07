@@ -18,6 +18,13 @@ export type Action =
   | { type: "play"; cardId: InstanceId }
   | { type: "rez"; cardId: InstanceId }
   | { type: "score"; cardId: InstanceId }
+  | { type: "run"; serverId: ServerId }
+  | { type: "no-rez" }
+  | { type: "break-subroutines"; breakerId: InstanceId; abilityIndex: number }
+  | { type: "pump-strength"; breakerId: InstanceId; abilityIndex: number }
+  | { type: "continue-encounter" }
+  | { type: "jack-out" }
+  | { type: "continue-movement" }
   | { type: "resolve-prompt"; optionId: string | null };
 
 export interface RuleViolation {

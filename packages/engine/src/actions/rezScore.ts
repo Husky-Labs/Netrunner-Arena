@@ -5,21 +5,36 @@ import { gainCredits } from "./costs.js";
 import { moveCard } from "../state/zones.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
+function rezCostOf(def: ReturnType<typeof getCard>): number {
+  if (def.typeCode === "asset" || def.typeCode === "upgrade" || def.typeCode === "ice") return def.cost ?? 0;
+  return 0;
+}
+
 /**
  * Rezzing a non-ice card (asset/upgrade) is available to the Corp during any
  * paid-ability window on their own turn (CR §5.6.1b/5.6.2a/5.6.3b all say
  * "the Corp may rez non-ice cards"). Ice can *only* be rezzed when approached
- * during a run (CR §11.4) — that lands with the run machine in M4.
+ * during a run (CR §11.4) — modeled here as: the card must be the ice
+ * currently being approached in an active run.
  */
 export function canRez(state: GameState, cardId: InstanceId): RuleViolation | null {
-  if (state.turn.activePlayer !== "corp") return { message: "Only the Corp rezzes cards, on their own turn" };
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
-  if (card.zone.kind !== "server-root") return { message: "Only installed non-ice cards can be rezzed here" };
   if (card.rezzed) return { message: "Already rezzed" };
   const def = getCard(card.code);
-  const rezCost = def.typeCode === "asset" || def.typeCode === "upgrade" ? (def.cost ?? 0) : 0;
-  if (state.corp.credits < rezCost) return { message: "Cannot afford rez cost" };
+
+  if (card.zone.kind === "server-root") {
+    if (state.turn.activePlayer !== "corp") return { message: "Only the Corp rezzes cards, on their own turn" };
+  } else if (card.zone.kind === "server-ice") {
+    if (state.run?.phase !== "approach-ice") return { message: "Ice can only be rezzed while it's being approached" };
+    const server = state.corp.servers[state.run.attackedServer];
+    const approached = server?.ice[state.run.approachIndex];
+    if (approached !== cardId) return { message: "This isn't the ice currently being approached" };
+  } else {
+    return { message: "Only installed cards can be rezzed" };
+  }
+
+  if (state.corp.credits < rezCostOf(def)) return { message: "Cannot afford rez cost" };
   return null;
 }
 
@@ -28,8 +43,7 @@ export function applyRez(state: GameState, cardId: InstanceId): { state: GameSta
   if (violation) return { state, events: [], error: violation };
   const card = state.cards[cardId]!;
   const def = getCard(card.code);
-  const rezCost = def.typeCode === "asset" || def.typeCode === "upgrade" ? (def.cost ?? 0) : 0;
-  let next = gainCredits(state, "corp", -rezCost);
+  let next = gainCredits(state, "corp", -rezCostOf(def));
   next = { ...next, cards: { ...next.cards, [cardId]: { ...card, rezzed: true } } };
   return { state: next, events: [{ kind: "rezzed", cardId }] };
 }

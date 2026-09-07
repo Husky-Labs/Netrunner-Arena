@@ -39,3 +39,51 @@ Format per entry:
   begins"). At that point, `advance()` needs to actually pause in
   `corp-draw` (before the mandatory draw) and at the end of `corp-discard`,
   the same way it already pauses for `corp-action`.
+
+## Icebreaker "break up to N" auto-selects lowest-index subroutines (M4 scoping)
+
+- **Where:** `packages/engine/src/actions/breaker.ts` (`eligibleSubroutines`, `applyBreakSubroutines`)
+- **Rule:** when an icebreaker ability breaks "up to N" subroutines and more
+  than N eligible unbroken subroutines exist, the Runner normally chooses
+  *which* ones to break.
+- **What we implemented:** the engine always breaks the lowest-index eligible
+  subroutines first — there's no choice prompt.
+- **Why conservative:** every M4 test ice has exactly one subroutine, so this
+  never actually matters yet; auto-picking never breaks a *different* set
+  than a human would when there's nothing to choose between.
+- **Status:** open — revisit in M5 when scripting any multi-subroutine ice
+  (e.g. Ansel 1.0, Brân 1.0) paired with a breaker that can't break all of
+  them at once; the `break-subroutines` action will need a
+  `subroutineIndices` parameter and `legalActions` will need to enumerate the
+  combinations (or expose it as a mid-action prompt).
+
+## Corp gets no paid-ability window during Encounter Ice or Movement (M4 scoping)
+
+- **Where:** `packages/engine/src/actions/legal.ts` (`legalRunActions`)
+- **Rule:** CR §11.4's Encounter Ice and Movement phases both include a
+  Corp-eligible paid-ability window (e.g. the Corp could rez an unrelated
+  asset mid-run).
+- **What we implemented:** only Approach Ice offers the Corp an action
+  (rez/no-rez on the approached ice specifically); Encounter Ice and Movement
+  are Runner-only windows in this engine.
+- **Why conservative:** nothing before M5's card scripts gives the Corp a
+  reason to act mid-encounter/movement (no scripted non-ice paid abilities
+  yet), so under-offering here can't hide an illegal state.
+- **Status:** open — revisit in M5 alongside the general paid-ability-window
+  gap noted above.
+
+## Bad publicity fund is tracked but not spendable (M4 scoping)
+
+- **Where:** `packages/engine/src/state/run.ts` (`RunState.badPublicityFund`),
+  `packages/engine/src/phases/run.ts` (`startRun`)
+- **Rule:** CR §11.4.1b/§10.6 — at Initiation, the Runner fills a "bad
+  publicity fund" equal to the Corp's bad publicity, spendable like credits
+  for the remainder of the run.
+- **What we implemented:** `badPublicityFund` is set from `corp.badPublicity`
+  at run start but no payment path (install, breaker costs, etc.) draws from
+  it — everything still pays from `runner.credits` only.
+- **Why conservative:** bad publicity is always 0 until an M5 card grants it,
+  so the fund is always 0 too; not being spendable can't currently allow an
+  illegal (underpaid) action.
+- **Status:** open — wire it into `costs.ts`'s payment logic once an M5 card
+  can actually give the Corp bad publicity.

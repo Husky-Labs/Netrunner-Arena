@@ -1,0 +1,147 @@
+import { getCard } from "@netrunner/data";
+import type { GameEvent } from "../actions/types.js";
+import type { GameState } from "../state/game.js";
+import type { InstanceId, ServerId } from "../state/ids.js";
+import type { Prompt } from "../state/prompt.js";
+import type { BreachState } from "../state/run.js";
+import { getServer, moveCard } from "../state/zones.js";
+import { nextInt } from "../util/rng.js";
+
+const DEFAULT_ACCESS_COUNT = 1;
+
+/** CR §11.5 step 1-2: begin the breach; Archives turns every facedown card faceup first. */
+export function startBreach(state: GameState, serverId: ServerId): { state: GameState; events: GameEvent[] } {
+  let next = state;
+  const events: GameEvent[] = [];
+  const server = getServer(next, serverId);
+  let deckAccessesRemaining = 0;
+
+  if (serverId === "archives") {
+    if (next.corp.archivesFaceDown.length > 0) {
+      const cards = { ...next.cards };
+      for (const id of next.corp.archivesFaceDown) cards[id] = { ...cards[id]!, facedown: false };
+      next = {
+        ...next,
+        cards,
+        corp: {
+          ...next.corp,
+          archivesFaceUp: [...next.corp.archivesFaceUp, ...next.corp.archivesFaceDown],
+          archivesFaceDown: [],
+        },
+      };
+      events.push({ kind: "archives-revealed" });
+    }
+  } else if (serverId === "rd") {
+    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT, next.corp.rd.length);
+  } else if (serverId === "hq") {
+    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT, next.corp.hq.length);
+  }
+
+  const rootQueue =
+    serverId === "archives" ? [...server.root, ...next.corp.archivesFaceUp] : [...server.root];
+  const breach: BreachState = { serverId, rootQueue, deckAccessesRemaining };
+  next = { ...next, run: next.run ? { ...next.run, breach } : next.run };
+  events.push({ kind: "breach-begins", serverId });
+  return continueBreach(next, events);
+}
+
+function pickNextCandidate(state: GameState, breach: BreachState): { state: GameState; cardId: InstanceId } | null {
+  if (breach.rootQueue.length > 0) {
+    return { state, cardId: breach.rootQueue[0]! };
+  }
+  if (breach.deckAccessesRemaining <= 0) return null;
+
+  if (breach.serverId === "rd") {
+    const top = state.corp.rd[0];
+    if (top === undefined) return null;
+    return { state, cardId: top };
+  }
+  if (breach.serverId === "hq") {
+    const hand = state.corp.hq;
+    if (hand.length === 0) return null;
+    const draw = nextInt(state.rng, hand.length);
+    return { state: { ...state, rng: draw.state }, cardId: hand[draw.value]! };
+  }
+  return null;
+}
+
+/** Advances the breach, accessing candidates one at a time, until it needs a player decision or is complete. */
+export function continueBreach(state: GameState, events: GameEvent[] = []): { state: GameState; events: GameEvent[] } {
+  let current = state;
+  const allEvents = [...events];
+
+  for (let i = 0; i < 1000; i++) {
+    const breach = current.run?.breach;
+    if (!breach) return { state: current, events: allEvents };
+
+    const candidate = pickNextCandidate(current, breach);
+    if (!candidate) {
+      // Breach complete (spec §6.5 / CR §11.5 step 7).
+      current = { ...current, run: current.run ? { ...current.run, breach: null } : current.run };
+      allEvents.push({ kind: "breach-complete", serverId: breach.serverId });
+      return { state: current, events: allEvents };
+    }
+
+    current = candidate.state;
+    const fromRoot = breach.rootQueue.includes(candidate.cardId);
+    const nextBreach: BreachState = fromRoot
+      ? { ...breach, rootQueue: breach.rootQueue.filter((id) => id !== candidate.cardId) }
+      : { ...breach, deckAccessesRemaining: breach.deckAccessesRemaining - 1 };
+    current = { ...current, run: current.run ? { ...current.run, breach: nextBreach } : current.run };
+
+    const result = accessCard(current, candidate.cardId);
+    current = result.state;
+    allEvents.push(...result.events);
+    if (current.pendingPrompt) return { state: current, events: allEvents };
+  }
+  throw new Error("continueBreach: exceeded iteration bound — likely an infinite loop");
+}
+
+/** CR §11.6: reveal, an optional mid-access ability (the basic trash ability), then a mandatory steal if it's an agenda. */
+function accessCard(state: GameState, cardId: InstanceId): { state: GameState; events: GameEvent[] } {
+  const card = state.cards[cardId];
+  if (!card) return { state, events: [] };
+  const def = getCard(card.code);
+  const events: GameEvent[] = [{ kind: "accessed", cardId }];
+
+  if (def.typeCode === "agenda") {
+    // CR §7.2.3: the Runner MUST steal an accessed agenda — not optional.
+    let next = moveCard(state, cardId, { kind: "runner-score" });
+    next = { ...next, runner: { ...next.runner, agendaPoints: next.runner.agendaPoints + def.agendaPoints } };
+    events.push({ kind: "stolen", cardId, agendaPoints: def.agendaPoints });
+    return { state: next, events };
+  }
+
+  const trashCost = "trashCost" in def ? def.trashCost : null;
+  if (trashCost !== null && trashCost !== undefined) {
+    const prompt: Prompt = {
+      player: "runner",
+      kind: "access-trash-decision",
+      options: ["trash", "skip"],
+      min: 1,
+      max: 1,
+      source: cardId,
+    };
+    return { state: { ...state, pendingPrompt: prompt }, events };
+  }
+
+  return { state, events };
+}
+
+export function resolveAccessTrashDecision(
+  state: GameState,
+  cardId: InstanceId,
+  optionId: string
+): { state: GameState; events: GameEvent[] } {
+  const events: GameEvent[] = [];
+  let next: GameState = { ...state, pendingPrompt: null };
+  if (optionId === "trash") {
+    const card = next.cards[cardId]!;
+    const def = getCard(card.code);
+    const trashCost = "trashCost" in def ? (def.trashCost ?? 0) : 0;
+    next = { ...next, runner: { ...next.runner, credits: next.runner.credits - trashCost } };
+    next = moveCard(next, cardId, { kind: "archives", faceup: true });
+    events.push({ kind: "trashed", side: "corp", cardId, by: "runner" });
+  }
+  return continueBreach(next, events);
+}

@@ -11,7 +11,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30003 | Carnivore | runner | hardware |  |  |  |
 | 30004 | Botulus | runner | program |  |  |  |
 | 30005 | Buzzsaw | runner | program |  |  |  |
-| 30006 | Cleaver | runner | program |  |  |  |
+| 30006 | Cleaver | runner | program | yes | yes |  |
 | 30007 | Fermenter | runner | program |  |  |  |
 | 30008 | Leech | runner | program |  |  |  |
 | 30009 | Cookbook | runner | resource |  |  |  |
@@ -60,7 +60,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30052 | Tomorrowʼs Headline | corp | agenda |  |  |  |
 | 30053 | Spin Doctor | corp | asset |  |  |  |
 | 30054 | Funhouse | corp | ice |  |  |  |
-| 30055 | Ping | corp | ice |  |  |  |
+| 30055 | Ping | corp | ice | partial | yes | M4: subroutine only, missing "when rezzed" trigger (needs M6.6 trigger windows) |
 | 30056 | Predictive Planogram | corp | operation |  |  |  |
 | 30057 | Public Trail | corp | operation |  |  |  |
 | 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
@@ -77,7 +77,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30069 | Send a Message | corp | agenda |  |  |  |
 | 30070 | Superconducting Hub | corp | agenda |  |  |  |
 | 30071 | Regolith Mining License | corp | asset |  |  |  |
-| 30072 | Palisade | corp | ice |  |  |  |
+| 30072 | Palisade | corp | ice | partial | yes | M4: subroutine only, missing conditional +2 str while protecting a remote (M5 static-effects layer) |
 | 30073 | Tithe | corp | ice |  |  |  |
 | 30074 | Whitespace | corp | ice |  |  |  |
 | 30075 | Hedge Fund | corp | operation |  |  |  |

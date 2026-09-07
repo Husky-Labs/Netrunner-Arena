@@ -1,4 +1,5 @@
 import { drawForCorp, drawForRunner } from "./draw.js";
+import { applyBreakSubroutines, applyPumpStrength, canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford, gainCredits, payClickCredit } from "./costs.js";
 import { applyClickInstall, canInstallCorp, canInstallRunner } from "./install.js";
 import { applyAdvance, applyPurge, applyRemoveTag, applyTrashResource, canAdvance, canPurge, canRemoveTag, canTrashResource } from "./misc.js";
@@ -6,6 +7,13 @@ import { applyPlay, canPlay } from "./play.js";
 import { applyResolvePrompt } from "./promptResolve.js";
 import { applyRez, applyScore, canRez, canScore } from "./rezScore.js";
 import { advance } from "../phases/turn.js";
+import {
+  applyContinueEncounter,
+  applyContinueMovement,
+  applyJackOut,
+  applyNoRez,
+  startRun,
+} from "../phases/run.js";
 import type { GameState } from "../state/game.js";
 import type { Action, ApplyResult, GameEvent, RuleViolation } from "./types.js";
 
@@ -120,6 +128,48 @@ export function apply(state: GameState, action: Action): ApplyResult {
       const violation = canScore(state, action.cardId);
       if (violation) return fail(state, violation);
       const result = applyScore(state, action.cardId);
+      return finalize(result.state, result.events);
+    }
+    case "run": {
+      if (!isActionPhase || side !== "runner") return fail(state, { message: "Not the Runner's action phase" });
+      if (state.run !== null) return fail(state, { message: "A run is already in progress" });
+      if (!canAfford(state, "runner", { clicks: 1, credits: 0 })) return fail(state, { message: "No clicks remaining" });
+      const next = payClickCredit(state, "runner", { clicks: 1, credits: 0 });
+      const result = startRun(next, action.serverId);
+      return finalize(result.state, result.events);
+    }
+    case "no-rez": {
+      if (state.run?.phase !== "approach-ice") return fail(state, { message: "Not approaching ice" });
+      const result = applyNoRez(state);
+      return finalize(result.state, result.events);
+    }
+    case "break-subroutines": {
+      const violation = canBreakSubroutines(state, action.breakerId, action.abilityIndex);
+      if (violation) return fail(state, violation);
+      const result = applyBreakSubroutines(state, action.breakerId, action.abilityIndex);
+      if (result.error) return fail(state, result.error);
+      return finalize(result.state, result.events);
+    }
+    case "pump-strength": {
+      const violation = canPumpStrength(state, action.breakerId, action.abilityIndex);
+      if (violation) return fail(state, violation);
+      const result = applyPumpStrength(state, action.breakerId, action.abilityIndex);
+      if (result.error) return fail(state, result.error);
+      return finalize(result.state, result.events);
+    }
+    case "continue-encounter": {
+      if (state.run?.phase !== "encounter-ice") return fail(state, { message: "Not encountering ice" });
+      const result = applyContinueEncounter(state);
+      return finalize(result.state, result.events);
+    }
+    case "jack-out": {
+      if (state.run?.phase !== "movement") return fail(state, { message: "Can only jack out during Movement" });
+      const result = applyJackOut(state);
+      return finalize(result.state, result.events);
+    }
+    case "continue-movement": {
+      if (state.run?.phase !== "movement") return fail(state, { message: "Not in the Movement phase" });
+      const result = applyContinueMovement(state);
       return finalize(result.state, result.events);
     }
   }

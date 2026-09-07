@@ -3,6 +3,7 @@ import type { GameEvent } from "../actions/types.js";
 import type { GameState } from "../state/game.js";
 import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, maxHandSize } from "../state/player.js";
 import type { Prompt } from "../state/prompt.js";
+import { runRunPhaseStep } from "./run.js";
 
 /**
  * Named phases, transcribed from CR §11.2 (Corp turn) / §11.3 (Runner turn):
@@ -109,6 +110,11 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
  * reaches a player-actionable phase, a pending prompt, or game over. Called
  * at the end of every `apply()` so each call corresponds to one meaningful
  * player decision, with every intervening system step captured in `events`.
+ *
+ * A run (spec §6.4) is its own nested phase machine that can be active
+ * during the Runner's action phase — whenever one is, its steps take over
+ * instead of the turn's own (a run only ever happens inside
+ * `runner-action`, so this is never ambiguous).
  */
 export function advance(state: GameState): { state: GameState; events: GameEvent[] } {
   let current = state;
@@ -117,7 +123,7 @@ export function advance(state: GameState): { state: GameState; events: GameEvent
   // phases indefinitely without a player action or a prompt intervening.
   for (let i = 0; i < 10_000; i++) {
     if (current.winner !== null || current.pendingPrompt !== null) break;
-    const step = runPhaseStep(current);
+    const step = current.run ? runRunPhaseStep(current) : runPhaseStep(current);
     if (step === null) break;
     current = step.state;
     events.push(...step.events);

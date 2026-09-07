@@ -41,6 +41,19 @@ export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): Ga
  * shuffle. Card scripts don't exist yet (M5), so tests need a direct way to
  * get a known card into hand to exercise install/play/rez/score mechanics.
  */
+/** Test-only: places a specific card on top of R&D, bypassing the shuffle. */
+export function putOnTopOfRD(state: GameState, code: string): { state: GameState; cardId: InstanceId } {
+  const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
+  const card = newCardInstance(id, asCardCode(code), { kind: "rd" });
+  const next: GameState = {
+    ...state,
+    nextInstanceSeq: nextSeq,
+    cards: { ...state.cards, [id]: card },
+    corp: { ...state.corp, rd: [id, ...state.corp.rd] },
+  };
+  return { state: next, cardId: id };
+}
+
 export function putInHand(state: GameState, side: Side, code: string): { state: GameState; cardId: InstanceId } {
   const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
   const zone = side === "corp" ? ({ kind: "hq" } as const) : ({ kind: "grip" } as const);
