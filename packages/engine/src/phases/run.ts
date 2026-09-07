@@ -2,7 +2,7 @@ import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import { startBreach } from "./breach.js";
-import { endRun, resolveEffect } from "../effects/resolve.js";
+import { endRun, evaluateCondition, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
@@ -167,7 +167,11 @@ export function effectiveStrength(state: GameState, iceId: InstanceId): number {
   // virus counter: "-1 strength for the remainder of this encounter")
   // share the same strengthBoosts map as breaker pumps, keyed by instance id.
   const boost = state.run?.strengthBoosts[iceId] ?? 0;
-  return base + boost;
+  // A card-scripted static condition (e.g. Palisade/Pharos) — always live,
+  // not tied to the current encounter.
+  const script = getCardScript(state.cards[iceId]!.code)?.strengthModifier;
+  const staticBonus = script && evaluateCondition(state, script.condition, { selfId: iceId }) ? script.amount : 0;
+  return base + boost + staticBonus;
 }
 
 export function effectiveBreakerStrength(state: GameState, breakerId: InstanceId): number {

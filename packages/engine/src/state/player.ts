@@ -30,6 +30,10 @@ export interface CorpState extends PlayerStateCommon {
   servers: Record<ServerId, Server>;
   nextRemoteSeq: number;
   setAside: InstanceId[];
+  /** Reset to 0 at the start of every Corp turn — Neurospike's "X = sum of printed agenda points on agendas you scored this turn". */
+  agendaPointsScoredThisTurn: number;
+  /** Set for the remainder of the turn by cards like Luminal Transubstantiation ("you cannot score agendas for the remainder of the turn"); reset at the start of every Corp turn. */
+  cannotScoreThisTurn: boolean;
 }
 
 export interface RunnerState extends PlayerStateCommon {

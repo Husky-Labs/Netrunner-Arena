@@ -41,6 +41,16 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       const credit = (context.selfId ? state.cards[context.selfId]?.counters.credit : 0) ?? 0;
       return credit <= condition.amount;
     }
+    case "selfAdvancementCounterAtLeast": {
+      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
+      return advancement >= condition.amount;
+    }
+    case "selfProtectingRemote": {
+      if (!context.selfId) return false;
+      return Object.entries(state.corp.servers).some(
+        ([serverId, server]) => serverId.startsWith("remote-") && server.ice.includes(context.selfId!)
+      );
+    }
     case "not":
       return !evaluateCondition(state, condition.condition, context);
   }
@@ -277,6 +287,10 @@ export function resolveEffect(
       next = gainCredits(next, effect.side, amount);
       return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
     }
+    case "netDamageEqualToAgendaPointsScoredThisTurn":
+      return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
+    case "lockScoringThisTurn":
+      return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
     case "choice": {
       const prompt: Prompt = {
         player: effect.side,

@@ -24,7 +24,7 @@ describe("30008 Leech", () => {
   });
 
   it("spends a hosted virus counter to reduce the encountered ice's strength by 1", () => {
-    const { state: setup, iceIds } = buildIceScenario(["30072"], "30006"); // Palisade (str 2) + Cleaver
+    const { state: setup, iceIds } = buildIceScenario(["30072"], "30006"); // Palisade (str 2, +2 protecting this remote) + Cleaver
     const iceId = iceIds[0]!;
     const { state: withCard, cardId: leechId } = putInHand(setup, "runner", "30008");
     let s = apply(withCard, { type: "click-install", cardId: leechId }).state;
@@ -34,11 +34,11 @@ describe("30008 Leech", () => {
     s = apply(s, { type: "run", serverId: remoteId as never }).state;
     s = apply(s, { type: "rez", cardId: iceId }).state;
     expect(s.run?.phase).toBe("encounter-ice");
-    expect(effectiveStrength(s, iceId)).toBe(2);
+    expect(effectiveStrength(s, iceId)).toBe(4);
 
     const result = apply(s, { type: "pump-strength", breakerId: leechId, abilityIndex: 0 });
     expect(result.error).toBeUndefined();
-    expect(effectiveStrength(result.state, iceId)).toBe(1);
+    expect(effectiveStrength(result.state, iceId)).toBe(3);
     expect(result.state.cards[leechId]!.counters.virus).toBe(0);
   });
 });

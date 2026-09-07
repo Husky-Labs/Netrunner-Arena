@@ -9,6 +9,9 @@ function setupRezzedHost() {
   const remoteId = Object.keys(state.corp.servers).find((k) => k.startsWith("remote-")) as never;
   let s = apply(state, { type: "run", serverId: remoteId }).state;
   s = apply(s, { type: "rez", cardId: iceId }).state;
+  // Palisade is at strength 4 here (printed 2 + 2 while protecting this
+  // remote) — pump Cleaver (base 3) up by 1 before it can interface.
+  s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
   // Break Palisade's ETR sub so the run completes cleanly instead of ending here.
   s = apply(s, { type: "break-subroutines", breakerId, abilityIndex: 0 }).state;
   s = apply(s, { type: "continue-encounter" }).state;

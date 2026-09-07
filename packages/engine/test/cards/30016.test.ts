@@ -9,7 +9,10 @@ describe("30016 Marjanah", () => {
     let s = apply(state, { type: "run", serverId: remoteId }).state;
     s = apply(s, { type: "rez", cardId: iceId }).state;
     expect(s.runner.madeSuccessfulRunThisTurn).toBe(false);
-    // Marjanah's base strength (1) is below Palisade's (2) — pump first.
+    // Marjanah's base strength (1) is below Palisade's while protecting this
+    // remote (2 printed + 2 static = 4) — pump the gap (+1 each) first.
+    s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
+    s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
     s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
     const creditsBefore = s.runner.credits;
     const result = apply(s, { type: "break-subroutines", breakerId, abilityIndex: 0 });
@@ -27,6 +30,8 @@ describe("30016 Marjanah", () => {
 
     s = apply(s, { type: "run", serverId: remoteId }).state;
     s = apply(s, { type: "rez", cardId: iceId }).state;
+    s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
+    s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
     s = apply(s, { type: "pump-strength", breakerId, abilityIndex: 0 }).state;
     const creditsBefore = s.runner.credits;
     const result = apply(s, { type: "break-subroutines", breakerId, abilityIndex: 0 });

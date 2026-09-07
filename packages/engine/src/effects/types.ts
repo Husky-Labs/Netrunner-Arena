@@ -12,6 +12,10 @@ export type Condition =
   | { kind: "selfVirusCounterAtLeast"; amount: number }
   /** Reads the credit counter count off the *source* card — e.g. "when it is empty" (Nico Campaign, Telework Contract, Regolith Mining License). */
   | { kind: "selfCreditCounterAtMost"; amount: number }
+  /** Reads the advancement counter count off the *source* card — e.g. Pharos's "+5 strength while there are 3 or more hosted advancement counters". */
+  | { kind: "selfAdvancementCounterAtLeast"; amount: number }
+  /** True if the *source* card (an installed piece of ice) is protecting a remote server — e.g. Palisade's "+2 strength while protecting a remote server". */
+  | { kind: "selfProtectingRemote" }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -68,6 +72,10 @@ export type Effect =
   | { kind: "takeAllCreditsFromSelf"; side: Side }
   /** Trashes the source card itself, to whichever discard pile its owner uses. */
   | { kind: "trashSelf" }
+  /** Neurospike: "Do X net damage, X = the sum of printed agenda points on agendas you scored this turn." */
+  | { kind: "netDamageEqualToAgendaPointsScoredThisTurn" }
+  /** Luminal Transubstantiation: "You cannot score agendas for the remainder of the turn." */
+  | { kind: "lockScoringThisTurn" }
   | { kind: "sequence"; effects: readonly Effect[] }
   | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect }
   /**

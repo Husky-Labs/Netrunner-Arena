@@ -132,6 +132,8 @@ export function newGame(setup: GameSetup): GameState {
     servers,
     nextRemoteSeq: 0,
     setAside: [],
+    agendaPointsScoredThisTurn: 0,
+    cannotScoreThisTurn: false,
   };
 
   const runner: RunnerState = {

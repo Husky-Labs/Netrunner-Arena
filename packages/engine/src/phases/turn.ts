@@ -46,7 +46,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
     case "corp-turn-begin": {
       const next: GameState = {
         ...clearAllCardFlags(state),
-        corp: { ...state.corp, clicks: CORP_CLICKS_PER_TURN },
+        corp: { ...state.corp, clicks: CORP_CLICKS_PER_TURN, agendaPointsScoredThisTurn: 0, cannotScoreThisTurn: false },
         turn: { ...state.turn, phase: "corp-draw" },
       };
       return { state: next, events: [{ kind: "turn-begins", side: "corp", turnNumber: state.turn.turnNumber }] };

@@ -95,4 +95,6 @@ export interface CardScript {
   abilities?: readonly ActivatedAbility[];
   /** A conditional discount on this card's own install cost (e.g. Carmen: "costs 2 less if you made a successful run this turn"). */
   installCostDiscount?: { condition: Condition; amount: number };
+  /** Ice only: a conditional strength bonus while `condition` holds — e.g. Palisade ("+2 while protecting a remote"), Pharos ("+5 while 3+ hosted advancement counters"). Evaluated live by `effectiveStrength()`, not baked into the printed strength. */
+  strengthModifier?: { condition: Condition; amount: number };
 }

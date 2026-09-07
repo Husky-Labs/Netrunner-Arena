@@ -41,7 +41,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30033 | Smartware Distributor | runner | resource | yes | yes |  |
 | 30034 | Verbal Plasticity | runner | resource | yes | yes |  |
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
-| 30036 | Luminal Transubstantiation | corp | agenda | partial | yes | partial: gain-3-clicks done, missing the "cannot score another agenda this turn" lock |
+| 30036 | Luminal Transubstantiation | corp | agenda | yes | yes | static-effects layer built (M6 follow-up): scoring lock via CorpState.cannotScoreThisTurn |
 | 30037 | Nico Campaign | corp | asset | yes | yes |  |
 | 30038 | Ansel 1.0 | corp | ice |  |  |  |
 | 30039 | Brân 1.0 | corp | ice |  |  |  |
@@ -54,13 +54,13 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30046 | Diviner | corp | ice |  |  |  |
 | 30047 | Karunā | corp | ice |  |  |  |
 | 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
-| 30049 | Neurospike | corp | operation |  |  |  |
+| 30049 | Neurospike | corp | operation | yes | yes |  |
 | 30050 | Anoetic Void | corp | upgrade |  |  |  |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset |  |  |  |
 | 30054 | Funhouse | corp | ice |  |  |  |
-| 30055 | Ping | corp | ice | partial | yes | M4: subroutine only, missing "when rezzed" trigger (needs M6.6 trigger windows) |
+| 30055 | Ping | corp | ice | yes | yes | rez-tag trigger added; "during a run against this server" always true for ice rez in this engine |
 | 30056 | Predictive Planogram | corp | operation | yes | yes | modal choice simplified: untagged always picks credits (see RULES_QUESTIONS) |
 | 30057 | Public Trail | corp | operation |  |  |  |
 | 30058 | AMAZE Amusements | corp | upgrade |  |  |  |
@@ -68,7 +68,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
 | 30061 | Clearinghouse | corp | asset |  |  |  |
 | 30062 | Ballista | corp | ice | yes | yes | real Corp choice via the new `choice` effect; "which program" among 2+ still randomized |
-| 30063 | Pharos | corp | ice |  |  |  |
+| 30063 | Pharos | corp | ice | yes | yes | strengthModifier static via new selfAdvancementCounterAtLeast condition |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |
 | 30065 | Retribution | corp | operation | yes | yes | playCondition (tagged) implemented; target among program/hardware randomized (see RULES_QUESTIONS) |
 | 30066 | Malapert Data Vault | corp | upgrade |  |  |  |
@@ -77,7 +77,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30069 | Send a Message | corp | agenda |  |  |  |
 | 30070 | Superconducting Hub | corp | agenda | yes | yes | "may draw" simplified to always draw (see RULES_QUESTIONS); +2 max hand size applied permanently at score time, not as a true static |
 | 30071 | Regolith Mining License | corp | asset | yes | yes |  |
-| 30072 | Palisade | corp | ice | partial | yes | M4: subroutine only, missing conditional +2 str while protecting a remote (M5 static-effects layer) |
+| 30072 | Palisade | corp | ice | yes | yes | strengthModifier static via new selfProtectingRemote condition |
 | 30073 | Tithe | corp | ice | yes | yes |  |
 | 30074 | Whitespace | corp | ice | yes | yes |  |
 | 30075 | Hedge Fund | corp | operation | yes | yes |  |

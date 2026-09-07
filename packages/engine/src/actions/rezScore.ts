@@ -50,6 +50,7 @@ export function applyRez(state: GameState, cardId: InstanceId): { state: GameSta
 
 export function canScore(state: GameState, cardId: InstanceId): RuleViolation | null {
   if (state.turn.activePlayer !== "corp") return { message: "Only the Corp scores agendas" };
+  if (state.corp.cannotScoreThisTurn) return { message: "Cannot score agendas for the remainder of this turn" };
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
   if (card.zone.kind !== "server-root") return { message: "Agenda must be installed to be scored" };
@@ -71,7 +72,11 @@ export function applyScore(state: GameState, cardId: InstanceId): { state: GameS
   next = {
     ...next,
     cards: { ...next.cards, [cardId]: { ...next.cards[cardId]!, rezzed: true, facedown: false } },
-    corp: { ...next.corp, agendaPoints: next.corp.agendaPoints + def.agendaPoints },
+    corp: {
+      ...next.corp,
+      agendaPoints: next.corp.agendaPoints + def.agendaPoints,
+      agendaPointsScoredThisTurn: next.corp.agendaPointsScoredThisTurn + def.agendaPoints,
+    },
   };
   return { state: next, events: [{ kind: "scored", cardId, agendaPoints: def.agendaPoints }] };
 }
