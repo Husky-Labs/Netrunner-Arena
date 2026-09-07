@@ -16,6 +16,8 @@ export interface BreakAbility {
   subtypeFilter?: readonly string[];
   /** How many unbroken (matching) subroutines one use of this ability breaks. */
   maxSubs: number;
+  /** A conditional discount on this ability's own credit cost (e.g. Marjanah: "costs 1 less if you made a successful run this turn"). Ignored for a virusCounters cost. */
+  costDiscount?: { condition: Condition; amount: number };
   /**
    * Trojan-hosted break abilities (e.g. Botulus) skip the normal strength
    * >= ice-strength gate entirely and only apply while hosted on the ice
@@ -89,4 +91,6 @@ export interface CardScript {
   onInstall?: Effect;
   triggers?: readonly TriggeredAbility[];
   abilities?: readonly ActivatedAbility[];
+  /** A conditional discount on this card's own install cost (e.g. Carmen: "costs 2 less if you made a successful run this turn"). */
+  installCostDiscount?: { condition: Condition; amount: number };
 }

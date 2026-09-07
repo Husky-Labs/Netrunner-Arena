@@ -153,6 +153,7 @@ export function newGame(setup: GameSetup): GameState {
     scoreArea: [],
     rig: { programs: [], hardware: [], resources: [] },
     setAside: [],
+    madeSuccessfulRunThisTurn: false,
   };
 
   let initial: GameState = {

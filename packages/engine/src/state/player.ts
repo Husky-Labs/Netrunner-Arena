@@ -44,6 +44,8 @@ export interface RunnerState extends PlayerStateCommon {
   scoreArea: InstanceId[];
   rig: { programs: InstanceId[]; hardware: InstanceId[]; resources: InstanceId[] };
   setAside: InstanceId[];
+  /** Reset to false at the start of every Runner turn — several cards key off "if you made a successful run this turn" (Carmen, Marjanah). */
+  madeSuccessfulRunThisTurn: boolean;
 }
 
 export function maxHandSize(player: CorpState | RunnerState): number {

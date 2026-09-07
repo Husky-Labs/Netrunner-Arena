@@ -2,10 +2,20 @@ import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { BreakAbility, PumpAbility } from "../cards/types.js";
 import type { CardInstance } from "../state/card.js";
+import { evaluateCondition } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
+
+/** Applies a BreakAbility's costDiscount (e.g. Marjanah) if its condition holds; a no-op for a virusCounters cost. */
+function effectiveCreditCost(state: GameState, ability: BreakAbility): number {
+  if (!("credits" in ability.cost)) return 0;
+  if (ability.costDiscount && evaluateCondition(state, ability.costDiscount.condition)) {
+    return Math.max(0, ability.cost.credits - ability.costDiscount.amount);
+  }
+  return ability.cost.credits;
+}
 
 function eligibleSubroutines(state: GameState, iceId: InstanceId, subtypeFilter: readonly string[] | undefined): number[] {
   const iceCard = state.cards[iceId]!;
@@ -54,7 +64,7 @@ export function canBreakSubroutines(state: GameState, breakerId: InstanceId, abi
   }
 
   if ("credits" in found.ability.cost) {
-    if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+    if (state.runner.credits < effectiveCreditCost(state, found.ability)) return { message: "Cannot afford" };
   } else {
     if (found.breaker.counters.virus < found.ability.cost.virusCounters) return { message: "Not enough hosted virus counters" };
   }
@@ -78,7 +88,7 @@ export function applyBreakSubroutines(
 
   let next: GameState =
     "credits" in found.ability.cost
-      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits } }
+      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - effectiveCreditCost(state, found.ability) } }
       : {
           ...state,
           cards: {

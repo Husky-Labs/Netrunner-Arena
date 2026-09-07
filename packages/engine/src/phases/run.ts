@@ -101,7 +101,11 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
       return { state: { ...state, run: { ...run, phase: "run-ends" } }, events: [] };
     }
     case "run-ends": {
-      const next: GameState = { ...state, run: null };
+      const next: GameState = {
+        ...state,
+        run: null,
+        runner: run.successful ? { ...state.runner, madeSuccessfulRunThisTurn: true } : state.runner,
+      };
       return { state: next, events: [{ kind: "run-complete", successful: run.successful, serverId: run.attackedServer }] };
     }
   }

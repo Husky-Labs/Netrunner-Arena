@@ -30,6 +30,8 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return state.corp.hq.length > 0;
     case "archivesFaceDownNonEmpty":
       return state.corp.archivesFaceDown.length > 0;
+    case "madeSuccessfulRunThisTurn":
+      return state.runner.madeSuccessfulRunThisTurn;
     case "selfVirusCounterAtLeast": {
       const virus = (context.selfId ? state.cards[context.selfId]?.counters.virus : 0) ?? 0;
       return virus >= condition.amount;

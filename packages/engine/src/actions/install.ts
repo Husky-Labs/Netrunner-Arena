@@ -1,6 +1,6 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
-import { resolveEffect } from "../effects/resolve.js";
+import { evaluateCondition, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import { moveCard, createRemoteServer } from "../state/zones.js";
@@ -25,11 +25,16 @@ const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 // part of scripting the first card whose interaction needs it (e.g. Spin
 // Doctor), rather than speculatively now.
 
-function installCost(cardCode: Parameters<typeof getCard>[0]): number {
+function installCost(state: GameState, cardCode: Parameters<typeof getCard>[0]): number {
   const def = getCard(cardCode);
   if (def.typeCode === "agenda") return 0;
   if (def.typeCode === "identity") throw new Error("Identities are never installed");
-  return def.cost ?? 0;
+  const base = def.cost ?? 0;
+  const discount = getCardScript(cardCode)?.installCostDiscount;
+  if (discount && evaluateCondition(state, discount.condition)) {
+    return Math.max(0, base - discount.amount);
+  }
+  return base;
 }
 
 export function canInstallCorp(
@@ -44,7 +49,7 @@ export function canInstallCorp(
   if (!["agenda", "asset", "upgrade", "ice"].includes(def.typeCode)) {
     return { message: `Cannot install a ${def.typeCode} with the install action` };
   }
-  if (!canAfford(state, "corp", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(card.code) })) {
+  if (!canAfford(state, "corp", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) })) {
     return { message: "Cannot afford install cost" };
   }
   if (!destination) return { message: "Corp install requires a destination server" };
@@ -72,7 +77,7 @@ export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarge
   if (!["program", "hardware", "resource"].includes(def.typeCode)) {
     return { message: `Cannot install a ${def.typeCode} with the install action` };
   }
-  if (!canAfford(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(card.code) })) {
+  if (!canAfford(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) })) {
     return { message: "Cannot afford install cost" };
   }
   if (def.typeCode === "program") {
@@ -99,7 +104,7 @@ export function applyClickInstall(
     const violation = canInstallCorp(state, action.cardId, action.destination);
     if (violation) return { state, events: [], error: violation };
     const def = getCard(card.code);
-    let next = payClickCredit(state, "corp", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(card.code) });
+    let next = payClickCredit(state, "corp", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) });
 
     let serverId: ServerId;
     if (action.destination && "newRemote" in action.destination) {
@@ -128,7 +133,7 @@ export function applyClickInstall(
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);
   if (violation) return { state, events: [], error: violation };
   const def = getCard(card.code);
-  let next = payClickCredit(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(card.code) });
+  let next = payClickCredit(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) });
 
   const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
   next = moveCard(next, action.cardId, { kind: zoneKind });

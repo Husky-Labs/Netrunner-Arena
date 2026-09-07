@@ -7,6 +7,7 @@ export type Condition =
   | { kind: "runnerCreditsAtMost"; amount: number }
   | { kind: "hqNonEmpty" }
   | { kind: "archivesFaceDownNonEmpty" }
+  | { kind: "madeSuccessfulRunThisTurn" }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Tranquilizer's "if there are 3 or more hosted virus counters". */
   | { kind: "selfVirusCounterAtLeast"; amount: number }
   /** Reads the credit counter count off the *source* card — e.g. "when it is empty" (Nico Campaign, Telework Contract, Regolith Mining License). */

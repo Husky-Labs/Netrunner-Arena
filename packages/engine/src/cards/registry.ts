@@ -34,6 +34,9 @@ import teleworkContract from "./30027-telework-contract.js";
 import smartwareDistributor from "./30033-smartware-distributor.js";
 import nicoCampaign from "./30037-nico-campaign.js";
 import regolithMiningLicense from "./30071-regolith-mining-license.js";
+import buzzsaw from "./30005-buzzsaw.js";
+import carmen from "./30015-carmen.js";
+import marjanah from "./30016-marjanah.js";
 
 const REGISTRY: Record<string, CardScript> = Object.fromEntries(
   [
@@ -71,6 +74,9 @@ const REGISTRY: Record<string, CardScript> = Object.fromEntries(
     smartwareDistributor,
     nicoCampaign,
     regolithMiningLicense,
+    buzzsaw,
+    carmen,
+    marjanah,
   ].map((script) => [script.code, script])
 );
 

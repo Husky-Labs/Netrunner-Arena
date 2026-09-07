@@ -10,7 +10,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30002 | Wildcat Strike | runner | event |  |  |  |
 | 30003 | Carnivore | runner | hardware |  |  |  |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
-| 30005 | Buzzsaw | runner | program |  |  |  |
+| 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
 | 30007 | Fermenter | runner | program | yes | yes |  |
 | 30008 | Leech | runner | program | yes | yes |  |
@@ -20,8 +20,8 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30012 | Tread Lightly | runner | event |  |  |  |
 | 30013 | Docklands Pass | runner | hardware |  |  |  |
 | 30014 | Pennyshaver | runner | hardware | yes | yes |  |
-| 30015 | Carmen | runner | program |  |  |  |
-| 30016 | Marjanah | runner | program |  |  |  |
+| 30015 | Carmen | runner | program | yes | yes |  |
+| 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
 | 30018 | Red Team | runner | resource |  |  |  |
 | 30019 | Tāo Salonga: Telepresence Magician | runner | identity |  |  |  |
