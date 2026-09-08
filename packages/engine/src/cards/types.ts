@@ -108,6 +108,13 @@ export interface CardScript {
   installCostDiscount?: { condition: Condition; amount: number };
   /** Ice only: a conditional strength bonus while `condition` holds — e.g. Palisade ("+2 while protecting a remote"), Pharos ("+5 while 3+ hosted advancement counters"). Evaluated live by `effectiveStrength()`, not baked into the printed strength. */
   strengthModifier?: { condition: Condition; amount: number };
+  /**
+   * "You can advance this [ice/asset/...]" (CR §5.2.6f only lets agendas be
+   * advanced by default) — e.g. Pharos, Clearinghouse, Urtica Cipher.
+   * `canAdvance` (actions/misc.ts) checks this OR `typeCode === "agenda"`;
+   * every other card is illegal to advance.
+   */
+  canBeAdvanced?: true;
   /** Icebreakers only: a permanent strength bonus per currently-installed icebreaker (including self) — e.g. Echelon: "+1 strength for each installed icebreaker". Evaluated live by `effectiveBreakerStrength()`. */
   breakerStrengthPerInstalledIcebreaker?: number;
   /**

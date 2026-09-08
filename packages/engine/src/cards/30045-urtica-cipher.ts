@@ -6,13 +6,13 @@ import type { CardScript } from "./types.js";
  * the Runner accesses this asset while it is installed, do 2 net damage
  * plus 1 net damage for each hosted advancement counter."
  *
- * "You can advance this asset" just means the basic click-advance action
- * accepts it as a target — already true for any installed Corp card (spec
- * §5.1/misc.ts's canAdvance isn't type-restricted), so no script needed
- * for that part.
+ * "You can advance this asset" is opted into via `canBeAdvanced` (CR
+ * §5.2.6f: only agendas are advanceable by default — see actions/misc.ts's
+ * `canAdvance`).
  */
 const urticaCipher: CardScript = {
   code: asCardCode("30045"),
+  canBeAdvanced: true,
   onAccess: { kind: "netDamagePerSelfAdvancementCounter", base: 2 },
 };
 
