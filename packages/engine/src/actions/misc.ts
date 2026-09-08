@@ -1,3 +1,5 @@
+import { getCard, type CardCode } from "@netrunner/data";
+import { getCardScript } from "../cards/registry.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
@@ -14,8 +16,14 @@ function isInstalledCorpCard(state: GameState, cardId: InstanceId): boolean {
   return !!card && (card.zone.kind === "server-ice" || card.zone.kind === "server-root");
 }
 
+/** CR §5.2.6f: only agendas, and cards whose text says "you can advance this", are legal advance targets. */
+function isAdvanceable(cardCode: CardCode): boolean {
+  return getCard(cardCode).typeCode === "agenda" || getCardScript(cardCode)?.canBeAdvanced === true;
+}
+
 export function canAdvance(state: GameState, cardId: InstanceId): RuleViolation | null {
   if (!isInstalledCorpCard(state, cardId)) return { message: "Can only advance an installed Corp card" };
+  if (!isAdvanceable(state.cards[cardId]!.code)) return { message: "This card cannot be advanced" };
   if (!canAfford(state, "corp", ADVANCE_COST)) return { message: "Cannot afford to advance" };
   return null;
 }

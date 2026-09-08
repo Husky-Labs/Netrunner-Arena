@@ -6,8 +6,8 @@ import type { CardScript } from "./types.js";
  * advance this asset. When your turn begins, you may trash this asset to
  * do 1 meat damage for each hosted advancement counter."
  *
- * "You can advance this asset" needs no extra scripting — any installed
- * Corp card is already a legal advance target (see actions/misc.ts's
+ * "You can advance this asset" is opted into via `canBeAdvanced` (CR
+ * §5.2.6f: only agendas are advanceable by default — see actions/misc.ts's
  * `canAdvance`). The "may trash for damage" is a genuine strategic
  * decision (destroying your own board for a damage swing, not a costless
  * "always good" choice), so it uses the real `choice` effect rather than
@@ -15,6 +15,7 @@ import type { CardScript } from "./types.js";
  */
 const clearinghouse: CardScript = {
   code: asCardCode("30061"),
+  canBeAdvanced: true,
   triggers: [
     {
       window: "turn-begins",

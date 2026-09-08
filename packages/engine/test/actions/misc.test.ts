@@ -15,14 +15,24 @@ describe("advance, trash-resource, remove-tag, purge (CR §5.2.6f-h, §5.2.7f)",
     expect(result.state.corp.credits).toBe(before - 1);
   });
 
-  it("can advance any installed Corp card, not just agendas", () => {
+  it("can advance a non-agenda card whose text says it can be advanced", () => {
     const fresh = newGame(testSetup());
     const base = { ...fresh, corp: { ...fresh.corp, credits: 10 } };
-    const { state: withCard, cardId } = putInHand(base, "corp", "30038"); // ice
+    const { state: withCard, cardId } = putInHand(base, "corp", "30063"); // Pharos, ice with "you can advance this"
     const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } }).state;
     const result = apply(installed, { type: "click-advance", cardId });
     expect(result.error).toBeUndefined();
     expect(result.state.cards[cardId]!.counters.advancement).toBe(1);
+  });
+
+  it("rejects advancing a non-agenda card with no advancement text (CR §5.2.6f)", () => {
+    const fresh = newGame(testSetup());
+    const base = { ...fresh, corp: { ...fresh.corp, credits: 10 } };
+    const { state: withCard, cardId } = putInHand(base, "corp", "30038"); // Ansel 1.0, plain bioroid ice
+    const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } }).state;
+    const result = apply(installed, { type: "click-advance", cardId });
+    expect(result.error).toBeDefined();
+    expect(result.state.cards[cardId]!.counters.advancement).toBe(0);
   });
 
   it("trash-resource requires the Runner to be tagged", () => {
