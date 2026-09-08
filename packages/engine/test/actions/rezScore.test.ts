@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
+import type { GameState } from "../../src/state/game.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 
 function installInNewRemote(state: ReturnType<typeof newGame>, side: "corp", code: string) {
@@ -49,10 +50,25 @@ describe("rez and score (CR §5.6.1b, §1.18)", () => {
       s = r.state;
     }
     expect(s.cards[cardId]!.counters.advancement).toBe(3);
+    const clicksBeforeScore = s.corp.clicks;
     const scored = apply(s, { type: "score", cardId });
     expect(scored.error).toBeUndefined();
     expect(scored.state.corp.agendaPoints).toBe(2);
     expect(scored.state.corp.scoreArea).toContain(cardId);
+    expect(scored.state.corp.clicks).toBe(clicksBeforeScore - 1); // scoring costs 1 click (CR §5.4.2)
+  });
+
+  it("rejects scoring when the Corp has no clicks left (CR §5.4.2)", () => {
+    const base = newGame(testSetup());
+    const { state, cardId } = installInNewRemote(base, "corp", "30044"); // 3 advancement, 2 points
+    const advanced: GameState = {
+      ...state,
+      cards: { ...state.cards, [cardId]: { ...state.cards[cardId]!, counters: { ...state.cards[cardId]!.counters, advancement: 3 } } },
+    };
+    const outOfClicks = { ...advanced, corp: { ...advanced.corp, clicks: 0 } };
+    const result = apply(outOfClicks, { type: "score", cardId });
+    expect(result.error).toBeDefined();
+    expect(result.state.corp.scoreArea).not.toContain(cardId);
   });
 
   it("winning by 7+ agenda points ends the game immediately", () => {

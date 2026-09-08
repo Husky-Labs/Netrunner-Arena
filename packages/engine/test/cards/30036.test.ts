@@ -4,13 +4,13 @@ import { newGame } from "../../src/state/game.js";
 import { installAndPrepareToScore, testSetup } from "../helpers/testGame.js";
 
 describe("30036 Luminal Transubstantiation", () => {
-  it("gains 3 clicks when scored", () => {
+  it("gains 3 clicks when scored (net +2 after the 1-click cost of scoring)", () => {
     const state = newGame(testSetup());
     const { state: prepared, cardId } = installAndPrepareToScore(state, "30036");
     const clicksBefore = prepared.corp.clicks;
     const result = apply(prepared, { type: "score", cardId });
     expect(result.error).toBeUndefined();
-    expect(result.state.corp.clicks).toBe(clicksBefore + 3);
+    expect(result.state.corp.clicks).toBe(clicksBefore - 1 + 3);
   });
 
   it("adds its 2 agenda points to the score area", () => {

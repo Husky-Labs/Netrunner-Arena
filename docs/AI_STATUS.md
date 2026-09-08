@@ -89,6 +89,20 @@ before this finding:
    the 1-ply evaluator can't compensate for the extra risk it's being asked
    to take, so the change was reverted. That gate's doc comment records the
    measurement so the same idea isn't retried blind.
+3. Fixed a rules bug (found while manually testing Luminal Transubstantiation,
+   `docs/CARD_STATUS.md` code 30036): `canScore`/`applyScore` in
+   `packages/engine/src/actions/rezScore.ts` never checked or deducted
+   `corp.clicks`, so the Corp could score unlimited agendas per turn for
+   free instead of paying the 1-click cost CR §5.4.2 requires (the same as
+   click-credit/click-draw/click-install/click-advance). Re-measured after
+   the fix, same seed/game-count as the "Met" section's baseline above:
+   200 games, seed 1, Normal/Normal, **before** fix: 10.0% Corp win rate /
+   67.6 avg turns; **after** fix: 10.5% Corp win rate / 67.7 avg turns. The
+   difference is within run-to-run noise — free scoring was not a
+   meaningful driver of Corp's win rate or pacing, so this rules out one
+   hypothesis but doesn't change the diagnosis below. (The bug is still
+   worth having fixed on rules-correctness grounds independent of AI
+   balance.)
 
 Per the spec's own framing ("Weights... tunable and testable," "if Hard
 isn't hard enough, that's a tuning task"), this is logged as a known,
