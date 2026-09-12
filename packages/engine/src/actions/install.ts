@@ -42,7 +42,7 @@ function findRunnerInstallDiscountProvider(state: GameState, typeCode: string): 
   return null;
 }
 
-function installCost(state: GameState, cardCode: Parameters<typeof getCard>[0]): number {
+export function installCost(state: GameState, cardCode: Parameters<typeof getCard>[0]): number {
   const def = getCard(cardCode);
   if (def.typeCode === "agenda") return 0;
   if (def.typeCode === "identity") throw new Error("Identities are never installed");

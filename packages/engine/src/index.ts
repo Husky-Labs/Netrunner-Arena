@@ -25,3 +25,4 @@ export * from "./cards/registry.js";
 export * from "./actions/types.js";
 export * from "./actions/legal.js";
 export * from "./actions/apply.js";
+export * from "./actions/explain.js";

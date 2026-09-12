@@ -8,7 +8,7 @@ import type { GameEvent, RuleViolation } from "./types.js";
 const SCORE_COST = { clicks: 1, credits: 0 };
 
 /** `state` is used only for ice: `RunState.rezCostModifier` (e.g. Tread Lightly: "+3 credits to rez any ice during this run") applies to ice rez cost specifically, per its printed text. */
-function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): number {
+export function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): number {
   if (def.typeCode === "ice") return Math.max(0, (def.cost ?? 0) + (state.run?.rezCostModifier ?? 0));
   if (def.typeCode === "asset" || def.typeCode === "upgrade") return def.cost ?? 0;
   return 0;
