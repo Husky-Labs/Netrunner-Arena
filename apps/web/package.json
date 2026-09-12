@@ -12,6 +12,7 @@
     "@netrunner/ai": "workspace:*",
     "@netrunner/data": "workspace:*",
     "@netrunner/engine": "workspace:*",
+    "framer-motion": "^13.2.0",
     "next": "^15.1.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

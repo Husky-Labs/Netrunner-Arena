@@ -2,7 +2,7 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import type { RedactedCard } from "@netrunner/engine";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { CardText } from "./CardText";
 
 export type CardImageSize = "medium" | "large";
@@ -13,6 +13,10 @@ interface CardViewProps {
   className?: string;
   onClick?: () => void;
   selected?: boolean;
+  /** Briefly pulses the border — this card is what the just-revealed log/AI step was about. */
+  highlighted?: boolean;
+  /** Steady glow — there's a legal action for this card right now. Distinct from `highlighted` (transient, "something just happened to this card"). */
+  legal?: boolean;
 }
 
 /**
@@ -23,18 +27,35 @@ interface CardViewProps {
  * redaction) always renders as a plain card back — never a broken image
  * request for something the viewer isn't allowed to know about.
  */
-export function CardView({ card, size = "medium", className, onClick, selected }: CardViewProps) {
+export function CardView({ card, size = "medium", className, onClick, selected, highlighted, legal }: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const isFaceDown = card.code === null;
 
   const widthClass = size === "large" ? "w-48" : "w-28";
-  const base = `relative flex flex-shrink-0 flex-col overflow-hidden rounded-md border text-left transition-colors focus-ring ${widthClass} ${
-    selected ? "border-accent ring-2 ring-accent" : "border-line"
+  const base = `relative flex flex-shrink-0 flex-col overflow-hidden rounded-md border text-left transition-colors focus-ring card-enter ${widthClass} ${
+    selected
+      ? "border-accent ring-2 ring-accent"
+      : highlighted
+        ? "border-accent card-highlight"
+        : legal
+          ? "border-runner-blue/70 shadow-[0_0_6px_rgba(0,209,255,0.35)]"
+          : "border-line"
   } ${onClick ? "cursor-pointer hover:border-accent/70" : ""} ${className ?? ""}`;
+
+  // Cards render as buttons nested inside larger clickable regions now (a
+  // server tile's own click starts a run) — stop the click here so
+  // selecting/inspecting a specific card never also fires the container's
+  // click.
+  const handleClick = onClick
+    ? (event: MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+        onClick();
+      }
+    : undefined;
 
   if (isFaceDown) {
     return (
-      <button type="button" className={`${base} bg-panel`} onClick={onClick} disabled={!onClick} aria-label="Face-down card">
+      <button type="button" className={`${base} bg-panel`} onClick={handleClick} disabled={!onClick} aria-label="Face-down card">
         <div className="flex h-24 w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[10px] text-[#7a8296]">
           NETRUNNER
         </div>
@@ -46,7 +67,7 @@ export function CardView({ card, size = "medium", className, onClick, selected }
   const imageUrl = `https://card-images.netrunnerdb.com/v2/${size}/${def.code}.jpg`;
 
   return (
-    <button type="button" className={`${base} bg-panel`} onClick={onClick} disabled={!onClick} aria-label={def.title}>
+    <button type="button" className={`${base} bg-panel`} onClick={handleClick} disabled={!onClick} aria-label={def.title}>
       {!imageFailed ? (
         <img
           src={imageUrl}

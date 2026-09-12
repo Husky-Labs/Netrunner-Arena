@@ -28,47 +28,51 @@ function statLine(def: CardDef): string {
  * lib/actionMatch.ts. Shows the full card image plus its type/subtype/stat
  * line so it's never ambiguous what kind of card is selected, even before
  * reading the text.
+ *
+ * Renders inline in the log column rather than as a screen-fixed overlay —
+ * a fixed overlay, anchored to any single screen position (an edge, dead
+ * center, wherever), risks sitting on top of some row of cards depending on
+ * scroll position and how much is on the board, which makes that row
+ * unclickable underneath it. Docking this in a column that never holds
+ * cards means clicking a different card always reaches that card and
+ * switches straight to its menu, never blocked by this one.
  */
 export function ActionMenu({ view, cardId, actions, onClose }: { view: PlayerView; cardId: InstanceId; actions: Action[]; onClose: () => void }) {
   const card = view.cards[cardId];
   const def = card?.code ? getCard(card.code as CardCode) : null;
 
   return (
-    <div className="fixed inset-x-0 bottom-24 z-20 flex justify-center p-2">
-      <div className="flex max-w-2xl gap-4 rounded-lg border border-line bg-panel px-4 py-3 shadow-lg">
-        {card && <CardView card={card} size="large" className="flex-shrink-0" />}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
-              {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
-            </div>
-            <button type="button" className="focus-ring text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
-              Close
-            </button>
-          </div>
-          {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
-          {actions.length === 0 ? (
-            <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {actions.map((action, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
-                  onClick={() => {
-                    useGameStore.getState().requestAction(action);
-                    onClose();
-                  }}
-                >
-                  {describeAction(view, action)}
-                </button>
-              ))}
-            </div>
-          )}
+    <div className="flex max-h-full flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col">
+          <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
+          {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
         </div>
+        <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+          Close
+        </button>
       </div>
+      {card && <CardView card={card} size="large" className="self-center" />}
+      {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
+      {actions.length === 0 ? (
+        <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {actions.map((action, i) => (
+            <button
+              key={i}
+              type="button"
+              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
+              onClick={() => {
+                useGameStore.getState().requestAction(action);
+                onClose();
+              }}
+            >
+              {describeAction(view, action)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

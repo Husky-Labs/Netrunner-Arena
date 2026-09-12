@@ -9,6 +9,7 @@ import {
   seedRng,
   view,
   type Action,
+  type ApplyResult,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -19,6 +20,7 @@ import {
 } from "@netrunner/engine";
 import { create } from "zustand";
 import { defaultGameSetup } from "./deck";
+import { describeAction, eventCardIds } from "./labels";
 
 export interface LogEntry {
   event: GameEvent;
@@ -29,6 +31,13 @@ export interface LogEntry {
 interface BotRngs {
   corp: RngState;
   runner: RngState;
+}
+
+/** One AI action, already resolved — the action taken, the state right after it, and the events it produced. Revealed one at a time instead of all at once, so the opponent's turn is watchable rather than a single jump-cut (spec/UX: "no animation"). */
+interface AiStep {
+  action: Action;
+  state: GameState;
+  events: GameEvent[];
 }
 
 export type UiPhase = "home" | "playing" | "gameover";
@@ -46,6 +55,18 @@ interface GameStore {
   botRngs: BotRngs;
   turnStartSnapshot: string | null;
   logLengthAtSnapshot: number;
+  /** AI actions still waiting to be revealed on screen; non-empty while the opponent's turn is playing out. */
+  pendingAiSteps: AiStep[];
+  /** Card instances touched by the most recently revealed step, for a brief highlight — cleared on the next step. */
+  highlightedCardIds: InstanceId[];
+  /** Human-readable description of the most recently revealed AI step (e.g. "Rez Ice Wall") — what the opponent is currently doing, spelled out instead of left to the log. */
+  currentStepLabel: string | null;
+  /** Which ice's subroutines are currently being revealed one at a time (spec §10.3: "resolution is animated one at a time with a short, skippable delay") — null the rest of the time. */
+  resolvingIceId: InstanceId | null;
+  /** Subroutine indices (on `resolvingIceId`) still waiting to be shown as resolved. */
+  pendingSubroutineReveals: number[];
+  /** Subroutine indices already shown as resolved this pass — cleared once the whole reveal finishes. */
+  revealedSubroutineIndices: number[];
 
   startGame(humanSide: Side, difficulty: Difficulty, seed: number): void;
   requestAction(action: Action): void;
@@ -54,26 +75,65 @@ interface GameStore {
   selectCard(id: InstanceId | null): void;
   rewindToTurnStart(): void;
   goHome(): void;
+  skipAiPlayback(): void;
+  /** Resolves the current ice's unbroken subroutines, same as `requestAction({type:"continue-encounter"})`, but reveals them one at a time instead of jumping straight to the fully-resolved state. */
+  continueEncounter(): void;
+  skipSubroutineReveal(): void;
+  /** The persistent "End Turn" action: there's no voluntary-pass action in Netrunner (CR §5.4.2 — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. */
+  endTurn(): void;
 
   humanView(): PlayerView | null;
   legalHumanActions(): Action[];
 }
 
+/** Not store state — a timer doesn't need to trigger a re-render, and there's only ever one store instance. */
+let playbackTimerId: ReturnType<typeof setTimeout> | null = null;
+
+function clearPlaybackTimer(): void {
+  if (playbackTimerId !== null) {
+    clearTimeout(playbackTimerId);
+    playbackTimerId = null;
+  }
+}
+
 /**
- * Runs the AI's turn(s) to completion — i.e. until it's the human's turn to
- * decide, or the game ends. Every candidate decision here is sub-
- * millisecond in practice (see packages/ai/src/sim.ts benchmarks: 200 games
- * in ~6s), so looping synchronously never blocks the UI noticeably.
+ * The engine resolves `continue-encounter` atomically — every unbroken
+ * subroutine's effect has already happened by the time `apply()` returns.
+ * While a subroutine reveal is pacing, the *true* result sits here (not in
+ * `gameState`, so the encounter view stays on the old ice/phase until the
+ * reveal finishes) and gets committed once `pendingSubroutineReveals` empties
+ * or `skipSubroutineReveal` is called.
  */
-function runAiUntilHumanTurn(
+let pendingEncounterCommit: { result: ApplyResult; humanSide: Side; difficulty: Difficulty } | null = null;
+
+/** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. */
+const AI_STEP_DELAY_MS = 700;
+
+/** Subroutines read faster than a whole opponent action, so pace them a bit tighter than AI_STEP_DELAY_MS. */
+const SUBROUTINE_REVEAL_DELAY_MS = 500;
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+/**
+ * Computes the AI's turn(s) to completion — i.e. until it's the human's turn
+ * to decide, or the game ends — as a sequence of individually-resolved
+ * steps rather than one jump to the final state. Every candidate decision
+ * here is sub-millisecond in practice (see packages/ai/src/sim.ts
+ * benchmarks: 200 games in ~6s), so computing the whole sequence up front
+ * never blocks the UI noticeably; only *revealing* the steps is paced (see
+ * `schedulePlayback`).
+ */
+function computeAiSteps(
   state: GameState,
   humanSide: Side,
   difficulty: Difficulty,
-  botRngs: BotRngs,
-  events: GameEvent[]
-): { state: GameState; botRngs: BotRngs } {
+  botRngs: BotRngs
+): { steps: AiStep[]; botRngs: BotRngs } {
   let current = state;
   let rngs = botRngs;
+  const steps: AiStep[] = [];
   const MAX_STEPS = 2000;
   for (let i = 0; i < MAX_STEPS && current.winner === null; i++) {
     const side = decidingSide(current);
@@ -85,10 +145,10 @@ function runAiUntilHumanTurn(
     rngs = side === "corp" ? { ...rngs, corp: choice.botRng } : { ...rngs, runner: choice.botRng };
     const result = apply(current, choice.action);
     if (result.error) break; // a bot returning an illegal action is a bug, not something to paper over here
-    events.push(...result.events);
     current = result.state;
+    steps.push({ action: choice.action, state: current, events: result.events });
   }
-  return { state: current, botRngs: rngs };
+  return { steps, botRngs: rngs };
 }
 
 function toLogEntries(state: GameState, events: readonly GameEvent[]): LogEntry[] {
@@ -109,28 +169,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
   botRngs: { corp: seedRng(1), runner: seedRng(2) },
   turnStartSnapshot: null,
   logLengthAtSnapshot: 0,
+  pendingAiSteps: [],
+  highlightedCardIds: [],
+  currentStepLabel: null,
+  resolvingIceId: null,
+  pendingSubroutineReveals: [],
+  revealedSubroutineIndices: [],
 
   startGame(humanSide, difficulty, seed) {
+    clearPlaybackTimer();
     const setup = defaultGameSetup(seed);
     const initial = newGame(setup);
     const botRngs: BotRngs = { corp: seedRng(seed * 2 + 1), runner: seedRng(seed * 2 + 2) };
-    const events: GameEvent[] = [];
-    const { state: afterAi, botRngs: nextRngs } = runAiUntilHumanTurn(initial, humanSide, difficulty, botRngs, events);
 
     set({
-      phase: afterAi.winner !== null ? "gameover" : "playing",
+      phase: initial.winner !== null ? "gameover" : "playing",
       humanSide,
       difficulty,
       seed,
-      gameState: afterAi,
-      log: toLogEntries(afterAi, events),
+      gameState: initial,
+      log: [],
       selectedCardId: null,
       runConfirm: null,
       warnedLethalThisGame: false,
-      botRngs: nextRngs,
-      turnStartSnapshot: serialize(afterAi),
-      logLengthAtSnapshot: events.length,
+      botRngs,
+      turnStartSnapshot: serialize(initial),
+      logLengthAtSnapshot: 0,
+      pendingAiSteps: [],
+      highlightedCardIds: [],
+      currentStepLabel: null,
+      resolvingIceId: null,
+      pendingSubroutineReveals: [],
+      revealedSubroutineIndices: [],
     });
+    pendingEncounterCommit = null;
+
+    const { steps, botRngs: nextRngs } = computeAiSteps(initial, humanSide, difficulty, botRngs);
+    set({ botRngs: nextRngs, pendingAiSteps: steps });
+    scheduleNextAiStep(set, get);
   },
 
   requestAction(action) {
@@ -167,6 +243,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   rewindToTurnStart() {
+    clearPlaybackTimer();
+    pendingEncounterCommit = null;
     const { turnStartSnapshot, logLengthAtSnapshot, log } = get();
     if (!turnStartSnapshot) return;
     const restored = deserialize(turnStartSnapshot);
@@ -176,11 +254,88 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedCardId: null,
       runConfirm: null,
       phase: restored.winner !== null ? "gameover" : "playing",
+      pendingAiSteps: [],
+      highlightedCardIds: [],
+      currentStepLabel: null,
+      resolvingIceId: null,
+      pendingSubroutineReveals: [],
+      revealedSubroutineIndices: [],
     });
   },
 
   goHome() {
-    set({ phase: "home", gameState: null, log: [], selectedCardId: null, runConfirm: null });
+    clearPlaybackTimer();
+    pendingEncounterCommit = null;
+    set({
+      phase: "home",
+      gameState: null,
+      log: [],
+      selectedCardId: null,
+      runConfirm: null,
+      pendingAiSteps: [],
+      highlightedCardIds: [],
+      currentStepLabel: null,
+      resolvingIceId: null,
+      pendingSubroutineReveals: [],
+      revealedSubroutineIndices: [],
+    });
+  },
+
+  /** Jump straight to the end of the opponent's turn instead of watching it play out — the board is already correct move-by-move, this just skips the pacing. */
+  skipAiPlayback() {
+    clearPlaybackTimer();
+    const { pendingAiSteps } = get();
+    for (const step of pendingAiSteps) {
+      revealAiStep(set, get, step);
+    }
+    set({ pendingAiSteps: [], currentStepLabel: null });
+  },
+
+  continueEncounter() {
+    const { gameState, humanSide, difficulty } = get();
+    if (!gameState) return;
+    const iceId = currentIceId(gameState);
+    const result = apply(gameState, { type: "continue-encounter" });
+    if (result.error) return; // legalActions is authoritative; the UI should never have offered this
+
+    const subEvents = result.events.filter(
+      (e): e is GameEvent & { index: number } => e.kind === "subroutine-resolved" && typeof e.index === "number"
+    );
+
+    if (iceId === null || subEvents.length === 0 || prefersReducedMotion()) {
+      commitHumanResult(set, get, result, humanSide, difficulty);
+      return;
+    }
+
+    clearPlaybackTimer();
+    pendingEncounterCommit = { result, humanSide, difficulty };
+    set({ resolvingIceId: iceId, pendingSubroutineReveals: subEvents.map((e) => e.index), revealedSubroutineIndices: [] });
+    scheduleNextSubroutineReveal(set, get);
+  },
+
+  /** Jump straight past the reveal to the fully-resolved state — same relationship to `continueEncounter` as `skipAiPlayback` has to the AI's turn. */
+  skipSubroutineReveal() {
+    clearPlaybackTimer();
+    const commit = pendingEncounterCommit;
+    pendingEncounterCommit = null;
+    set({ resolvingIceId: null, pendingSubroutineReveals: [], revealedSubroutineIndices: [] });
+    if (commit) commitHumanResult(set, get, commit.result, commit.humanSide, commit.difficulty);
+  },
+
+  endTurn() {
+    const { gameState, humanSide, difficulty } = get();
+    if (!gameState) return;
+    let current = gameState;
+    const events: GameEvent[] = [];
+    const MAX_CLICKS = 20; // defensive bound — a real turn never has more than a handful of clicks
+    for (let i = 0; i < MAX_CLICKS && decidingSide(current) === humanSide; i++) {
+      const result = apply(current, { type: "click-credit" });
+      if (result.error) break; // no clicks left (or click-credit otherwise not legal) — nothing more to spend
+      current = result.state;
+      events.push(...result.events);
+    }
+    if (current === gameState) return; // had nothing to spend — button shouldn't have been shown
+    commitHumanResult(set, get, { state: current, events }, humanSide, difficulty);
   },
 
   humanView() {
@@ -194,6 +349,94 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 }));
 
+/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward. */
+function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
+  const { gameState: prev, log, turnStartSnapshot, logLengthAtSnapshot, humanSide } = get();
+  const turnChanged = prev ? step.state.turn.turnNumber !== prev.turn.turnNumber : false;
+  const newLog = [...log, ...toLogEntries(step.state, step.events)];
+  set({
+    gameState: step.state,
+    log: newLog,
+    phase: step.state.winner !== null ? "gameover" : "playing",
+    turnStartSnapshot: turnChanged ? serialize(step.state) : turnStartSnapshot,
+    logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
+    highlightedCardIds: step.events.flatMap(eventCardIds),
+    currentStepLabel: describeAction(view(step.state, humanSide), step.action),
+  });
+}
+
+/** Reveals `pendingAiSteps` one at a time, paced by AI_STEP_DELAY_MS, so the opponent's turn is watchable instead of a single jump-cut. Skips the pacing entirely under prefers-reduced-motion. */
+function scheduleNextAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
+  clearPlaybackTimer();
+  const [next, ...rest] = get().pendingAiSteps;
+  if (!next) return;
+
+  const reveal = () => {
+    revealAiStep(set, get, next);
+    set({ pendingAiSteps: rest });
+    scheduleNextAiStep(set, get);
+  };
+
+  if (prefersReducedMotion()) {
+    reveal();
+  } else {
+    playbackTimerId = setTimeout(reveal, AI_STEP_DELAY_MS);
+  }
+}
+
+/** The ice instance currently being approached/encountered, read directly off a `GameState` (not a redacted `PlayerView` — the caller already has the true state at hand). Mirrors `EncounterView`'s identical helper over a `PlayerView`. */
+function currentIceId(state: GameState): InstanceId | null {
+  const run = state.run;
+  if (!run || run.approachIndex < 0) return null;
+  const server = state.corp.servers[run.attackedServer];
+  return server?.ice[run.approachIndex] ?? null;
+}
+
+/**
+ * Commits an already-computed `ApplyResult` of the human's own action to
+ * visible state, then kicks off the AI's reply. Shared by `applyHumanAction`
+ * (commits immediately) and `continueEncounter`/`skipSubroutineReveal`
+ * (commit only once the subroutine-reveal pacing finishes or is skipped) —
+ * both cases end the same way: the human's own action is visible instantly,
+ * and only the opponent's subsequent reply is paced.
+ */
+function commitHumanResult(
+  set: (partial: Partial<GameStore>) => void,
+  get: () => GameStore,
+  result: ApplyResult,
+  humanSide: Side,
+  difficulty: Difficulty
+): void {
+  const { gameState, log, botRngs, turnStartSnapshot, logLengthAtSnapshot } = get();
+  if (!gameState) return;
+
+  // Defensive: whatever this commits supersedes any subroutine reveal still
+  // in flight (there shouldn't be one live at the same time as a second
+  // human action, but if one ever slips through, self-heal rather than
+  // leaving `resolvingIceId` stuck with no timer left to clear it).
+  clearPlaybackTimer();
+  pendingEncounterCommit = null;
+  const turnChanged = result.state.turn.turnNumber !== gameState.turn.turnNumber;
+  const newLog = [...log, ...toLogEntries(result.state, result.events)];
+  set({
+    gameState: result.state,
+    log: newLog,
+    resolvingIceId: null,
+    pendingSubroutineReveals: [],
+    revealedSubroutineIndices: [],
+    selectedCardId: null,
+    highlightedCardIds: [],
+    currentStepLabel: null,
+    phase: result.state.winner !== null ? "gameover" : "playing",
+    turnStartSnapshot: turnChanged ? serialize(result.state) : turnStartSnapshot,
+    logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
+  });
+
+  const { steps, botRngs: nextRngs } = computeAiSteps(result.state, humanSide, difficulty, botRngs);
+  set({ botRngs: nextRngs, pendingAiSteps: steps });
+  scheduleNextAiStep(set, get);
+}
+
 function applyHumanAction(
   set: (partial: Partial<GameStore>) => void,
   get: () => GameStore,
@@ -201,24 +444,33 @@ function applyHumanAction(
   humanSide: Side,
   difficulty: Difficulty
 ): void {
-  const { gameState, log, botRngs, turnStartSnapshot, logLengthAtSnapshot } = get();
+  const { gameState } = get();
   if (!gameState) return;
   const result = apply(gameState, action);
   if (result.error) return; // legalActions is authoritative; the UI should never have offered this
+  commitHumanResult(set, get, result, humanSide, difficulty);
+}
 
-  const events = [...result.events];
-  const { state: afterAi, botRngs: nextRngs } = runAiUntilHumanTurn(result.state, humanSide, difficulty, botRngs, events);
+/** Reveals `pendingSubroutineReveals` one at a time, paced by SUBROUTINE_REVEAL_DELAY_MS, committing the already-fully-resolved `pendingEncounterCommit` once the queue empties. Mirrors `scheduleNextAiStep`. */
+function scheduleNextSubroutineReveal(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
+  clearPlaybackTimer();
+  const [next, ...rest] = get().pendingSubroutineReveals;
+  if (next === undefined) {
+    const commit = pendingEncounterCommit;
+    pendingEncounterCommit = null;
+    set({ resolvingIceId: null, pendingSubroutineReveals: [], revealedSubroutineIndices: [] });
+    if (commit) commitHumanResult(set, get, commit.result, commit.humanSide, commit.difficulty);
+    return;
+  }
 
-  const turnChanged = afterAi.turn.turnNumber !== gameState.turn.turnNumber;
-  const newLog = [...log, ...toLogEntries(afterAi, events)];
+  const reveal = () => {
+    set({ pendingSubroutineReveals: rest, revealedSubroutineIndices: [...get().revealedSubroutineIndices, next] });
+    scheduleNextSubroutineReveal(set, get);
+  };
 
-  set({
-    gameState: afterAi,
-    log: newLog,
-    selectedCardId: null,
-    botRngs: nextRngs,
-    phase: afterAi.winner !== null ? "gameover" : "playing",
-    turnStartSnapshot: turnChanged ? serialize(afterAi) : turnStartSnapshot,
-    logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
-  });
+  if (prefersReducedMotion()) {
+    reveal();
+  } else {
+    playbackTimerId = setTimeout(reveal, SUBROUTINE_REVEAL_DELAY_MS);
+  }
 }

@@ -7,12 +7,13 @@ import { useGameStore } from "../lib/store";
 
 const PROMPT_TEXT: Record<string, string> = {
   "discard-to-hand-size": "Choose a card to discard (over your maximum hand size).",
-  "access-trash-decision": "Pay to trash this card, or leave it?",
 };
 
 /**
  * Prompts render as a bottom-center bar, not a blocking modal (spec §10.3)
- * — the board stays visible and inspectable behind it.
+ * — the board stays visible and inspectable behind it. `"access-trash-
+ * decision"` is the one exception — `page.tsx` routes that kind to
+ * `AccessPanel` instead, so it never reaches this component.
  */
 export function PromptBar({ view, actions }: { view: PlayerView; actions: Action[] }) {
   const prompt = view.pendingPrompt;

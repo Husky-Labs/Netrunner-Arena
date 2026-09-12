@@ -91,6 +91,21 @@ export function describeAction(view: PlayerView, action: Action): string {
       if (action.optionId === null) return "Decline";
       const card = view.cards[action.optionId as InstanceId];
       if (card?.code) return `Discard ${getCard(card.code as CardCode).title}`;
+      // "effect-choice" / "effect-choice-subroutine" prompts (e.g. Tread
+      // Lightly's "which server to run") carry a human-readable `label` per
+      // option straight from the card script — `legalActions` drops it when
+      // building the Action (it only keeps `optionId`), so recover it here
+      // from the untouched prompt on the view instead of falling back to a
+      // generic "Choose" for every option.
+      const prompt = view.pendingPrompt;
+      if (prompt && (prompt.kind === "effect-choice" || prompt.kind === "effect-choice-subroutine")) {
+        const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
+        if (option) {
+          const runMatch = /^Run (.+)$/.exec(option.label);
+          if (runMatch && runMatch[1]! in view.corp.servers) return `Run on ${serverLabel(runMatch[1] as ServerId)}`;
+          return option.label;
+        }
+      }
       return "Choose";
     }
   }
@@ -105,6 +120,13 @@ function cardTitleForEvent(view: PlayerView, id: unknown): string | null {
   const card = view.cards[id as InstanceId];
   if (!card) return null;
   return card.code ? getCard(card.code as CardCode).title : "a facedown card";
+}
+
+/** Every card instance one GameEvent is "about" — for highlighting whatever just changed, not just describing it in the log. */
+export function eventCardIds(event: GameEvent): InstanceId[] {
+  const single = event.cardId ?? event.targetId ?? event.iceId ?? event.breakerId;
+  const ids = [single, ...(Array.isArray(event.cardIds) ? event.cardIds : [])];
+  return ids.filter((id): id is InstanceId => typeof id === "string");
 }
 
 /**

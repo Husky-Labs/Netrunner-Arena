@@ -22,8 +22,10 @@ wrapper that holds a `GameState` and drives both.
 - The one contextual action menu (spec §10.3), driven entirely by
   `legalActions` filtered to the clicked card — nothing is ever offered
   that isn't legal.
-- Prompts as a bottom bar (discard-to-hand-size, access-trash-decision),
-  board still visible behind it.
+- Prompts as a bottom bar (discard-to-hand-size), board still visible
+  behind it. `access-trash-decision` specifically now gets its own centered
+  "payoff moment" presentation (`AccessPanel`) instead — see the Phase 1
+  redesign section below.
 - Encounter UI: subroutine list with broken/unbroken state (icon + text,
   not color alone), rez/no-rez via the ice's own contextual menu,
   continue/jack-out as always-available controls.
@@ -36,6 +38,18 @@ wrapper that holds a `GameState` and drives both.
   kind-to-words formatter (`lib/labels.ts`) rather than a bespoke template
   per kind — correct by construction as new event kinds are added by card
   scripts, at some cost in phrasing polish.
+- The AI's turn is revealed one action at a time (`lib/store.ts`'s
+  `pendingAiSteps` queue), each step paced ~450ms apart with a brief
+  highlight pulse on whichever card it touched, instead of jumping straight
+  to the fully-resolved state — a "Skip" control jumps to the end, and
+  `prefers-reduced-motion` disables the pacing entirely (steps still apply
+  one at a time internally, just with no delay between them). The human's
+  own actions still apply instantly. Fixes the game feeling static and
+  requiring the log to reconstruct what the opponent just did.
+- Fixed viewport layout: the page no longer scrolls as a whole — the log is
+  a bounded column with its own internal scroll, and both players' stat
+  rails are `sticky` within the scrollable board column so they stay
+  visible regardless of how much is on the board.
 - Full game loop verified live for both sides at seed 1, Normal AI: home →
   play → a real ice encounter (Ping on Archives) → subroutine resolution →
   control handed back correctly.
@@ -84,8 +98,6 @@ helpers) now calls instead of reimplementing.
   caching; offline-after-first-load for images specifically is not yet
   true (the text-fallback path, which *is* what makes the app "fully
   playable with zero images loaded," works regardless).
-- **Encounter subroutine resolution is instant**, not "animated one at a
-  time with a short, skippable delay" (spec §10.3).
 - **Game-over screen has no "rematch with same decks" or full action-log
   export** — only a seed/side/difficulty summary string, copyable by hand
   (spec §10.4 asks for both).
@@ -94,6 +106,83 @@ helpers) now calls instead of reimplementing.
   spec §10.5's full checklist (complete keyboard-only playthrough,
   `prefers-reduced-motion` beyond the blanket CSS override in
   `app/globals.css`) hasn't been walked end to end.
+
+## Phase 1 redesign (MTG-Arena-style presentation pass)
+
+A later session redesigned the gameplay screen's presentation layer (not
+rules/AI/state logic) toward a polished digital-card-game feel, scoped to
+one complete slice: a Runner turn from hand inspection through a run,
+encounter, access, and end-of-turn. New/changed pieces, all in `apps/web`:
+
+- **`components/ServerTile.tsx`** replaces the old `ServerColumn` +
+  separate "Run on HQ/R&D/Archives" buttons — servers are now directly
+  clickable (`role="button"` div; the ice/root `CardView`s inside stop
+  their own clicks from bubbling up via `CardView`'s new
+  `event.stopPropagation()`, so clicking a card still selects it instead of
+  starting a run). Hover/focus on a legal run target glows
+  `runner-blue` and shows a small "Run ▸" badge — never color alone.
+- **`components/ContextPanel.tsx`** is the right column's single content
+  switcher: an active run owns it (`RunStatusPanel`), else a selected card
+  does (`ActionMenu`, logic unchanged), else it's an idle view (a few
+  recent log lines + a button opening **`components/HistoryDrawer.tsx`**,
+  which now holds the full log that used to be permanently visible).
+- **`components/RunStatusPanel.tsx`** switches on the engine's full
+  `RunPhase` (previously only `approach-ice`/`encounter-ice` had any UI at
+  all — `movement` and `success` were blank). `approach-ice`/`encounter-ice`
+  delegate to **`components/EncounterView.tsx`**, which enlarges the
+  current ice (a `framer-motion` `AnimatePresence` fade/scale keyed by ice
+  id), shows a selected icebreaker's pump/break actions inline instead of
+  via the generic `ActionMenu` (which `ContextPanel` suppresses during a
+  run), and gives Jack Out its own distinct, prominent button.
+- **Subroutine resolution is now paced**, closing the spec §10.3 gap noted
+  above: `lib/store.ts` gained `continueEncounter()`/`skipSubroutineReveal()`
+  plus `resolvingIceId`/`pendingSubroutineReveals`/`revealedSubroutineIndices`
+  state, mirroring the existing `pendingAiSteps` AI-turn-pacing pattern —
+  the engine still resolves everything atomically in one `apply()` call
+  (confirmed: `packages/engine/src/phases/run.ts`'s subroutine loop is a
+  plain `for` over printed order), the store just holds the *visible*
+  `gameState` back and reveals `subroutine-resolved` events one at a time
+  before committing, exactly like the AI-step queue holds back committing
+  until each step is revealed.
+- **`components/HandFan.tsx`**: the human's own grip (only) renders as an
+  overlapping, rotated fan with a `framer-motion` hover lift, in place of
+  the plain flex-wrap row (still used for an opponent's face-down grip).
+- **`components/AccessPanel.tsx`**: `access-trash-decision` prompts get a
+  centered, larger "payoff moment" presentation instead of `PromptBar`'s
+  routine bottom bar — safe as a full overlay because the engine returns no
+  other legal actions while any prompt is pending, so nothing underneath
+  needs to stay clickable.
+- **Run-mode dimming**: non-attacked `ServerTile`s and the opponent's hand
+  fade to ~40% opacity while a run is active (stat rails stay fully
+  readable) — implemented as a plain conditional Tailwind class, no new
+  state.
+- **`components/RunPathOverlay.tsx`**: a `fixed`, `pointer-events-none` SVG
+  connecting the Runner to the attacked server via `getBoundingClientRect`
+  on `[data-run-anchor="runner"]`/`[data-server-id]`, recomputed on
+  resize/scroll plus a 400ms poll (not a per-element `ResizeObserver` — kept
+  deliberately simple). Ambient dash animation is plain CSS (a continuous
+  loop, not a discrete transition, so `framer-motion` isn't the right tool
+  for that specific bit) and is dropped (static line) under
+  `prefers-reduced-motion`.
+- **`endTurn()`** in `lib/store.ts`: there's no voluntary-pass action in
+  Netrunner (confirmed against `packages/engine/src/actions/legal.ts` —
+  `click-credit` is legal for the whole action phase whenever clicks
+  remain, CR §5.4.2), so "End Turn" spends any remaining clicks via
+  repeated `click-credit` — identical final state to clicking it by hand
+  that many times, not a rules change.
+- **Corp identity presence**: `CorpStatBlock` now shows the Corp's
+  identity title (`view.cards[corp.identity]`, no engine change needed —
+  `CorpState.identity` already existed).
+- **New dependency**: `framer-motion`, used for discrete mount/exit and
+  layout transitions (ice change, `HandFan` hover, `HistoryDrawer`/
+  `AccessPanel` in/out). Continuous ambient effects (the run-path pulse)
+  stay plain CSS. New Tailwind tokens: `runner.blue` (`#00d1ff`),
+  `corp.red` (`#ff3b38`), `success` (`#22c55e`) — additive, existing
+  `accent`/`corp`/`runner`/`ink`/`panel`/`line` tokens unchanged.
+- Out of scope for this pass (see the plan for the full reasoning): the
+  Corp's own hand fanning when the human plays Corp, a shared-element
+  "card flies into the grip" access animation (currently a crossfade), and
+  the deckbuilder/home/game-over screens.
 
 ## Verification performed
 

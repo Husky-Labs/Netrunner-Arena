@@ -25,3 +25,59 @@ body {
   outline: 2px solid #e0a72e;
   outline-offset: 2px;
 }
+
+/* A card fades/scales in the first time it appears in a zone (new install,
+   draw, a card that moved and so remounted at its destination) — cheap
+   "juice" for free since it only fires on mount, never on a re-render of a
+   card that was already there. */
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.card-enter {
+  animation: card-enter 200ms ease-out;
+}
+
+/* A brief glow on whichever card the most recently revealed log/AI step was
+   about, so the eye goes to what changed instead of to the log. */
+@keyframes card-highlight {
+  from {
+    box-shadow: 0 0 0 3px rgba(224, 167, 46, 0.6);
+  }
+  to {
+    box-shadow: 0 0 0 3px rgba(224, 167, 46, 0);
+  }
+}
+.card-highlight {
+  animation: card-highlight 1.1s ease-out;
+}
+
+/* The "opponent is doing X" banner's text is remounted (via a React `key`)
+   every time the described action changes, so this replays on every AI
+   step — a small readable cue that something new just happened, instead of
+   the text just silently snapping to new content. */
+@keyframes label-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+.label-enter {
+  animation: label-enter 200ms ease-out;
+}
+
+/* An ambient "flow" pulse along the run-path connector — a continuous loop,
+   not a discrete enter/exit, so plain CSS rather than framer-motion (see
+   RunPathOverlay). The blanket prefers-reduced-motion override above still
+   applies, but RunPathOverlay also skips adding this class outright under
+   reduced motion, leaving a static dashed line. */
+@keyframes run-path-pulse {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.run-path-pulse {
+  animation: run-path-pulse 1.2s linear infinite;
+}

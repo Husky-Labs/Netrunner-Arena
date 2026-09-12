@@ -512,17 +512,28 @@ with a 200-game smoke run in the PR job.
 Desktop-first, dark cyberpunk-adjacent but restrained — readability over neon.
 
 ### 10.1 Board layout
-- **Top:** Corp. Servers laid out left→right: remotes, then HQ, R&D, Archives. Each server
-  is a vertical column with ice stacked *outward* toward the Runner and the root card(s) at the
-  far end. Rezzed ice shows its image; unrezzed ice shows a card back with its rez cost hidden.
-- **Middle:** the run track. When a run is active, show the attacked server highlighted, the
-  Runner's token position relative to the ice stack, and the current phase name.
-- **Bottom:** Runner. Rig in three rows (programs / hardware / resources), grip as a fanned
-  hand, heap and stack as stacks with counts.
+- **Orientation:** the human player's own side is always at the bottom of the screen and the
+  opponent's side always at the top — not a fixed Corp-top/Runner-bottom split, so this holds
+  whichever side the human plays. Corp servers (remotes, then HQ, R&D, Archives, left→right)
+  are a row of directly clickable tiles, each a vertical column with ice stacked *outward*
+  toward the Runner and the root card(s) at the far end. Rezzed ice shows its image; unrezzed
+  ice shows a card back with its rez cost hidden.
+- **Middle:** a shared strip between the two zones — basic click actions, the persistent
+  "End Turn" control, and (during the opponent's turn) a paced, skippable readout of what it's
+  doing action by action. When a run is active, a dashed connector overlays the screen from the
+  Runner to the attacked server, and non-attacked servers / the opponent's hand dim so the
+  attacked server keeps visual focus without disappearing entirely.
+- **Runner:** rig in three rows (programs / hardware / resources). The viewer's own grip
+  renders as an overlapping, hover-responsive fan; an opponent's grip (when the viewer can't
+  see it) stays a plain card-back row.
 - **Side rail:** both players' stat blocks — credits, clicks (as pips), agenda points (x/7),
-  tags, MU used/available, hand sizes, cards remaining in R&D/stack.
-- **Right panel:** game log (every `GameEvent` rendered as a readable line, newest last,
-  scrollable, filterable) and a phase/timing indicator.
+  tags, MU used/available, hand sizes, cards remaining in R&D/stack — pinned to the top/bottom
+  edge of their own zone so they stay visible regardless of how much is on the board.
+- **Context column:** one right-hand panel that switches by state instead of several
+  permanently-visible ones: an idle view (a handful of recent log lines plus a button opening
+  the full history), a selected card's contextual menu, or — while a run is active — the run's
+  own status view (phase, the current ice enlarged with its subroutines, icebreaker selection,
+  Jack Out). The full event log lives in a togglable drawer, not a permanently-open panel.
 
 ### 10.2 Cards
 - Image: `https://card-images.netrunnerdb.com/v2/{size}/{code}.jpg`, `medium` in hand and on
@@ -538,9 +549,17 @@ Desktop-first, dark cyberpunk-adjacent but restrained — readability over neon.
 - The UI renders affordances **only** from `legalActions`. An illegal action must be
   unclickable, not merely rejected.
 - Clicking a card shows its available actions in a small contextual menu (install, play,
-  advance, rez, trash, use ability) — one menu component driven by the action list.
+  advance, rez, trash, use ability) — one menu component driven by the action list. Exception:
+  while a run is active, an icebreaker's actions (pump/break) surface inline in the run's own
+  status view instead of the generic contextual menu, since that view already owns the context
+  column for the duration of the run.
 - **Prompts** render as a bottom-center bar (not a blocking modal) showing the prompt text,
   its source card, and the option buttons, with the board still visible and inspectable.
+  Exception: a successful access is the payoff moment of a run, so it gets its own centered,
+  larger presentation (the accessed card, revealed, with only its own legal actions) rather
+  than the routine bottom bar — safe to be a full overlay here specifically, since the engine's
+  own `legalActions` returns nothing but that prompt's options while any prompt is pending, so
+  there's nothing else on the board to keep clickable underneath it.
 - **Encounter UI**: during Encounter Ice, list the ice's subroutines with break state; clicking
   an icebreaker's break ability shows which subs it can break and the cost; unbroken subs are
   highlighted before they resolve, and their resolution is animated one at a time with a
