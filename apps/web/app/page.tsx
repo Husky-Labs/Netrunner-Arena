@@ -2,9 +2,10 @@
 
 import { decidingSide, legalActions, view } from "@netrunner/engine";
 import { useMemo, useState } from "react";
-import { globalActions, legalCardIds, promptActions } from "../lib/actionMatch";
+import { actionsForCard, globalActions, legalCardIds, promptActions } from "../lib/actionMatch";
 import { useGameStore } from "../lib/store";
 import { AccessPanel } from "../components/AccessPanel";
+import { ActionMenu } from "../components/ActionMenu";
 import { CorpHand, CorpRow, RunnerZones } from "../components/Board";
 import { ContextPanel } from "../components/ContextPanel";
 import { GameOverScreen } from "../components/GameOverScreen";
@@ -267,6 +268,30 @@ export default function Page() {
       </div>
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
+
+      {/* A selected card's contextual menu floats over the whole board —
+          genuinely on top, not squeezed into the shared middle gap (that
+          approach couldn't win: capping its height enough to never reach
+          the hand below made card text/actions require an awkward internal
+          scroll, and even then a low-sitting hand still collided with it).
+          Pinned to the TOP of the viewport rather than vertically centered:
+          the hand row lives at the bottom of the screen, and a selected
+          card there rises well above its resting position (HandFan's hover/
+          select transform), so a vertically-centered popup could still
+          reach down far enough to overlap that raised card's own art —
+          exactly the failure a center-anchored version had. Anchoring to
+          the top plus a conservative max-height guarantees clearance
+          regardless of viewport size or how high a card rises. The dim
+          backdrop is purely visual (`pointer-events-none`) so it doesn't
+          block clicking a different card to switch straight to its menu —
+          only the panel itself (`pointer-events-auto`) is interactive. */}
+      {!showPrompt && !showEncounter && selectedCardId && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex items-start justify-center bg-black/40 p-4 pt-10">
+          <div className="pointer-events-auto">
+            <ActionMenu view={humanView} cardId={selectedCardId} actions={actionsForCard(actions, selectedCardId)} onClose={() => selectCard(null)} />
+          </div>
+        </div>
+      )}
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}

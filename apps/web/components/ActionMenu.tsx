@@ -29,20 +29,30 @@ function statLine(def: CardDef): string {
  * line so it's never ambiguous what kind of card is selected, even before
  * reading the text.
  *
- * Renders inline in the log column rather than as a screen-fixed overlay —
- * a fixed overlay, anchored to any single screen position (an edge, dead
- * center, wherever), risks sitting on top of some row of cards depending on
- * scroll position and how much is on the board, which makes that row
- * unclickable underneath it. Docking this in a column that never holds
- * cards means clicking a different card always reaches that card and
- * switches straight to its menu, never blocked by this one.
+ * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
+ * (but click-through, via `pointer-events-none`) backdrop — not inline in
+ * the board's normal flow, and not confined to the shared middle gap
+ * between the two zones. Both of those were tried first and abandoned:
+ * normal-flow placement shifted the rest of the board every time a card
+ * was selected/deselected; confining it to the middle gap meant capping
+ * its height tightly enough to never reach the hand fan below, which
+ * either hid the action buttons behind an awkward internal scroll or, cut
+ * less aggressively, still let a selected hand card's own popup overlap
+ * that same card sitting in the hand right underneath it — reading as a
+ * rendering glitch, not a deliberate overlay. Vertically centering (the
+ * next thing tried) still wasn't safe: the hand row lives at the bottom
+ * of the screen, and a raised/selected card there can climb high enough
+ * for a centered popup's own bottom edge to reach it. Pinning to the top
+ * of the viewport plus a conservative `max-h` guarantees the popup never
+ * grows tall enough to reach the hand, regardless of viewport size or how
+ * high a selected card rises.
  */
 export function ActionMenu({ view, cardId, actions, onClose }: { view: PlayerView; cardId: InstanceId; actions: Action[]; onClose: () => void }) {
   const card = view.cards[cardId];
   const def = card?.code ? getCard(card.code as CardCode) : null;
 
   return (
-    <div className="flex max-h-full flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
+    <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-col">
           <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>

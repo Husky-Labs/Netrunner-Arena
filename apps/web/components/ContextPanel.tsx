@@ -1,23 +1,24 @@
 "use client";
 
 import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
-import { actionsForCard } from "../lib/actionMatch";
 import { describeEvent } from "../lib/labels";
 import type { LogEntry } from "../lib/store";
-import { ActionMenu } from "./ActionMenu";
 import { RunStatusPanel } from "./RunStatusPanel";
 
 const RECENT_LOG_LINES = 6;
 
 /**
- * The right column's single content switcher — replaces the old
- * permanently-visible LogPanel-plus-ActionMenu stack. Priority order: an
- * active run the human is deciding something in owns this space
- * (`RunStatusPanel`); otherwise a selected card owns it (`ActionMenu`,
- * unchanged behavior); otherwise it's idle — a handful of recent log lines
- * plus a button to open the full `HistoryDrawer`. Nothing here is new
- * store state; it's entirely derived from props already computed in
- * `page.tsx`.
+ * The right column's content switcher. Priority order: an active run the
+ * human is deciding something in owns this space (`RunStatusPanel`, which
+ * still uses `selectedCardId`/`onSelectCard` itself for its own inline
+ * breaker-selection panel); otherwise it's idle — a handful of recent log
+ * lines plus a button to open the full `HistoryDrawer`.
+ *
+ * A selected card's contextual menu used to render here too (`ActionMenu`),
+ * but that meant reaching across the whole board to act on a card you just
+ * clicked — it now renders as a top-anchored floating overlay instead (see
+ * `page.tsx`), positioned to never overlap the hand row at the bottom of
+ * the screen.
  */
 export function ContextPanel({
   view,
@@ -38,12 +39,6 @@ export function ContextPanel({
 }) {
   if (showEncounter) {
     return <RunStatusPanel view={view} actions={actions} selectedCardId={selectedCardId} onSelectCard={onSelectCard} />;
-  }
-
-  if (selectedCardId) {
-    return (
-      <ActionMenu view={view} cardId={selectedCardId} actions={actionsForCard(actions, selectedCardId)} onClose={() => onSelectCard(null)} />
-    );
   }
 
   const recent = log.slice(-RECENT_LOG_LINES);
