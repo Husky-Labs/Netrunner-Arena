@@ -54,26 +54,37 @@ export default function Page() {
   const showEncounter = humanView.run !== null && isHumanTurn && !showPrompt;
   const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
 
-  // You are always at the bottom of the screen, the opponent always at the
-  // top — matching every other digital card game — regardless of which
-  // side you're playing this game. The stat rail nearest the shared middle
-  // area stays `sticky` to that edge either way.
-  const stickyWrapperClass = (edge: "top" | "bottom") =>
-    `sticky z-10 flex flex-col gap-3 bg-ink ${edge === "top" ? "top-0 pb-1" : "bottom-0 pt-1"}`;
+  // The opponent's zone is always at the top, sticky, with its stat block
+  // bundled together with its hand (unchanged — that's the part that
+  // should stay pinned in view no matter how much you scroll). The human's
+  // own zone is always at the bottom, but its stat/identity panel sits
+  // right below the shared "choose an action" area rather than at the very
+  // bottom of the screen below the whole hand/rig — moved there on request
+  // after it read as buried under the hand. It's a plain (non-sticky) block
+  // in that position: sticky only makes sense pinned to a true edge of the
+  // scroll container, and this panel no longer is one.
+  const topStickyClass = (tone: "corp" | "runner") => {
+    const wash = tone === "corp" ? "bg-gradient-to-b from-corp-red/15 to-transparent" : "bg-gradient-to-t from-runner-blue/15 to-transparent";
+    return `sticky top-0 z-10 flex flex-col gap-3 bg-ink pb-1 ${wash}`;
+  };
+  const ownStatWashClass = (tone: "corp" | "runner") => {
+    const wash = tone === "corp" ? "bg-gradient-to-b from-corp-red/15 to-transparent" : "bg-gradient-to-t from-runner-blue/15 to-transparent";
+    return `flex flex-col gap-3 bg-ink ${wash}`;
+  };
 
   const corpZone = (edge: "top" | "bottom") => {
-    const statAndHand = (
-      <div className={stickyWrapperClass(edge)}>
-        <CorpStatBlock
-          corp={humanView.corp}
-          rdCount={humanView.corp.rd.length}
-          hqCount={humanView.corp.hq.length}
-          identityCard={humanView.cards[humanView.corp.identity] ?? null}
-        />
-        {/* HQ isn't relevant while a run is in progress — stay visible for context, stop competing for attention (brief: "Run mode"). Stats above stay fully readable, per "Resource counters... must always remain readable." */}
-        <div className={`transition-opacity ${humanView.run ? "opacity-40" : "opacity-100"}`}>
-          <CorpHand view={humanView} selectedCardId={selectedCardId} onSelectCard={selectCard} highlightedCardIds={highlighted} legalCardIds={legal} />
-        </div>
+    const statBlock = (
+      <CorpStatBlock
+        corp={humanView.corp}
+        rdCount={humanView.corp.rd.length}
+        hqCount={humanView.corp.hq.length}
+        identityCard={humanView.cards[humanView.corp.identity] ?? null}
+      />
+    );
+    // HQ isn't relevant while a run is in progress — stay visible for context, stop competing for attention (brief: "Run mode"). Stats stay fully readable, per "Resource counters... must always remain readable."
+    const handBlock = (
+      <div className={`transition-opacity ${humanView.run ? "opacity-40" : "opacity-100"}`}>
+        <CorpHand view={humanView} selectedCardId={selectedCardId} onSelectCard={selectCard} highlightedCardIds={highlighted} legalCardIds={legal} />
       </div>
     );
     const row = (
@@ -88,22 +99,29 @@ export default function Page() {
     );
     return edge === "top" ? (
       <>
-        {statAndHand}
+        <div className={topStickyClass("corp")}>
+          {statBlock}
+          {handBlock}
+        </div>
         {row}
       </>
     ) : (
       <>
+        <div className={ownStatWashClass("corp")}>{statBlock}</div>
         {row}
-        {statAndHand}
+        {handBlock}
       </>
     );
   };
 
   const runnerZone = (edge: "top" | "bottom") => {
-    const stat = (
-      <div className={stickyWrapperClass(edge)} data-run-anchor="runner">
-        <RunnerStatBlock runner={humanView.runner} stackCount={humanView.runner.stack.length} gripCount={humanView.runner.grip.length} />
-      </div>
+    const statBlock = (
+      <RunnerStatBlock
+        runner={humanView.runner}
+        stackCount={humanView.runner.stack.length}
+        gripCount={humanView.runner.grip.length}
+        identityCard={humanView.cards[humanView.runner.identity] ?? null}
+      />
     );
     const rig = (
       <RunnerZones
@@ -117,21 +135,36 @@ export default function Page() {
     );
     return edge === "top" ? (
       <>
-        {stat}
+        <div className={topStickyClass("runner")} data-run-anchor="runner">
+          {statBlock}
+        </div>
         {rig}
       </>
     ) : (
       <>
+        <div className={ownStatWashClass("runner")} data-run-anchor="runner">
+          {statBlock}
+        </div>
         {rig}
-        {stat}
       </>
     );
   };
 
   const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
+  const sideAccent = humanSide === "runner" ? "runner-blue" : "corp-red";
+  const humanClicksRemaining = humanSide === "corp" ? humanView.corp.clicks : humanView.runner.clicks;
 
   const middleContent = (
     <>
+      {isHumanTurn && !showPrompt && !showEncounter && (basicActions.length > 0 || canEndTurn) && (
+        <div className="flex flex-col items-center gap-1 text-center">
+          <span className={`text-sm font-semibold uppercase tracking-wide ${sideAccent === "runner-blue" ? "text-runner-blue" : "text-corp-red"}`}>
+            Choose an action
+          </span>
+          <span className="text-[11px] text-[#7a8296]">Select a card, server, or use your clicks.</span>
+        </div>
+      )}
+
       {!showEncounter && (basicActions.length > 0 || canEndTurn) && (
         <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel p-2">
           {basicActions.map((action, i) => (
@@ -145,13 +178,22 @@ export default function Page() {
             </button>
           ))}
           {canEndTurn && (
-            <button
-              type="button"
-              className="focus-ring ml-auto rounded bg-accent px-3 py-1.5 text-xs font-semibold text-ink hover:bg-accent/90"
-              onClick={() => useGameStore.getState().endTurn()}
-            >
-              End Turn
-            </button>
+            <div className="ml-auto flex flex-col items-center gap-1">
+              <button
+                type="button"
+                className={`focus-ring rounded-full border-2 px-5 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
+                  sideAccent === "runner-blue"
+                    ? "border-runner-blue bg-runner-blue/10 text-runner-blue hover:bg-runner-blue/20"
+                    : "border-corp-red bg-corp-red/10 text-corp-red hover:bg-corp-red/20"
+                }`}
+                onClick={() => useGameStore.getState().endTurn()}
+              >
+                End Turn
+              </button>
+              <span className="text-[10px] text-[#7a8296]">
+                {humanClicksRemaining} Click{humanClicksRemaining === 1 ? "" : "s"} Remaining
+              </span>
+            </div>
           )}
         </div>
       )}
@@ -180,11 +222,16 @@ export default function Page() {
   );
 
   return (
-    <main className="mx-auto flex h-dvh max-w-[1400px] flex-col gap-3 overflow-hidden p-3">
+    <main className="network-bg mx-auto flex h-dvh max-w-[1400px] flex-col gap-3 overflow-hidden p-3">
       <header className="flex flex-shrink-0 items-center justify-between">
-        <h1 className="text-sm font-semibold text-[#9aa3b8]">
-          Netrunner vs. AI — you are <span className="text-accent capitalize">{humanSide}</span> ({difficulty} AI)
-        </h1>
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-lg font-bold tracking-wide text-runner-blue">
+            NETRUNNER <span className="text-[#7a8296]">vs AI</span>
+          </h1>
+          <span className="text-xs text-[#9aa3b8]">
+            you are <span className="text-accent capitalize">{humanSide}</span> ({difficulty} AI)
+          </span>
+        </div>
         <div className="flex gap-2">
           <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={rewindToTurnStart}>
             Rewind to start of turn

@@ -36,6 +36,12 @@ export function HandFan({
 
   return (
     <div className="relative h-40" style={{ width: count > 0 ? CARD_WIDTH + (count - 1) * OVERLAP : 0 }}>
+      {count > 0 && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 rounded-full bg-runner-blue/20 blur-2xl"
+          aria-hidden
+        />
+      )}
       {ids.map((id, i) => {
         const card = view.cards[id];
         if (!card) return null;

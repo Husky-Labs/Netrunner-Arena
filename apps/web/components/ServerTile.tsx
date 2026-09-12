@@ -6,6 +6,14 @@ import { describeAction, serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
+/** HQ/R&D/Archives' own pile size (hand/deck/discard) — shown as a deck-back placeholder with a count when the server has no ice/root installed yet, rather than leaving the tile blank. Remotes don't have a pile of their own (they only ever exist once something's installed there), so this only applies to the three central servers. */
+function centralZoneCount(view: PlayerView, serverId: ServerId): number | null {
+  if (serverId === "hq") return view.corp.hq.length;
+  if (serverId === "rd") return view.corp.rd.length;
+  if (serverId === "archives") return view.corp.archivesFaceUp.length + view.corp.archivesFaceDown.length;
+  return null;
+}
+
 /**
  * One Corp server (a remote, HQ, R&D, or Archives). Hovering anywhere on
  * the tile highlights it when a run is currently legal there (plain CSS
@@ -44,6 +52,8 @@ export function ServerTile({
   const run = view.run;
   const isAttacked = run?.attackedServer === serverId;
   const runAction = runActions(actions).find((a) => a.serverId === serverId);
+  const isEmpty = server.ice.length === 0 && server.root.length === 0;
+  const deckCount = isEmpty ? centralZoneCount(view, serverId) : null;
 
   return (
     <div
@@ -59,6 +69,14 @@ export function ServerTile({
       }`}
     >
       <span className="text-[10px] font-semibold uppercase tracking-wide text-[#9aa3b8]">{serverLabel(serverId)}</span>
+      {deckCount !== null && (
+        <div
+          className="relative flex h-20 w-full items-center justify-center rounded-md border border-line bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)]"
+          aria-hidden
+        >
+          <span className="text-lg font-bold text-[#e7e9ee]">{deckCount}</span>
+        </div>
+      )}
       <div className="flex flex-col-reverse gap-1">
         {server.root.map((id) => {
           const card = view.cards[id];
