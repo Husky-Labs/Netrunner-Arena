@@ -18,6 +18,13 @@ import { expect, test } from "@playwright/test";
  * bounding-box center, which is what Playwright's default `.click()`
  * targets, lands on the installed ice once one exists, and `CardView`
  * stops that click from bubbling up), so the click itself is unchanged.
+ *
+ * Rewritten again when the board's permanently-visible "Recent" log list
+ * was replaced by stacking toasts (Toasts.tsx) for the OPPONENT's actions
+ * only — the human's own actions (turn-begins, draw, run-ends/complete)
+ * never toast, so text for those now only ever appears in the
+ * `HistoryDrawer`, not anywhere else on the page. Assertions that used to
+ * read that text straight off the board now open the drawer to check it.
  */
 test("play as Runner: draw, run into an encounter, resolve it, and see the log/board update", async ({ page }) => {
   await page.goto("/");
@@ -29,15 +36,18 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.getByRole("button", { name: "New game" }).click();
 
   await expect(page.getByText("you are Runner")).toBeVisible();
-  // The Corp AI's opening turn already ran by the time control returns to us.
-  await expect(page.getByText("turn begins — Runner")).toBeVisible();
+  // The Corp AI's opening turn plays out on a timer (paced reveal, spec
+  // §10.3) before control returns to us — "Choose an action" only appears
+  // once that's finished and it's genuinely the Runner's turn, so wait for
+  // it before opening the drawer rather than racing the reveal.
+  await expect(page.getByText("Choose an action")).toBeVisible();
 
   await page.getByRole("button", { name: "History" }).click();
+  await expect(page.getByTestId("history-log")).toContainText("turn begins — Runner");
   const logBefore = await page.getByTestId("history-log").innerText();
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Draw 1 card" }).click();
-  await expect(page.getByText("runner drew", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Run on Archives" }).click();
 
@@ -47,15 +57,18 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
 
   await page.getByRole("button", { name: "Continue (resolve unbroken subroutines)" }).click();
 
-  // Subroutine resolution is now paced (spec §10.3) rather than instant —
-  // these are web-first assertions, so Playwright retries until the
-  // (short, ~500ms) reveal finishes and the run actually completes.
-  await expect(page.getByText("run ends", { exact: false })).toBeVisible();
-  await expect(page.getByText("run complete", { exact: false })).toBeVisible();
+  // Subroutine resolution is paced (spec §10.3) rather than instant — this
+  // is a web-first assertion, so Playwright retries until the (short,
+  // ~500ms) reveal finishes, the run actually completes, and the
+  // encounter panel it belongs to unmounts.
+  await expect(page.getByText("Unbroken:", { exact: false })).not.toBeVisible();
 
   await page.getByRole("button", { name: "History" }).click();
+  await expect(page.getByTestId("history-log")).toContainText("run complete");
   const logAfter = await page.getByTestId("history-log").innerText();
   expect(logAfter.length).toBeGreaterThan(logBefore.length);
+  expect(logAfter).toContain("runner drew");
+  expect(logAfter).toContain("run ends");
   await page.getByRole("button", { name: "Close" }).click();
 
   // Board update: HQ (the Corp's hand) is still rendered as face-down cards to the Runner.

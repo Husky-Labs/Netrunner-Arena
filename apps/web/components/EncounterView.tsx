@@ -24,9 +24,10 @@ function currentIce(view: PlayerView): InstanceId | null {
  * subroutines, and — when the selected card is one the Runner can currently
  * act on (an icebreaker's pump/break abilities, most commonly) — shows that
  * card's actions inline instead of opening the generic ActionMenu, which
- * `ContextPanel` suppresses while a run owns this column. Which installed
- * icebreakers are *capable* of acting on this ice is shown on the board
- * itself (`RunnerZones`' `legalCardIds` glow), not duplicated here.
+ * `page.tsx` suppresses (`!showEncounter`) while a run owns this column.
+ * Which installed icebreakers are *capable* of acting on this ice is shown
+ * on the board itself (`RunnerZones`' `legalCardIds` glow), not duplicated
+ * here.
  */
 export function EncounterView({
   view,

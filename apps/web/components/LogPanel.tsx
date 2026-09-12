@@ -6,8 +6,7 @@ import type { LogEntry } from "../lib/store";
  * Every GameEvent as a readable line, newest last, scrollable (spec §10.1).
  * No heading of its own — it's mounted inside `HistoryDrawer` (the
  * always-open log this session shipped earlier has been replaced by a
- * togglable drawer per the redesign) and, in miniature, inside
- * `ContextPanel`'s idle state; both of those supply their own chrome/title.
+ * togglable drawer per the redesign), which supplies its own chrome/title.
  */
 export function LogPanel({ view, log, className }: { view: PlayerView; log: LogEntry[]; className?: string }) {
   return (

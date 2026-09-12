@@ -7,14 +7,15 @@ import { useGameStore } from "../lib/store";
 import { AccessPanel } from "../components/AccessPanel";
 import { ActionMenu } from "../components/ActionMenu";
 import { CorpHand, CorpRow, RunnerZones } from "../components/Board";
-import { ContextPanel } from "../components/ContextPanel";
 import { GameOverScreen } from "../components/GameOverScreen";
 import { HandRow } from "../components/HandRow";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
+import { RunStatusPanel } from "../components/RunStatusPanel";
 import { CorpStatBlock, RunnerStatBlock } from "../components/StatRail";
+import { Toasts } from "../components/Toasts";
 
 export default function Page() {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -226,6 +227,9 @@ export default function Page() {
           </span>
         </div>
         <div className="flex gap-2">
+          <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={() => setHistoryOpen(true)}>
+            History
+          </button>
           <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={rewindToTurnStart}>
             Rewind to start of turn
           </button>
@@ -236,8 +240,16 @@ export default function Page() {
       </header>
 
       <RunPathOverlay attackedServer={humanView.run?.attackedServer ?? null} />
+      <Toasts view={humanView} log={log} humanSide={humanSide} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[1fr_260px] gap-3">
+      {/* The right column only exists while a run needs it (`RunStatusPanel`)
+          — the "Recent" log list that used to occupy it permanently is gone
+          (opponent actions now surface as toasts, top-right; full history is
+          still one History-button click away), so there's nothing left to
+          show there the rest of the time. Collapsing the column when idle
+          lets the board use the full width instead of reserving 260px for
+          an empty panel. */}
+      <div className={`grid min-h-0 flex-1 gap-3 ${showEncounter ? "grid-cols-[1fr_260px]" : "grid-cols-1"}`}>
         <div data-board-scroll className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           {humanSide === "corp" ? (
             <>
@@ -254,17 +266,11 @@ export default function Page() {
           )}
         </div>
 
-        <div className="min-h-0">
-          <ContextPanel
-            view={humanView}
-            actions={actions}
-            selectedCardId={showPrompt ? null : selectedCardId}
-            onSelectCard={selectCard}
-            log={log}
-            showEncounter={showEncounter}
-            onOpenHistory={() => setHistoryOpen(true)}
-          />
-        </div>
+        {showEncounter && (
+          <div className="min-h-0">
+            <RunStatusPanel view={humanView} actions={actions} selectedCardId={showPrompt ? null : selectedCardId} onSelectCard={selectCard} />
+          </div>
+        )}
       </div>
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
