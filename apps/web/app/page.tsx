@@ -8,11 +8,11 @@ import { AccessPanel } from "../components/AccessPanel";
 import { CorpHand, CorpRow, RunnerZones } from "../components/Board";
 import { ContextPanel } from "../components/ContextPanel";
 import { GameOverScreen } from "../components/GameOverScreen";
+import { HandRow } from "../components/HandRow";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
-import { describeAction } from "../lib/labels";
 import { CorpStatBlock, RunnerStatBlock } from "../components/StatRail";
 
 export default function Page() {
@@ -53,6 +53,9 @@ export default function Page() {
   const showAccessPanel = showPrompt && humanView.pendingPrompt?.kind === "access-trash-decision";
   const showEncounter = humanView.run !== null && isHumanTurn && !showPrompt;
   const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
+  const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
+  const sideTone: "corp" | "runner" = humanSide === "runner" ? "runner" : "corp";
+  const humanClicksRemaining = humanSide === "corp" ? humanView.corp.clicks : humanView.runner.clicks;
 
   // The opponent's zone is always at the top, sticky, with its stat block
   // bundled together with its hand (unchanged — that's the part that
@@ -81,12 +84,6 @@ export default function Page() {
         identityCard={humanView.cards[humanView.corp.identity] ?? null}
       />
     );
-    // HQ isn't relevant while a run is in progress — stay visible for context, stop competing for attention (brief: "Run mode"). Stats stay fully readable, per "Resource counters... must always remain readable."
-    const handBlock = (
-      <div className={`transition-opacity ${humanView.run ? "opacity-40" : "opacity-100"}`}>
-        <CorpHand view={humanView} selectedCardId={selectedCardId} onSelectCard={selectCard} highlightedCardIds={highlighted} legalCardIds={legal} />
-      </div>
-    );
     const row = (
       <CorpRow
         view={humanView}
@@ -97,19 +94,36 @@ export default function Page() {
         legalCardIds={legal}
       />
     );
-    return edge === "top" ? (
-      <>
-        <div className={topStickyClass("corp")}>
-          {statBlock}
-          {handBlock}
-        </div>
-        {row}
-      </>
-    ) : (
+    if (edge === "top") {
+      // The opponent's HQ — stays a plain, smaller face-down row (CorpHand), not the big fanned/buttoned treatment below, since there's nothing to act on there.
+      return (
+        <>
+          <div className={topStickyClass("corp")}>
+            {statBlock}
+            <div className={`transition-opacity ${humanView.run ? "opacity-40" : "opacity-100"}`}>
+              <CorpHand view={humanView} selectedCardId={selectedCardId} onSelectCard={selectCard} highlightedCardIds={highlighted} legalCardIds={legal} />
+            </div>
+          </div>
+          {row}
+        </>
+      );
+    }
+    return (
       <>
         <div className={ownStatWashClass("corp")}>{statBlock}</div>
         {row}
-        {handBlock}
+        <HandRow
+          view={humanView}
+          cardIds={humanView.corp.hq}
+          selectedCardId={selectedCardId}
+          onSelectCard={selectCard}
+          highlightedCardIds={highlighted}
+          legalCardIds={legal}
+          tone="corp"
+          basicActions={basicActions}
+          canEndTurn={canEndTurn}
+          clicksRemaining={humanClicksRemaining}
+        />
       </>
     );
   };
@@ -133,68 +147,46 @@ export default function Page() {
         ownHand={humanSide === "runner"}
       />
     );
-    return edge === "top" ? (
-      <>
-        <div className={topStickyClass("runner")} data-run-anchor="runner">
-          {statBlock}
-        </div>
-        {rig}
-      </>
-    ) : (
+    if (edge === "top") {
+      return (
+        <>
+          <div className={topStickyClass("runner")} data-run-anchor="runner">
+            {statBlock}
+          </div>
+          {rig}
+        </>
+      );
+    }
+    return (
       <>
         <div className={ownStatWashClass("runner")} data-run-anchor="runner">
           {statBlock}
         </div>
         {rig}
+        <HandRow
+          view={humanView}
+          cardIds={humanView.runner.grip}
+          selectedCardId={selectedCardId}
+          onSelectCard={selectCard}
+          highlightedCardIds={highlighted}
+          legalCardIds={legal}
+          tone="runner"
+          basicActions={basicActions}
+          canEndTurn={canEndTurn}
+          clicksRemaining={humanClicksRemaining}
+        />
       </>
     );
   };
-
-  const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
-  const sideAccent = humanSide === "runner" ? "runner-blue" : "corp-red";
-  const humanClicksRemaining = humanSide === "corp" ? humanView.corp.clicks : humanView.runner.clicks;
 
   const middleContent = (
     <>
       {isHumanTurn && !showPrompt && !showEncounter && (basicActions.length > 0 || canEndTurn) && (
         <div className="flex flex-col items-center gap-1 text-center">
-          <span className={`text-sm font-semibold uppercase tracking-wide ${sideAccent === "runner-blue" ? "text-runner-blue" : "text-corp-red"}`}>
+          <span className={`text-sm font-semibold uppercase tracking-wide ${sideTone === "runner" ? "text-runner-blue" : "text-corp-red"}`}>
             Choose an action
           </span>
           <span className="text-[11px] text-[#7a8296]">Select a card, server, or use your clicks.</span>
-        </div>
-      )}
-
-      {!showEncounter && (basicActions.length > 0 || canEndTurn) && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel p-2">
-          {basicActions.map((action, i) => (
-            <button
-              key={i}
-              type="button"
-              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
-              onClick={() => useGameStore.getState().requestAction(action)}
-            >
-              {describeAction(humanView, action)}
-            </button>
-          ))}
-          {canEndTurn && (
-            <div className="ml-auto flex flex-col items-center gap-1">
-              <button
-                type="button"
-                className={`focus-ring rounded-full border-2 px-5 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
-                  sideAccent === "runner-blue"
-                    ? "border-runner-blue bg-runner-blue/10 text-runner-blue hover:bg-runner-blue/20"
-                    : "border-corp-red bg-corp-red/10 text-corp-red hover:bg-corp-red/20"
-                }`}
-                onClick={() => useGameStore.getState().endTurn()}
-              >
-                End Turn
-              </button>
-              <span className="text-[10px] text-[#7a8296]">
-                {humanClicksRemaining} Click{humanClicksRemaining === 1 ? "" : "s"} Remaining
-              </span>
-            </div>
-          )}
         </div>
       )}
 

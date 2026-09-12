@@ -2,7 +2,6 @@
 
 import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId } from "@netrunner/engine";
 import { CardView } from "./CardView";
-import { HandFan } from "./HandFan";
 import { ServerTile } from "./ServerTile";
 
 function orderedServerIds(view: PlayerView): ServerId[] {
@@ -59,7 +58,7 @@ export function RunnerZones({
   onSelectCard: (id: InstanceId | null) => void;
   highlightedCardIds?: ReadonlySet<InstanceId>;
   legalCardIds?: ReadonlySet<InstanceId>;
-  /** True when this is the viewer's own grip (fanned) rather than the opponent's face-down one (plain row — fanning cards nobody can act on adds motion without information). */
+  /** True when this is the viewer's own grip — in that case, this component doesn't render the Grip row at all; `page.tsx` renders it separately via `HandFan`+`HandRow`, big and fanned, alongside the action buttons. The opponent's grip (`ownHand` false) stays a plain face-down row here, same as always — fanning cards nobody can act on adds motion without information. */
   ownHand?: boolean;
 }) {
   const rows: { label: string; ids: readonly InstanceId[] }[] = [
@@ -90,17 +89,9 @@ export function RunnerZones({
           </div>
         </div>
       ))}
-      <div className="flex items-center gap-2">
-        <span className="w-20 flex-shrink-0 text-[10px] uppercase tracking-wide text-[#9aa3b8]">Grip</span>
-        {ownHand ? (
-          <HandFan
-            view={view}
-            selectedCardId={selectedCardId}
-            onSelectCard={onSelectCard}
-            highlightedCardIds={highlightedCardIds}
-            legalCardIds={legalCardIds}
-          />
-        ) : (
+      {!ownHand && (
+        <div className="flex items-center gap-2">
+          <span className="w-20 flex-shrink-0 text-[10px] uppercase tracking-wide text-[#9aa3b8]">Grip</span>
           <div className="flex flex-wrap gap-1">
             {view.runner.grip.map((id) => {
               const card = view.cards[id];
@@ -117,8 +108,8 @@ export function RunnerZones({
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
