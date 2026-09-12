@@ -73,15 +73,17 @@ describe("rigSize", () => {
     expect(rigSize({ programs: 0, hardware: 0, resources: 0 }, 100)).toEqual({ width: 0, height: 0 });
   });
 
-  it("puts hardware and resources on one back row", () => {
+  it("skips empty groups when spacing the row", () => {
     const size = rigSize({ programs: 0, hardware: 1, resources: 1 }, 100);
     expect(size.width).toBe(200 + RIG_LAYOUT.groupGap);
     expect(size.height).toBeCloseTo(RIG_LAYOUT.captionHeight + 100 * CARD_ASPECT);
   });
 
-  it("stacks the programs row in front of the back row", () => {
-    const size = rigSize({ programs: 2, hardware: 1, resources: 0 }, 100);
-    expect(size.height).toBeCloseTo(2 * (RIG_LAYOUT.captionHeight + 100 * CARD_ASPECT) + RIG_LAYOUT.rowGap);
+  it("keeps every group on the same row", () => {
+    const { cardGap, groupGap, captionHeight } = RIG_LAYOUT;
+    const size = rigSize({ programs: 2, hardware: 1, resources: 3 }, 100);
+    expect(size.width).toBeCloseTo(200 + cardGap + 100 + 300 + 2 * cardGap + 2 * groupGap);
+    expect(size.height).toBeCloseTo(captionHeight + 100 * CARD_ASPECT);
   });
 });
 

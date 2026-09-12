@@ -87,12 +87,13 @@ export function ServerRow({
 }
 
 /**
- * The Runner's half of the table, laid out like Arena's battlefield rows:
- * programs in the front row (toward the middle of the table, where they meet
- * the ice) and hardware and resources side by side in the back row. Mirrored
- * when the Runner is the opponent at the top. Empty groups take no space.
- * Like `ServerRow`, it sizes its own cards to fit (`rigSize` in
- * lib/tableLayout.ts mirrors the gaps used here).
+ * The Runner's half of the table: programs, hardware and resources as
+ * labeled groups side by side on one row, the way the Corp's servers share
+ * one row. Labels sit at the Runner's edge of the table, as `ServerTile`
+ * puts server labels at the Corp's. The row sits up against the midline,
+ * facing the Corp's ice, and mirrors when the Runner is the opponent at the
+ * top. Empty groups take no space. Like `ServerRow`, it sizes its own cards
+ * to fit (`rigSize` in lib/tableLayout.ts mirrors the gaps used here).
  */
 export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing, reserveLeft }: ZoneProps) {
   const [ref, box] = useElementSize<HTMLDivElement>();
@@ -103,12 +104,12 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
     BOARD_CARD_MIN,
     BOARD_CARD_MAX
   );
-  const direction = facing === "up" ? "flex-col" : "flex-col-reverse";
+  const labelEdge = facing === "down" ? "flex-col" : "flex-col-reverse";
 
   const group = (label: string, ids: readonly InstanceId[]) => {
     if (ids.length === 0) return null;
     return (
-      <div className={`flex ${direction} items-center gap-1`}>
+      <div className={`flex ${labelEdge} items-center gap-1`}>
         <span className="h-3.5 text-[9px] uppercase leading-[14px] tracking-[0.2em] text-[#9aa3b8]/60">{label}</span>
         <div className="flex gap-1.5">
           {ids.map((id) => {
@@ -133,16 +134,12 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
   return (
     <div
       ref={ref}
-      className={`flex h-full w-full ${direction} items-center justify-center gap-2.5 transition-[padding] duration-300`}
+      className={`flex h-full w-full justify-center gap-8 transition-[padding] duration-300 ${facing === "up" ? "items-start" : "items-end"}`}
       style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
     >
       {group("Programs", programs)}
-      {(hardware.length > 0 || resources.length > 0) && (
-        <div className="flex items-center gap-8">
-          {group("Hardware", hardware)}
-          {group("Resources", resources)}
-        </div>
-      )}
+      {group("Hardware", hardware)}
+      {group("Resources", resources)}
     </div>
   );
 }

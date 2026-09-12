@@ -210,8 +210,9 @@ and still overflowed vertically. Where things went:
   - Each server is a column: the root end sits at the Corp's edge of the table, and ice lies sideways (`CardView`'s `rotated`) stacking out toward the Runner. The column now flips correctly when the human plays Corp.
   - HQ, R&D and Archives always show their pile at the root.
   - The Run button sits at the Runner-facing end and is still named "Run on X".
-- **Rig** (`RigArea`): programs in the front row, hardware and resources
-  side by side in the back row. Empty groups take no space.
+- **Rig** (`RigArea`): programs, hardware and resources as labeled groups
+  side by side on one row, the way the Corp's servers share one row, placed
+  up against the midline. Empty groups take no space.
 - **Opponent hand** (`HandPeek`): face-down backs peeking in from the top
   edge with a count, replacing the full-height face-down row.
 - **Avatars** (`PlayerAvatar`, replaces `StatRail`): the identity portrait

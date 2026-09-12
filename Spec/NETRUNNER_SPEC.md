@@ -522,8 +522,9 @@ Desktop-first, dark cyberpunk-adjacent but restrained — readability over neon.
   discard) with a count — and ice lying sideways, stacked *outward* toward the Runner. Rezzed
   ice shows its image; unrezzed ice shows a card back with its rez cost hidden. Each server has
   a Run control at its Runner-facing end.
-- **Runner:** rig as battlefield rows — programs in front (toward the ice), hardware and
-  resources side by side behind. Stack and Heap are piles beside the turn controls.
+- **Runner:** rig as one row of labeled groups — programs, hardware, resources, left→right —
+  set against the middle of the table, facing the Corp's ice. Stack and Heap are piles beside
+  the turn controls.
 - **Hands:** the viewer's own hand fans along the bottom edge, partly off-screen, rising into
   full view on hover; the opponent's hand peeks in face down from the top edge with a count.
 - **Players:** each identity is an avatar (portrait, credits as the headline number, click

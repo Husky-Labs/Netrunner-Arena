@@ -127,8 +127,8 @@ export function serverRowSize(columns: readonly ServerColumnShape[], cardWidth: 
   return { width, height };
 }
 
-/** Mirrors `RigArea`'s classes: `gap-1.5` between cards, `gap-8` between the hardware and resources groups, `gap-2.5` between rows, a 14px caption plus `gap-1`. */
-export const RIG_LAYOUT = { cardGap: 6, groupGap: 32, rowGap: 10, captionHeight: 18 } as const;
+/** Mirrors `RigArea`'s classes: `gap-1.5` between cards, `gap-8` between groups, a 14px caption plus `gap-1`. */
+export const RIG_LAYOUT = { cardGap: 6, groupGap: 32, captionHeight: 18 } as const;
 
 export interface RigShape {
   programs: number;
@@ -136,15 +136,11 @@ export interface RigShape {
   resources: number;
 }
 
-/** Programs form the front row; hardware and resources share the back row. Empty groups and rows take no space. */
+/** Programs, hardware and resources side by side on one row, like the Corp's servers. Empty groups take no space. */
 export function rigSize(shape: RigShape, cardWidth: number): Size {
-  const { cardGap, groupGap, rowGap, captionHeight } = RIG_LAYOUT;
-  const groupWidth = (n: number) => n * cardWidth + (n - 1) * cardGap;
-  const rows = [[shape.programs], [shape.hardware, shape.resources]]
-    .map((groups) => groups.filter((n) => n > 0))
-    .filter((groups) => groups.length > 0);
-  if (rows.length === 0) return { width: 0, height: 0 };
-  const width = Math.max(...rows.map((groups) => groups.reduce((sum, n) => sum + groupWidth(n), 0) + (groups.length - 1) * groupGap));
-  const height = rows.length * (captionHeight + cardWidth * CARD_ASPECT) + (rows.length - 1) * rowGap;
-  return { width, height };
+  const { cardGap, groupGap, captionHeight } = RIG_LAYOUT;
+  const groups = [shape.programs, shape.hardware, shape.resources].filter((n) => n > 0);
+  if (groups.length === 0) return { width: 0, height: 0 };
+  const width = groups.reduce((sum, n) => sum + n * cardWidth + (n - 1) * cardGap, 0) + (groups.length - 1) * groupGap;
+  return { width, height: captionHeight + cardWidth * CARD_ASPECT };
 }
