@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import {
+  CARD_ASPECT,
+  RIG_LAYOUT,
+  SERVER_LAYOUT,
+  fitCardWidth,
+  largestFitting,
+  rigSize,
+  serverRowSize,
+  tableMetrics,
+} from "./tableLayout";
+
+describe("largestFitting", () => {
+  it("returns max when everything fits", () => {
+    expect(largestFitting(() => true, 40, 150)).toBe(150);
+  });
+
+  it("returns min when nothing fits", () => {
+    expect(largestFitting(() => false, 40, 150)).toBe(40);
+  });
+
+  it("finds the threshold of a monotone predicate", () => {
+    const width = largestFitting((w) => w <= 97.3, 40, 150);
+    expect(width).toBeGreaterThanOrEqual(96);
+    expect(width).toBeLessThanOrEqual(97.3);
+  });
+});
+
+describe("serverRowSize", () => {
+  const { padding, innerGap, labelHeight, runButtonHeight, columnGap } = SERVER_LAYOUT;
+
+  it("measures a central server with only its pile", () => {
+    const size = serverRowSize([{ uprightCount: 1, iceCount: 0 }], 100, true);
+    expect(size.width).toBeCloseTo(100 * CARD_ASPECT + 2 * padding);
+    expect(size.height).toBeCloseTo(labelHeight + 100 * CARD_ASPECT + runButtonHeight + 2 * innerGap + 2 * padding);
+  });
+
+  it("adds one card-width of height per sideways ice", () => {
+    const bare = serverRowSize([{ uprightCount: 1, iceCount: 0 }], 100, false);
+    const iced = serverRowSize([{ uprightCount: 1, iceCount: 2 }], 100, false);
+    expect(iced.height - bare.height).toBeCloseTo(2 * (100 + innerGap));
+  });
+
+  it("widens a column whose root cards sit side by side", () => {
+    const size = serverRowSize([{ uprightCount: 3, iceCount: 0 }], 100, false);
+    expect(size.width).toBeCloseTo(3 * 100 + 2 * innerGap + 2 * padding);
+  });
+
+  it("sums columns with gaps between them", () => {
+    const one = serverRowSize([{ uprightCount: 1, iceCount: 0 }], 80, false);
+    const three = serverRowSize(Array(3).fill({ uprightCount: 1, iceCount: 0 }), 80, false);
+    expect(three.width).toBeCloseTo(3 * one.width + 2 * columnGap);
+  });
+});
+
+describe("fitCardWidth", () => {
+  const box = { width: 1200, height: 400 };
+
+  it("shrinks cards as ice piles up, and the result still fits", () => {
+    const few = fitCardWidth((w) => serverRowSize([{ uprightCount: 1, iceCount: 1 }], w, true), box, 40, 150);
+    const many = fitCardWidth((w) => serverRowSize([{ uprightCount: 1, iceCount: 4 }], w, true), box, 40, 150);
+    expect(many).toBeLessThan(few);
+    expect(serverRowSize([{ uprightCount: 1, iceCount: 4 }], many, true).height).toBeLessThanOrEqual(box.height);
+  });
+
+  it("returns min before the box has been measured", () => {
+    expect(fitCardWidth(() => ({ width: 0, height: 0 }), { width: 0, height: 0 }, 40, 150)).toBe(40);
+  });
+});
+
+describe("rigSize", () => {
+  it("takes no space when the rig is empty", () => {
+    expect(rigSize({ programs: 0, hardware: 0, resources: 0 }, 100)).toEqual({ width: 0, height: 0 });
+  });
+
+  it("puts hardware and resources on one back row", () => {
+    const size = rigSize({ programs: 0, hardware: 1, resources: 1 }, 100);
+    expect(size.width).toBe(200 + RIG_LAYOUT.groupGap);
+    expect(size.height).toBeCloseTo(RIG_LAYOUT.captionHeight + 100 * CARD_ASPECT);
+  });
+
+  it("stacks the programs row in front of the back row", () => {
+    const size = rigSize({ programs: 2, hardware: 1, resources: 0 }, 100);
+    expect(size.height).toBeCloseTo(2 * (RIG_LAYOUT.captionHeight + 100 * CARD_ASPECT) + RIG_LAYOUT.rowGap);
+  });
+});
+
+describe("tableMetrics", () => {
+  it("scales with the screen but stays within bounds", () => {
+    const laptop = tableMetrics(1280, 720);
+    const desktop = tableMetrics(2560, 1440);
+    expect(laptop.handCardWidth).toBeLessThan(desktop.handCardWidth);
+    expect(desktop.handCardWidth).toBeLessThanOrEqual(240);
+    expect(laptop.bottomBandHeight).toBeGreaterThan(laptop.avatarSize);
+  });
+
+  it("falls back to laptop-sized defaults before the first measurement", () => {
+    expect(tableMetrics(0, 0)).toEqual(tableMetrics(1280, 800));
+  });
+});

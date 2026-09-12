@@ -19,6 +19,7 @@ import {
   type Side,
 } from "@netrunner/engine";
 import { create } from "zustand";
+import { actionCardId } from "./actionMatch";
 import { defaultGameSetup } from "./deck";
 import { describeAction, eventCardIds } from "./labels";
 
@@ -40,6 +41,13 @@ interface AiStep {
   events: GameEvent[];
 }
 
+/** A card the opponent just put into play, shown large for a moment by `AiReveal`. `seq` tells two reveals of the same card in a row apart. */
+export interface AiReveal {
+  cardId: InstanceId;
+  label: string;
+  seq: number;
+}
+
 export type UiPhase = "home" | "playing" | "gameover";
 
 interface GameStore {
@@ -50,6 +58,8 @@ interface GameStore {
   gameState: GameState | null;
   log: LogEntry[];
   selectedCardId: InstanceId | null;
+  /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
+  hoveredCardId: InstanceId | null;
   runConfirm: { serverId: ServerId; damage: number } | null;
   warnedLethalThisGame: boolean;
   botRngs: BotRngs;
@@ -61,6 +71,8 @@ interface GameStore {
   highlightedCardIds: InstanceId[];
   /** Human-readable description of the most recently revealed AI step (e.g. "Rez Ice Wall") — what the opponent is currently doing, spelled out instead of left to the log. */
   currentStepLabel: string | null;
+  /** The most recent AI step that played, installed, rezzed, scored or used a card the human can see. */
+  aiReveal: AiReveal | null;
   /** Which ice's subroutines are currently being revealed one at a time (spec §10.3: "resolution is animated one at a time with a short, skippable delay") — null the rest of the time. */
   resolvingIceId: InstanceId | null;
   /** Subroutine indices (on `resolvingIceId`) still waiting to be shown as resolved. */
@@ -73,6 +85,7 @@ interface GameStore {
   confirmPendingRun(): void;
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
+  setHoveredCard(id: InstanceId | null): void;
   rewindToTurnStart(): void;
   goHome(): void;
   skipAiPlayback(): void;
@@ -105,6 +118,11 @@ function clearPlaybackTimer(): void {
  * or `skipSubroutineReveal` is called.
  */
 let pendingEncounterCommit: { result: ApplyResult; humanSide: Side; difficulty: Difficulty } | null = null;
+
+let aiRevealSeq = 0;
+
+/** AI actions worth a card reveal — each puts a specific card in front of the player. Installs only reveal when the card lands face up (a Runner install), since a face-down Corp install has nothing to show. */
+const REVEALED_ACTION_TYPES: ReadonlySet<Action["type"]> = new Set(["play", "click-install", "rez", "score", "use-ability"]);
 
 /** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. */
 const AI_STEP_DELAY_MS = 700;
@@ -164,6 +182,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   gameState: null,
   log: [],
   selectedCardId: null,
+  hoveredCardId: null,
   runConfirm: null,
   warnedLethalThisGame: false,
   botRngs: { corp: seedRng(1), runner: seedRng(2) },
@@ -172,6 +191,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   pendingAiSteps: [],
   highlightedCardIds: [],
   currentStepLabel: null,
+  aiReveal: null,
   resolvingIceId: null,
   pendingSubroutineReveals: [],
   revealedSubroutineIndices: [],
@@ -190,6 +210,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: initial,
       log: [],
       selectedCardId: null,
+      hoveredCardId: null,
       runConfirm: null,
       warnedLethalThisGame: false,
       botRngs,
@@ -198,6 +219,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       pendingAiSteps: [],
       highlightedCardIds: [],
       currentStepLabel: null,
+      aiReveal: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
@@ -242,6 +264,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ selectedCardId: id });
   },
 
+  setHoveredCard(id) {
+    set({ hoveredCardId: id });
+  },
+
   rewindToTurnStart() {
     clearPlaybackTimer();
     pendingEncounterCommit = null;
@@ -252,11 +278,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: restored,
       log: log.slice(0, logLengthAtSnapshot),
       selectedCardId: null,
+      hoveredCardId: null,
       runConfirm: null,
       phase: restored.winner !== null ? "gameover" : "playing",
       pendingAiSteps: [],
       highlightedCardIds: [],
       currentStepLabel: null,
+      aiReveal: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
@@ -271,10 +299,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: null,
       log: [],
       selectedCardId: null,
+      hoveredCardId: null,
       runConfirm: null,
       pendingAiSteps: [],
       highlightedCardIds: [],
       currentStepLabel: null,
+      aiReveal: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
@@ -288,7 +318,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     for (const step of pendingAiSteps) {
       revealAiStep(set, get, step);
     }
-    set({ pendingAiSteps: [], currentStepLabel: null });
+    set({ pendingAiSteps: [], currentStepLabel: null, aiReveal: null });
   },
 
   continueEncounter() {
@@ -349,11 +379,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 }));
 
-/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward. */
+/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
-  const { gameState: prev, log, turnStartSnapshot, logLengthAtSnapshot, humanSide } = get();
+  const { gameState: prev, log, turnStartSnapshot, logLengthAtSnapshot, humanSide, aiReveal } = get();
   const turnChanged = prev ? step.state.turn.turnNumber !== prev.turn.turnNumber : false;
   const newLog = [...log, ...toLogEntries(step.state, step.events)];
+  const humanView = view(step.state, humanSide);
+  const label = describeAction(humanView, step.action);
+  const cardId = REVEALED_ACTION_TYPES.has(step.action.type) ? actionCardId(step.action) : null;
+  const revealed = cardId !== null && humanView.cards[cardId]?.code != null;
   set({
     gameState: step.state,
     log: newLog,
@@ -361,7 +395,8 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     turnStartSnapshot: turnChanged ? serialize(step.state) : turnStartSnapshot,
     logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
     highlightedCardIds: step.events.flatMap(eventCardIds),
-    currentStepLabel: describeAction(view(step.state, humanSide), step.action),
+    currentStepLabel: label,
+    aiReveal: revealed && cardId !== null ? { cardId, label, seq: ++aiRevealSeq } : aiReveal,
   });
 }
 
@@ -425,8 +460,12 @@ function commitHumanResult(
     pendingSubroutineReveals: [],
     revealedSubroutineIndices: [],
     selectedCardId: null,
+    // The hovered card may just have left its zone (installed from the
+    // hand, say), in which case its mouseleave never fires.
+    hoveredCardId: null,
     highlightedCardIds: [],
     currentStepLabel: null,
+    aiReveal: null,
     phase: result.state.winner !== null ? "gameover" : "playing",
     turnStartSnapshot: turnChanged ? serialize(result.state) : turnStartSnapshot,
     logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,

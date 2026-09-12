@@ -184,6 +184,66 @@ encounter, access, and end-of-turn. New/changed pieces, all in `apps/web`:
   "card flies into the grip" access animation (currently a crossfade), and
   the deckbuilder/home/game-over screens.
 
+## Arena table layout (supersedes the Phase 1 layout above)
+
+The gameplay screen is now a full-window card table modeled on MTG Arena,
+with no side panels, no header, and no scrolling. It replaces a single
+column capped at 1400px wide, built from stacked full-width bands (stat
+bar, face-down HQ row, servers, "Choose an action", stat bar, three rig
+rows, hand). On a wide window that column left most of the width empty
+and still overflowed vertically. Where things went:
+
+- **Layout** (`app/page.tsx`): a five-row grid.
+  - Top band: opponent avatar, the opponent's hand peeking in from the top edge, and the ⚙ menu.
+  - Opponent half, midline, own half.
+  - Bottom band: your avatar, and your hand running off the bottom edge.
+
+  The piles and turn controls sit in a column at bottom-right. Everything
+  mirrors when you play Corp. `main` is `overflow-clip`, not
+  `overflow-hidden`: a hidden-overflow box can still be scrolled by focus
+  changes and scroll-into-view, which pushed the whole table up after a run.
+- **Responsive sizing** (`lib/tableLayout.ts`, unit-tested in
+  `tableLayout.test.ts`; vitest now also picks up `apps/web/lib/**/*.test.ts`):
+  - Each battlefield half picks the largest card width at which its current contents fit (`fitCardWidth` with `serverRowSize`/`rigSize`, measured via `lib/useElementSize.ts`), so a zone shrinks its cards as it fills.
+  - The hand, avatars, zoom and piles are sized from the window by `tableMetrics` and exposed as CSS variables, which `CardView`'s size classes read.
+- **Servers** (`ServerTile`, and `ServerRow` in `Board.tsx`):
+  - Each server is a column: the root end sits at the Corp's edge of the table, and ice lies sideways (`CardView`'s `rotated`) stacking out toward the Runner. The column now flips correctly when the human plays Corp.
+  - HQ, R&D and Archives always show their pile at the root.
+  - The Run button sits at the Runner-facing end and is still named "Run on X".
+- **Rig** (`RigArea`): programs in the front row, hardware and resources
+  side by side in the back row. Empty groups take no space.
+- **Opponent hand** (`HandPeek`): face-down backs peeking in from the top
+  edge with a count, replacing the full-height face-down row.
+- **Avatars** (`PlayerAvatar`, replaces `StatRail`): the identity portrait
+  with credits as the big number, click pips, and chips for agenda points,
+  MU, tags, link and bad publicity. The Runner's avatar is the run-path anchor.
+- **Basic actions, both ways:**
+  - Labeled buttons in `TurnControls`.
+  - Table shortcuts: click your credit badge to gain a credit, or click your Stack (`Piles.tsx`), or R&D as Corp, to draw.
+
+  The shortcuts are named for the object ("Credits: 5", "Stack, 34 cards"),
+  so the labeled buttons stay unique for Playwright's strict `getByRole`.
+- **Turn controls** (`TurnControls`, replaces `HandRow`'s button stack and
+  the "Choose an action" band): one big contextual button plus small ones.
+  - Your turn: End Turn.
+  - During a run: Continue (accessible name still "Continue (resolve unbroken subroutines)").
+  - Corp human deciding on rez: Don't rez.
+  - AI's turn: the paced step label with Skip.
+- **Runs** (`EncounterStage`, replaces `RunStatusPanel` and the 260px column
+  that popped in mid-run):
+  - A center stage covers the left part of the opponent's half while that half's cards slide right, so the attacked server, the run path and your own half (where breakers are clicked) stay visible.
+  - Continue and Jack out are on the big turn button.
+- **Hover zoom** (`HoverZoom`, store `hoveredCardId`): any face-up card
+  shows large and upright at the left edge on hover or focus. Acting on a
+  card is still the click-to-open `ActionMenu` overlay, unchanged.
+- **AI reveal** (`AiReveal`, store `aiReveal`): when the AI plays, installs
+  face up, rezzes, scores or uses a card the human can see, that card shows
+  large in the middle of the table for about 1.5s. Toasts still cover
+  everything, now at the right just below the midline.
+- **Menu** (`TableMenu`): History, Rewind to start of turn, Quit to home,
+  and a "You are Runner · Normal AI" caption. The e2e spec opens History
+  through it.
+
 ## Verification performed
 
 `pnpm typecheck && pnpm lint && pnpm test` green across the whole monorepo

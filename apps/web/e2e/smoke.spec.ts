@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * e2e smoke (spec §12.7): "start a game, play three turns as Runner
@@ -9,23 +9,22 @@ import { expect, test } from "@playwright/test";
  * round-robin starter decks (lib/deck.ts), so running on Archives always
  * produces a real ice encounter here.
  *
- * Rewritten for the Phase 1 redesign (see docs/UI_STATUS.md): servers are
- * now clickable tiles rather than dedicated "Run on X" buttons, and the
- * log moved from a permanently-visible panel into a togglable
- * `HistoryDrawer`. The "Run on Archives" accessible name still resolves to
- * a real `<button>` (the tile's small "Run ▸" badge, not the tile itself —
- * see ServerTile.tsx's own comment on why: a click landing on the tile's
- * bounding-box center, which is what Playwright's default `.click()`
- * targets, lands on the installed ice once one exists, and `CardView`
- * stops that click from bubbling up), so the click itself is unchanged.
+ * Servers are columns on the table with a small "Run" button each, whose
+ * accessible name is still "Run on X" (a real `<button>` rather than the
+ * column itself — see ServerTile.tsx's own comment on why). The full log
+ * lives in a `HistoryDrawer`, opened from the table's corner menu. The
+ * opponent's actions surface as toasts, but the human's own (turn-begins,
+ * draw, run-ends/complete) never do, so those are checked in the drawer.
  *
- * Rewritten again when the board's permanently-visible "Recent" log list
- * was replaced by stacking toasts (Toasts.tsx) for the OPPONENT's actions
- * only — the human's own actions (turn-begins, draw, run-ends/complete)
- * never toast, so text for those now only ever appears in the
- * `HistoryDrawer`, not anywhere else on the page. Assertions that used to
- * read that text straight off the board now open the drawer to check it.
+ * Button names this test relies on are kept deliberately unique: the Stack
+ * pile and credit badge are shortcuts for "Draw 1 card"/"Gain 1 [credit]"
+ * but are named for the pile/credits instead, so `getByRole` stays strict.
  */
+async function openHistory(page: Page) {
+  await page.getByRole("button", { name: "Game menu" }).click();
+  await page.getByRole("button", { name: "History" }).click();
+}
+
 test("play as Runner: draw, run into an encounter, resolve it, and see the log/board update", async ({ page }) => {
   await page.goto("/");
 
@@ -35,14 +34,14 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.getByPlaceholder("random").fill("1");
   await page.getByRole("button", { name: "New game" }).click();
 
-  await expect(page.getByText("you are Runner")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Game menu" })).toBeVisible();
   // The Corp AI's opening turn plays out on a timer (paced reveal, spec
   // §10.3) before control returns to us — "Choose an action" only appears
   // once that's finished and it's genuinely the Runner's turn, so wait for
   // it before opening the drawer rather than racing the reveal.
   await expect(page.getByText("Choose an action")).toBeVisible();
 
-  await page.getByRole("button", { name: "History" }).click();
+  await openHistory(page);
   await expect(page.getByTestId("history-log")).toContainText("turn begins — Runner");
   const logBefore = await page.getByTestId("history-log").innerText();
   await page.getByRole("button", { name: "Close" }).click();
@@ -60,10 +59,10 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   // Subroutine resolution is paced (spec §10.3) rather than instant — this
   // is a web-first assertion, so Playwright retries until the (short,
   // ~500ms) reveal finishes, the run actually completes, and the
-  // encounter panel it belongs to unmounts.
+  // encounter stage it belongs to unmounts.
   await expect(page.getByText("Unbroken:", { exact: false })).not.toBeVisible();
 
-  await page.getByRole("button", { name: "History" }).click();
+  await openHistory(page);
   await expect(page.getByTestId("history-log")).toContainText("run complete");
   const logAfter = await page.getByTestId("history-log").innerText();
   expect(logAfter.length).toBeGreaterThan(logBefore.length);

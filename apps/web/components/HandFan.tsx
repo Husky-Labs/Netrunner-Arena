@@ -2,20 +2,23 @@
 
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { motion, useReducedMotion } from "framer-motion";
+import { CARD_ASPECT } from "../lib/tableLayout";
 import { CardView } from "./CardView";
 
-const CARD_WIDTH = 192; // matches CardView's "large" size (w-48 = 12rem)
-const OVERLAP = 100; // how far each card shifts right of the previous one
-const MAX_ROTATE = 8; // degrees, outermost cards
+const MAX_ROTATE = 8; // degrees, outermost cards of a full hand
 
 /**
- * A hand of cards, overlapping/fanned and enlarged on hover, per the brief
- * ("Hand cards should overlap/fan slightly and enlarge/rise on hover") —
- * used for whichever side's hand belongs to the human viewer (the Runner's
- * grip or the Corp's HQ). The opponent's hand stays a plain, smaller
- * card-back row (`RunnerZones`/`CorpHand`'s non-fanned path) — fanning
- * face-down cards nobody can act on adds motion without adding
+ * The human's own hand, Arena-style: an overlapping, gently rotated fan
+ * that runs off the bottom edge of the screen, with each card rising fully
+ * into view on hover (or while selected). Used for whichever side the human
+ * plays; the opponent's hand is a small face-down peek at the top edge
+ * (`HandPeek`), since fanning cards nobody can act on adds motion without
  * information.
+ *
+ * Sizes are numbers from `tableMetrics` rather than CSS alone, because the
+ * overlap depends on them: cards spread out to fill `availableWidth` (the
+ * space between the avatar and the turn controls) and bunch up as the hand
+ * grows.
  */
 export function HandFan({
   view,
@@ -25,6 +28,9 @@ export function HandFan({
   highlightedCardIds,
   legalCardIds,
   tone,
+  cardWidth,
+  visibleHeight,
+  availableWidth,
 }: {
   view: PlayerView;
   cardIds: readonly InstanceId[];
@@ -33,37 +39,50 @@ export function HandFan({
   highlightedCardIds: ReadonlySet<InstanceId>;
   legalCardIds: ReadonlySet<InstanceId>;
   tone: "corp" | "runner";
+  cardWidth: number;
+  /** How much of each card shows above the bottom edge while resting. */
+  visibleHeight: number;
+  availableWidth: number;
 }) {
   const reduceMotion = useReducedMotion();
   const count = cardIds.length;
   const mid = (count - 1) / 2;
+  const cardHeight = cardWidth * CARD_ASPECT;
+  const overlap = count > 1 ? Math.max(cardWidth * 0.2, Math.min(cardWidth * 0.62, (availableWidth - cardWidth) / (count - 1))) : 0;
+  const fanWidth = count > 0 ? cardWidth + (count - 1) * overlap : 0;
+  const maxRotate = Math.min(MAX_ROTATE, count * 1.5);
+  const hiddenHeight = Math.max(0, cardHeight - visibleHeight);
+  const lift = -(hiddenHeight + 12);
   const glow = tone === "corp" ? "bg-corp-red/20" : "bg-runner-blue/20";
 
   return (
-    <div className="relative h-64" style={{ width: count > 0 ? CARD_WIDTH + (count - 1) * OVERLAP : 0 }}>
-      {count > 0 && <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-20 rounded-full ${glow} blur-2xl`} aria-hidden />}
+    <div className="absolute left-1/2 -translate-x-1/2" style={{ width: fanWidth, height: cardHeight, bottom: -hiddenHeight }}>
+      {count > 0 && (
+        <div className={`pointer-events-none absolute inset-x-0 h-20 rounded-full ${glow} blur-2xl`} style={{ bottom: hiddenHeight - 24 }} aria-hidden />
+      )}
       {cardIds.map((id, i) => {
         const card = view.cards[id];
         if (!card) return null;
         const offset = i - mid;
-        const rotate = count > 1 ? (offset / mid) * MAX_ROTATE : 0;
+        const rotate = count > 1 ? (offset / mid) * maxRotate : 0;
+        const isSelected = selectedCardId === id;
         return (
           <motion.div
             key={id}
             className="absolute bottom-0"
-            style={{ left: i * OVERLAP, zIndex: selectedCardId === id ? 40 : i }}
+            style={{ left: i * overlap, zIndex: isSelected ? 40 : i, transformOrigin: "50% 100%" }}
             initial={false}
-            animate={{ rotate, y: Math.abs(offset) * 6 }}
-            whileHover={reduceMotion ? {} : { y: -48, scale: 1.1, zIndex: 50 }}
+            animate={{ rotate: isSelected ? 0 : rotate, y: isSelected ? lift : Math.abs(offset) * cardWidth * 0.04 }}
+            whileHover={reduceMotion ? {} : { y: lift, rotate: 0, scale: 1.04, zIndex: 50 }}
             transition={{ duration: reduceMotion ? 0 : 0.15 }}
           >
             <CardView
               card={card}
-              size="large"
-              selected={selectedCardId === id}
+              size="hand"
+              selected={isSelected}
               highlighted={highlightedCardIds.has(id)}
               legal={legalCardIds.has(id)}
-              onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+              onClick={() => onSelectCard(isSelected ? null : id)}
             />
           </motion.div>
         );

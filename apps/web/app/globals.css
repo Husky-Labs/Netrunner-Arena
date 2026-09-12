@@ -101,3 +101,28 @@ body {
     48px 48px,
     48px 48px;
 }
+
+/* The Arena-style table (app/page.tsx): the same faint network grid, plus a
+   soft spotlight in the middle so the play area reads as a lit surface and
+   the screen edges — where hands, avatars and controls sit — fall off into
+   darkness. Each half adds its own side-colored wash on top. */
+.table-bg {
+  background-color: #0b0e14;
+  background-image:
+    radial-gradient(ellipse 70% 55% at 50% 50%, rgba(40, 62, 96, 0.22), transparent 70%),
+    radial-gradient(ellipse 120% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55)),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    48px 48px,
+    48px 48px;
+}
+
+/* The line between the two players' halves of the table. */
+.midline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 209, 255, 0.35) 20%, rgba(255, 59, 56, 0.35) 80%, transparent);
+  box-shadow: 0 0 12px rgba(0, 209, 255, 0.25);
+}

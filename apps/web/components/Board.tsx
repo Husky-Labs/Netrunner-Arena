@@ -1,7 +1,11 @@
 "use client";
 
-import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId } from "@netrunner/engine";
+import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId, type Side } from "@netrunner/engine";
+import type { CSSProperties } from "react";
+import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, rigSize, serverRowSize, type ServerColumnShape } from "../lib/tableLayout";
+import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
+import { STAGE_WIDTH } from "./EncounterStage";
 import { ServerTile } from "./ServerTile";
 
 function orderedServerIds(view: PlayerView): ServerId[] {
@@ -10,24 +14,60 @@ function orderedServerIds(view: PlayerView): ServerId[] {
   return [...remotes, "hq", "rd", "archives"];
 }
 
-export function CorpRow({
+const CENTRAL_SERVERS: ReadonlySet<ServerId> = new Set<ServerId>(["hq", "rd", "archives"]);
+
+/** Left padding that clears `EncounterStage` while it's up. Padding is outside the content box, so the card-fitting math automatically sees the narrower space. */
+const STAGE_RESERVE = `calc(${STAGE_WIDTH} + 1.5rem)`;
+
+interface ZoneProps {
+  view: PlayerView;
+  selectedCardId: InstanceId | null;
+  onSelectCard: (id: InstanceId | null) => void;
+  highlightedCardIds: ReadonlySet<InstanceId>;
+  legalCardIds: ReadonlySet<InstanceId>;
+  /** Which way the opposing player is: "down" for the zone at the top of the screen, "up" for the one at the bottom. */
+  facing: "down" | "up";
+  /** Slide this zone's contents right to make room for the run's center stage. */
+  reserveLeft: boolean;
+}
+
+/**
+ * The Corp's half of the table: every server as a column, remotes then HQ,
+ * R&D and Archives, left to right (spec §10.1), centered as a group. The
+ * row picks its own `--card-w` — the largest card at which every column
+ * fits the half, both across and down — so the Corp's side of the table
+ * shrinks as it builds up instead of scrolling.
+ */
+export function ServerRow({
   view,
   actions,
   selectedCardId,
   onSelectCard,
-  highlightedCardIds = EMPTY_SET,
-  legalCardIds = EMPTY_SET,
-}: {
-  view: PlayerView;
-  actions: Action[];
-  selectedCardId: InstanceId | null;
-  onSelectCard: (id: InstanceId | null) => void;
-  highlightedCardIds?: ReadonlySet<InstanceId>;
-  legalCardIds?: ReadonlySet<InstanceId>;
-}) {
+  highlightedCardIds,
+  legalCardIds,
+  facing,
+  reserveLeft,
+  drawAction,
+}: ZoneProps & { actions: Action[]; drawAction: Action | null }) {
+  const [ref, box] = useElementSize<HTMLDivElement>();
+  const ids = orderedServerIds(view);
+  const reserveRunButton = view.viewer === "runner";
+  const columns: ServerColumnShape[] = ids.map((id) => {
+    const server = view.corp.servers[id];
+    return {
+      uprightCount: (server?.root.length ?? 0) + (CENTRAL_SERVERS.has(id) ? 1 : 0),
+      iceCount: server?.ice.length ?? 0,
+    };
+  });
+  const cardWidth = fitCardWidth((w) => serverRowSize(columns, w, reserveRunButton), box, BOARD_CARD_MIN, BOARD_CARD_MAX);
+
   return (
-    <div className="flex gap-2 overflow-x-auto pb-2">
-      {orderedServerIds(view).map((serverId) => (
+    <div
+      ref={ref}
+      className={`flex h-full w-full justify-center gap-3 transition-[padding] duration-300 ${facing === "down" ? "items-start" : "items-end"}`}
+      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
+    >
+      {ids.map((serverId) => (
         <ServerTile
           key={serverId}
           view={view}
@@ -37,115 +77,101 @@ export function CorpRow({
           onSelectCard={onSelectCard}
           highlightedCardIds={highlightedCardIds}
           legalCardIds={legalCardIds}
+          facing={facing}
+          drawAction={serverId === "rd" ? drawAction : null}
+          reserveRunButton={reserveRunButton}
         />
       ))}
     </div>
   );
 }
 
-const EMPTY_SET: ReadonlySet<InstanceId> = new Set();
+/**
+ * The Runner's half of the table, laid out like Arena's battlefield rows:
+ * programs in the front row (toward the middle of the table, where they meet
+ * the ice) and hardware and resources side by side in the back row. Mirrored
+ * when the Runner is the opponent at the top. Empty groups take no space.
+ * Like `ServerRow`, it sizes its own cards to fit (`rigSize` in
+ * lib/tableLayout.ts mirrors the gaps used here).
+ */
+export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing, reserveLeft }: ZoneProps) {
+  const [ref, box] = useElementSize<HTMLDivElement>();
+  const { programs, hardware, resources } = view.runner.rig;
+  const cardWidth = fitCardWidth(
+    (w) => rigSize({ programs: programs.length, hardware: hardware.length, resources: resources.length }, w),
+    box,
+    BOARD_CARD_MIN,
+    BOARD_CARD_MAX
+  );
+  const direction = facing === "up" ? "flex-col" : "flex-col-reverse";
 
-export function RunnerZones({
-  view,
-  selectedCardId,
-  onSelectCard,
-  highlightedCardIds = EMPTY_SET,
-  legalCardIds = EMPTY_SET,
-  ownHand = false,
-}: {
-  view: PlayerView;
-  selectedCardId: InstanceId | null;
-  onSelectCard: (id: InstanceId | null) => void;
-  highlightedCardIds?: ReadonlySet<InstanceId>;
-  legalCardIds?: ReadonlySet<InstanceId>;
-  /** True when this is the viewer's own grip — in that case, this component doesn't render the Grip row at all; `page.tsx` renders it separately via `HandFan`+`HandRow`, big and fanned, alongside the action buttons. The opponent's grip (`ownHand` false) stays a plain face-down row here, same as always — fanning cards nobody can act on adds motion without information. */
-  ownHand?: boolean;
-}) {
-  const rows: { label: string; ids: readonly InstanceId[] }[] = [
-    { label: "Programs", ids: view.runner.rig.programs },
-    { label: "Hardware", ids: view.runner.rig.hardware },
-    { label: "Resources", ids: view.runner.rig.resources },
-  ];
-  return (
-    <div className="flex flex-col gap-2">
-      {rows.map((row) => (
-        <div key={row.label} className="flex items-center gap-2">
-          <span className="w-20 flex-shrink-0 text-[10px] uppercase tracking-wide text-[#9aa3b8]">{row.label}</span>
-          <div className="flex flex-wrap gap-1">
-            {row.ids.map((id) => {
-              const card = view.cards[id];
-              if (!card) return null;
-              return (
-                <CardView
-                  key={id}
-                  card={card}
-                  selected={selectedCardId === id}
-                  highlighted={highlightedCardIds.has(id)}
-                  legal={legalCardIds.has(id)}
-                  onClick={() => onSelectCard(selectedCardId === id ? null : id)}
-                />
-              );
-            })}
-          </div>
+  const group = (label: string, ids: readonly InstanceId[]) => {
+    if (ids.length === 0) return null;
+    return (
+      <div className={`flex ${direction} items-center gap-1`}>
+        <span className="h-3.5 text-[9px] uppercase leading-[14px] tracking-[0.2em] text-[#9aa3b8]/60">{label}</span>
+        <div className="flex gap-1.5">
+          {ids.map((id) => {
+            const card = view.cards[id];
+            if (!card) return null;
+            return (
+              <CardView
+                key={id}
+                card={card}
+                selected={selectedCardId === id}
+                highlighted={highlightedCardIds.has(id)}
+                legal={legalCardIds.has(id)}
+                onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+              />
+            );
+          })}
         </div>
-      ))}
-      {!ownHand && (
-        <div className="flex items-center gap-2">
-          <span className="w-20 flex-shrink-0 text-[10px] uppercase tracking-wide text-[#9aa3b8]">Grip</span>
-          <div className="flex flex-wrap gap-1">
-            {view.runner.grip.map((id) => {
-              const card = view.cards[id];
-              if (!card) return null;
-              return (
-                <CardView
-                  key={id}
-                  card={card}
-                  selected={selectedCardId === id}
-                  highlighted={highlightedCardIds.has(id)}
-                  legal={legalCardIds.has(id)}
-                  onClick={() => onSelectCard(selectedCardId === id ? null : id)}
-                />
-              );
-            })}
-          </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      ref={ref}
+      className={`flex h-full w-full ${direction} items-center justify-center gap-2.5 transition-[padding] duration-300`}
+      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
+    >
+      {group("Programs", programs)}
+      {(hardware.length > 0 || resources.length > 0) && (
+        <div className="flex items-center gap-8">
+          {group("Hardware", hardware)}
+          {group("Resources", resources)}
         </div>
       )}
     </div>
   );
 }
 
-export function CorpHand({
-  view,
-  selectedCardId,
-  onSelectCard,
-  highlightedCardIds = EMPTY_SET,
-  legalCardIds = EMPTY_SET,
-}: {
-  view: PlayerView;
-  selectedCardId: InstanceId | null;
-  onSelectCard: (id: InstanceId | null) => void;
-  highlightedCardIds?: ReadonlySet<InstanceId>;
-  legalCardIds?: ReadonlySet<InstanceId>;
-}) {
+/**
+ * The opponent's hand as face-down cards peeking in from the top edge of
+ * the screen, the way Arena shows an opponent's hand. It replaces a
+ * full-height row of card backs, and the count sits underneath.
+ */
+export function HandPeek({ view, side }: { view: PlayerView; side: Side }) {
+  const ids = side === "corp" ? view.corp.hq : view.runner.grip;
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-20 flex-shrink-0 text-[10px] uppercase tracking-wide text-[#9aa3b8]">HQ</span>
-      <div className="flex flex-wrap gap-1">
-        {view.corp.hq.map((id) => {
-          const card = view.cards[id];
-          if (!card) return null;
-          return (
-            <CardView
-              key={id}
-              card={card}
-              selected={selectedCardId === id}
-              highlighted={highlightedCardIds.has(id)}
-              legal={legalCardIds.has(id)}
-              onClick={() => onSelectCard(selectedCardId === id ? null : id)}
-            />
-          );
-        })}
+    <div className="flex flex-col items-center gap-0.5" style={{ "--card-w": "var(--peek-w, 40px)" } as CSSProperties}>
+      <div className="flex overflow-hidden" style={{ height: "calc(var(--peek-w, 40px) * 0.75)" }}>
+        <div className="flex" style={{ transform: "translateY(calc(var(--peek-w, 40px) * -0.65))" }}>
+          {ids.map((id, i) => {
+            const card = view.cards[id];
+            if (!card) return null;
+            return (
+              <div key={id} style={{ marginLeft: i === 0 ? 0 : "calc(var(--peek-w, 40px) * -0.45)" }}>
+                <CardView card={card} zoomable={false} />
+              </div>
+            );
+          })}
+        </div>
       </div>
+      <span className="text-[9px] uppercase tracking-widest text-[#9aa3b8]/80">
+        {side === "corp" ? "HQ" : "Grip"} · {ids.length}
+      </span>
     </div>
   );
 }

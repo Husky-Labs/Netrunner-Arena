@@ -47,7 +47,20 @@ function statLine(def: CardDef): string {
  * grows tall enough to reach the hand, regardless of viewport size or how
  * high a selected card rises.
  */
-export function ActionMenu({ view, cardId, actions, onClose }: { view: PlayerView; cardId: InstanceId; actions: Action[]; onClose: () => void }) {
+export function ActionMenu({
+  view,
+  cardId,
+  actions,
+  noActionsReason,
+  onClose,
+}: {
+  view: PlayerView;
+  cardId: InstanceId;
+  actions: Action[];
+  /** Why `actions` is empty, in plain language (e.g. "Only 1 of 4 required credits available.") — from `explainCardUnavailable`, computed by `page.tsx` since it needs full `GameState`, not the `PlayerView` this component otherwise sticks to. Null when there's nothing more specific to say than the generic message below. */
+  noActionsReason: string | null;
+  onClose: () => void;
+}) {
   const card = view.cards[cardId];
   const def = card?.code ? getCard(card.code as CardCode) : null;
 
@@ -62,10 +75,13 @@ export function ActionMenu({ view, cardId, actions, onClose }: { view: PlayerVie
           Close
         </button>
       </div>
-      {card && <CardView card={card} size="large" className="self-center" />}
+      {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
       {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
       {actions.length === 0 ? (
-        <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
+          {noActionsReason && <span className="text-xs text-red-400">{noActionsReason}</span>}
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {actions.map((action, i) => (

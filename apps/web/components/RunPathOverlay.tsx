@@ -18,13 +18,13 @@ function centerOf(el: Element): Point {
  * A simple SVG connector from the Runner to the server currently under
  * attack, while a run is active — brief: "visually connect the Runner to
  * the targeted server. Highlight the run path." Not physics-accurate: a
- * single curve between the two elements' live screen positions (viewport
- * coordinates via `getBoundingClientRect`, so this needs no knowledge of
- * the scrollable board column's own coordinate space — just `fixed`
- * positioning over everything). Recomputed on resize/scroll and polled at a
- * low rate to catch layout shifts that aren't a scroll or resize event
- * (e.g. a card mounting/animating elsewhere on the board) — deliberately
- * simple for Phase 1 rather than a per-element ResizeObserver.
+ * single curve between the Runner's avatar (`[data-run-anchor="runner"]`)
+ * and the attacked server column's live screen positions, in viewport
+ * coordinates via `getBoundingClientRect` over everything with `fixed`
+ * positioning. Recomputed on resize and polled at a low rate to catch
+ * layout shifts that aren't a resize (a card mounting elsewhere, the server
+ * row sliding aside for the run's center stage) — deliberately simple
+ * rather than a per-element ResizeObserver.
  */
 export function RunPathOverlay({ attackedServer }: { attackedServer: ServerId | null }) {
   const reduceMotion = useReducedMotion();
@@ -47,13 +47,10 @@ export function RunPathOverlay({ attackedServer }: { attackedServer: ServerId | 
     };
 
     recompute();
-    const board = document.querySelector("[data-board-scroll]");
     window.addEventListener("resize", recompute);
-    board?.addEventListener("scroll", recompute);
     const interval = window.setInterval(recompute, 400);
     return () => {
       window.removeEventListener("resize", recompute);
-      board?.removeEventListener("scroll", recompute);
       window.clearInterval(interval);
     };
   }, [attackedServer]);

@@ -1,21 +1,36 @@
 "use client";
 
-import { decidingSide, legalActions, view } from "@netrunner/engine";
-import { useMemo, useState } from "react";
+import { decidingSide, explainCardUnavailable, legalActions, view, type Side } from "@netrunner/engine";
+import { useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, globalActions, legalCardIds, promptActions } from "../lib/actionMatch";
 import { useGameStore } from "../lib/store";
+import { tableCssVars, tableMetrics } from "../lib/tableLayout";
+import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
 import { ActionMenu } from "../components/ActionMenu";
-import { CorpHand, CorpRow, RunnerZones } from "../components/Board";
+import { AiReveal } from "../components/AiReveal";
+import { HandPeek, RigArea, ServerRow } from "../components/Board";
+import { EncounterStage } from "../components/EncounterStage";
 import { GameOverScreen } from "../components/GameOverScreen";
-import { HandRow } from "../components/HandRow";
+import { HandFan } from "../components/HandFan";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
+import { HoverZoom } from "../components/HoverZoom";
+import { RunnerPiles } from "../components/Piles";
+import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
-import { RunStatusPanel } from "../components/RunStatusPanel";
-import { CorpStatBlock, RunnerStatBlock } from "../components/StatRail";
+import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
+import { TurnControls } from "../components/TurnControls";
+
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A faint wash of a side's color bleeding in from that side's edge of the table. */
+function halfWash(side: Side, edge: "top" | "bottom"): string {
+  const direction = edge === "top" ? "bg-gradient-to-b" : "bg-gradient-to-t";
+  return `${direction} ${side === "corp" ? "from-corp-red/[0.07]" : "from-runner-blue/[0.07]"} to-transparent`;
+}
 
 export default function Page() {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -32,15 +47,23 @@ export default function Page() {
   const cancelPendingRun = useGameStore((s) => s.cancelPendingRun);
   const rewindToTurnStart = useGameStore((s) => s.rewindToTurnStart);
   const goHome = useGameStore((s) => s.goHome);
-  const pendingAiSteps = useGameStore((s) => s.pendingAiSteps);
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
-  const currentStepLabel = useGameStore((s) => s.currentStepLabel);
-  const skipAiPlayback = useGameStore((s) => s.skipAiPlayback);
+
+  const [tableRef, tableSize] = useElementSize<HTMLElement>();
+  const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
 
   const humanView = useMemo(() => (gameState ? view(gameState, humanSide) : null), [gameState, humanSide]);
   const actions = useMemo(() => (gameState ? legalActions(gameState, humanSide) : []), [gameState, humanSide]);
   const highlighted = useMemo(() => new Set(highlightedCardIds), [highlightedCardIds]);
   const legal = useMemo(() => legalCardIds(actions), [actions]);
+  // Only ever computed for a card the human controls (explainCardUnavailable
+  // returns null for anything on the other side's turn), so it can't leak
+  // opponent-hidden information despite reading full GameState rather than
+  // the human's own PlayerView.
+  const noActionsReason = useMemo(
+    () => (gameState && selectedCardId ? explainCardUnavailable(gameState, humanSide, selectedCardId) : null),
+    [gameState, humanSide, selectedCardId]
+  );
 
   if (phase === "home" || !gameState || !humanView) {
     return <HomeScreen />;
@@ -56,245 +79,148 @@ export default function Page() {
   const showEncounter = humanView.run !== null && isHumanTurn && !showPrompt;
   const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
   const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
-  const sideTone: "corp" | "runner" = humanSide === "runner" ? "runner" : "corp";
-  const humanClicksRemaining = humanSide === "corp" ? humanView.corp.clicks : humanView.runner.clicks;
+  const opponentSide: Side = humanSide === "corp" ? "runner" : "corp";
+  const drawAction = basicActions.find((a) => a.type === "click-draw") ?? null;
+  const creditAction = basicActions.find((a) => a.type === "click-credit") ?? null;
+  const metrics = tableMetrics(tableSize.width, tableSize.height);
+  const controlsReserve = metrics.controlsWidth + 24;
 
-  // The opponent's zone is always at the top, sticky, with its stat block
-  // bundled together with its hand (unchanged — that's the part that
-  // should stay pinned in view no matter how much you scroll). The human's
-  // own zone is always at the bottom, but its stat/identity panel sits
-  // right below the shared "choose an action" area rather than at the very
-  // bottom of the screen below the whole hand/rig — moved there on request
-  // after it read as buried under the hand. It's a plain (non-sticky) block
-  // in that position: sticky only makes sense pinned to a true edge of the
-  // scroll container, and this panel no longer is one.
-  const topStickyClass = (tone: "corp" | "runner") => {
-    const wash = tone === "corp" ? "bg-gradient-to-b from-corp-red/15 to-transparent" : "bg-gradient-to-t from-runner-blue/15 to-transparent";
-    return `sticky top-0 z-10 flex flex-col gap-3 bg-ink pb-1 ${wash}`;
+  const zone = {
+    view: humanView,
+    selectedCardId,
+    onSelectCard: selectCard,
+    highlightedCardIds: highlighted,
+    legalCardIds: legal,
   };
-  const ownStatWashClass = (tone: "corp" | "runner") => {
-    const wash = tone === "corp" ? "bg-gradient-to-b from-corp-red/15 to-transparent" : "bg-gradient-to-t from-runner-blue/15 to-transparent";
-    return `flex flex-col gap-3 bg-ink ${wash}`;
-  };
-
-  const corpZone = (edge: "top" | "bottom") => {
-    const statBlock = (
-      <CorpStatBlock
-        corp={humanView.corp}
-        rdCount={humanView.corp.rd.length}
-        hqCount={humanView.corp.hq.length}
-        identityCard={humanView.cards[humanView.corp.identity] ?? null}
-      />
-    );
-    const row = (
-      <CorpRow
-        view={humanView}
-        actions={actions}
-        selectedCardId={selectedCardId}
-        onSelectCard={selectCard}
-        highlightedCardIds={highlighted}
-        legalCardIds={legal}
-      />
-    );
-    if (edge === "top") {
-      // The opponent's HQ — stays a plain, smaller face-down row (CorpHand), not the big fanned/buttoned treatment below, since there's nothing to act on there.
-      return (
-        <>
-          <div className={topStickyClass("corp")}>
-            {statBlock}
-            <div className={`transition-opacity ${humanView.run ? "opacity-40" : "opacity-100"}`}>
-              <CorpHand view={humanView} selectedCardId={selectedCardId} onSelectCard={selectCard} highlightedCardIds={highlighted} legalCardIds={legal} />
-            </div>
-          </div>
-          {row}
-        </>
-      );
-    }
-    return (
-      <>
-        <div className={ownStatWashClass("corp")}>{statBlock}</div>
-        {row}
-        <HandRow
-          view={humanView}
-          cardIds={humanView.corp.hq}
-          selectedCardId={selectedCardId}
-          onSelectCard={selectCard}
-          highlightedCardIds={highlighted}
-          legalCardIds={legal}
-          tone="corp"
-          basicActions={basicActions}
-          canEndTurn={canEndTurn}
-          clicksRemaining={humanClicksRemaining}
-        />
-      </>
-    );
-  };
-
-  const runnerZone = (edge: "top" | "bottom") => {
-    const statBlock = (
-      <RunnerStatBlock
-        runner={humanView.runner}
-        stackCount={humanView.runner.stack.length}
-        gripCount={humanView.runner.grip.length}
-        identityCard={humanView.cards[humanView.runner.identity] ?? null}
-      />
-    );
-    const rig = (
-      <RunnerZones
-        view={humanView}
-        selectedCardId={selectedCardId}
-        onSelectCard={selectCard}
-        highlightedCardIds={highlighted}
-        legalCardIds={legal}
-        ownHand={humanSide === "runner"}
-      />
-    );
-    if (edge === "top") {
-      return (
-        <>
-          <div className={topStickyClass("runner")} data-run-anchor="runner">
-            {statBlock}
-          </div>
-          {rig}
-        </>
-      );
-    }
-    return (
-      <>
-        <div className={ownStatWashClass("runner")} data-run-anchor="runner">
-          {statBlock}
-        </div>
-        {rig}
-        <HandRow
-          view={humanView}
-          cardIds={humanView.runner.grip}
-          selectedCardId={selectedCardId}
-          onSelectCard={selectCard}
-          highlightedCardIds={highlighted}
-          legalCardIds={legal}
-          tone="runner"
-          basicActions={basicActions}
-          canEndTurn={canEndTurn}
-          clicksRemaining={humanClicksRemaining}
-        />
-      </>
-    );
-  };
-
-  const middleContent = (
-    <>
-      {isHumanTurn && !showPrompt && !showEncounter && (basicActions.length > 0 || canEndTurn) && (
-        <div className="flex flex-col items-center gap-1 text-center">
-          <span className={`text-sm font-semibold uppercase tracking-wide ${sideTone === "runner" ? "text-runner-blue" : "text-corp-red"}`}>
-            Choose an action
-          </span>
-          <span className="text-[11px] text-[#7a8296]">Select a card, server, or use your clicks.</span>
-        </div>
-      )}
-
-      {!isHumanTurn && !showPrompt && pendingAiSteps.length > 0 && (
-        <button
-          type="button"
-          className="focus-ring flex items-center justify-between gap-3 rounded border border-accent/60 bg-panel p-3 text-left text-sm hover:border-accent"
-          onClick={skipAiPlayback}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
-            <span className="flex-shrink-0 font-semibold text-accent">{humanSide === "corp" ? "Runner" : "Corp"}:</span>
-            <span key={currentStepLabel} className="label-enter truncate text-[#e7e9ee]">
-              {currentStepLabel ?? "thinking…"}
-            </span>
-          </span>
-          <span className="flex-shrink-0 text-xs text-accent">Skip ▸</span>
-        </button>
-      )}
-
-      {!isHumanTurn && !showPrompt && pendingAiSteps.length === 0 && (
-        <div className="rounded border border-line bg-panel p-2 text-xs text-[#9aa3b8]">Waiting for the AI…</div>
-      )}
-    </>
+  const servers = (facing: "down" | "up") => (
+    <ServerRow
+      {...zone}
+      actions={actions}
+      facing={facing}
+      drawAction={humanSide === "corp" ? drawAction : null}
+      reserveLeft={showEncounter && humanSide === "runner"}
+    />
   );
+  const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} reserveLeft={showEncounter && humanSide === "corp"} />;
 
+  // An Arena-style table filling the whole window, with no scrolling and no
+  // side panels. Five rows:
+  //   top band      opponent avatar, their hand peeking in, menu
+  //   opponent half the Corp's servers or the Runner's rig
+  //   midline
+  //   own half      your servers or rig
+  //   bottom band   your avatar and hand (running off the bottom edge)
+  // The piles and turn controls sit in a column at bottom-right; the own half
+  // and bottom band are padded on the right so nothing slides underneath it.
+  // Each half picks its own card size to fit what's in it (see ServerRow/
+  // RigArea); everything else is sized from the window by `tableMetrics`.
+  // `[container-type:size]` on the halves lets the run's center stage size
+  // its ice to the half's height.
+  //
+  // `overflow-clip`, not `overflow-hidden`: the hand deliberately runs past
+  // the bottom edge, and an `overflow: hidden` box is still a scroll
+  // container that focus changes and scroll-into-view can scroll — which
+  // happened after a run ended, shoving the whole table up by the hand's
+  // hidden height with no way for the player to scroll it back.
   return (
-    <main className="network-bg mx-auto flex h-dvh max-w-[1400px] flex-col gap-3 overflow-hidden p-3">
-      <header className="flex flex-shrink-0 items-center justify-between">
-        <div className="flex items-baseline gap-2">
-          <h1 className="text-lg font-bold tracking-wide text-runner-blue">
-            NETRUNNER <span className="text-[#7a8296]">vs AI</span>
-          </h1>
-          <span className="text-xs text-[#9aa3b8]">
-            you are <span className="text-accent capitalize">{humanSide}</span> ({difficulty} AI)
-          </span>
+    <main
+      ref={tableRef}
+      className="table-bg relative grid h-dvh w-full overflow-clip"
+      style={
+        {
+          ...tableCssVars(metrics),
+          gridTemplateRows: `${metrics.topBandHeight}px minmax(0,1fr) auto minmax(0,1fr) ${metrics.bottomBandHeight}px`,
+        } as CSSProperties
+      }
+    >
+      <div className="relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
+        <PlayerAvatar view={humanView} side={opponentSide} />
+        <div className="flex items-start gap-3">
+          {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
+          <TableMenu
+            caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
+            onHistory={() => setHistoryOpen(true)}
+            onRewind={rewindToTurnStart}
+            onQuit={goHome}
+          />
         </div>
-        <div className="flex gap-2">
-          <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={() => setHistoryOpen(true)}>
-            History
-          </button>
-          <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={rewindToTurnStart}>
-            Rewind to start of turn
-          </button>
-          <button type="button" className="focus-ring rounded border border-line px-2 py-1 text-xs hover:border-accent" onClick={goHome}>
-            Quit to home
-          </button>
+      </div>
+      <div className={`pointer-events-none absolute left-1/2 top-0 z-[5] -translate-x-1/2 transition-opacity ${humanView.run ? "opacity-40" : ""}`}>
+        <HandPeek view={humanView} side={opponentSide} />
+      </div>
+
+      <section className={`relative min-h-0 px-3 py-1 [container-type:size] ${halfWash(opponentSide, "top")}`}>
+        {humanSide === "runner" ? servers("down") : rig("down")}
+        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
+      </section>
+
+      <div className="midline mx-8" aria-hidden />
+
+      <section
+        className={`relative min-h-0 py-1 pl-3 [container-type:size] ${halfWash(humanSide, "bottom")}`}
+        style={{ paddingRight: controlsReserve }}
+      >
+        {humanSide === "runner" ? rig("up") : servers("up")}
+      </section>
+
+      <div className="relative z-[30] flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
+        <div className="mb-4 flex-shrink-0">
+          <PlayerAvatar view={humanView} side={humanSide} creditAction={creditAction} />
         </div>
-      </header>
+        <div ref={handSlotRef} className="relative h-full min-w-0 flex-1">
+          <HandFan
+            view={humanView}
+            cardIds={humanSide === "corp" ? humanView.corp.hq : humanView.runner.grip}
+            selectedCardId={selectedCardId}
+            onSelectCard={selectCard}
+            highlightedCardIds={highlighted}
+            legalCardIds={legal}
+            tone={humanSide}
+            cardWidth={metrics.handCardWidth}
+            visibleHeight={metrics.bottomBandHeight}
+            availableWidth={handSlotSize.width}
+          />
+        </div>
+      </div>
+
+      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
+        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
+        <TurnControls
+          view={humanView}
+          actions={actions}
+          humanSide={humanSide}
+          isHumanTurn={isHumanTurn}
+          showPrompt={showPrompt}
+          showEncounter={showEncounter}
+          basicActions={basicActions}
+          canEndTurn={canEndTurn}
+        />
+      </div>
 
       <RunPathOverlay attackedServer={humanView.run?.attackedServer ?? null} />
       <Toasts view={humanView} log={log} humanSide={humanSide} />
-
-      {/* The right column only exists while a run needs it (`RunStatusPanel`)
-          — the "Recent" log list that used to occupy it permanently is gone
-          (opponent actions now surface as toasts, top-right; full history is
-          still one History-button click away), so there's nothing left to
-          show there the rest of the time. Collapsing the column when idle
-          lets the board use the full width instead of reserving 260px for
-          an empty panel. */}
-      <div className={`grid min-h-0 flex-1 gap-3 ${showEncounter ? "grid-cols-[1fr_260px]" : "grid-cols-1"}`}>
-        <div data-board-scroll className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-          {humanSide === "corp" ? (
-            <>
-              {runnerZone("top")}
-              {middleContent}
-              {corpZone("bottom")}
-            </>
-          ) : (
-            <>
-              {corpZone("top")}
-              {middleContent}
-              {runnerZone("bottom")}
-            </>
-          )}
-        </div>
-
-        {showEncounter && (
-          <div className="min-h-0">
-            <RunStatusPanel view={humanView} actions={actions} selectedCardId={showPrompt ? null : selectedCardId} onSelectCard={selectCard} />
-          </div>
-        )}
-      </div>
+      <AiReveal view={humanView} opponentSide={opponentSide} />
+      <HoverZoom view={humanView} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
-      {/* A selected card's contextual menu floats over the whole board —
-          genuinely on top, not squeezed into the shared middle gap (that
-          approach couldn't win: capping its height enough to never reach
-          the hand below made card text/actions require an awkward internal
-          scroll, and even then a low-sitting hand still collided with it).
-          Pinned to the TOP of the viewport rather than vertically centered:
-          the hand row lives at the bottom of the screen, and a selected
-          card there rises well above its resting position (HandFan's hover/
-          select transform), so a vertically-centered popup could still
-          reach down far enough to overlap that raised card's own art —
-          exactly the failure a center-anchored version had. Anchoring to
-          the top plus a conservative max-height guarantees clearance
-          regardless of viewport size or how high a card rises. The dim
-          backdrop is purely visual (`pointer-events-none`) so it doesn't
-          block clicking a different card to switch straight to its menu —
-          only the panel itself (`pointer-events-auto`) is interactive. */}
+      {/* A selected card's contextual menu floats over the whole table,
+          pinned to the top of the viewport with a capped height so it never
+          reaches down to the hand, where a selected card rises from. The dim
+          backdrop is purely visual (`pointer-events-none`), so clicking a
+          different card switches straight to its menu; only the panel itself
+          is interactive. See ActionMenu's own comment for the placements that
+          were tried and abandoned. */}
       {!showPrompt && !showEncounter && selectedCardId && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-start justify-center bg-black/40 p-4 pt-10">
           <div className="pointer-events-auto">
-            <ActionMenu view={humanView} cardId={selectedCardId} actions={actionsForCard(actions, selectedCardId)} onClose={() => selectCard(null)} />
+            <ActionMenu
+              view={humanView}
+              cardId={selectedCardId}
+              actions={actionsForCard(actions, selectedCardId)}
+              noActionsReason={noActionsReason}
+              onClose={() => selectCard(null)}
+            />
           </div>
         </div>
       )}
@@ -303,7 +229,7 @@ export default function Page() {
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}
 
       {runConfirm && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
           <div className="flex max-w-sm flex-col gap-3 rounded-lg border border-accent bg-panel p-4 text-sm">
             <p>
               The Corp's rezzed ice on this server deals at least <strong>{runConfirm.damage}</strong> damage — at or above your

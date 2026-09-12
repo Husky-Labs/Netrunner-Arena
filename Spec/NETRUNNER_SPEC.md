@@ -514,26 +514,31 @@ Desktop-first, dark cyberpunk-adjacent but restrained — readability over neon.
 ### 10.1 Board layout
 - **Orientation:** the human player's own side is always at the bottom of the screen and the
   opponent's side always at the top — not a fixed Corp-top/Runner-bottom split, so this holds
-  whichever side the human plays. Corp servers (remotes, then HQ, R&D, Archives, left→right)
-  are a row of directly clickable tiles, each a vertical column with ice stacked *outward*
-  toward the Runner and the root card(s) at the far end. Rezzed ice shows its image; unrezzed
-  ice shows a card back with its rez cost hidden.
-- **Middle:** a shared strip between the two zones — basic click actions, the persistent
-  "End Turn" control, and (during the opponent's turn) a paced, skippable readout of what it's
-  doing action by action. When a run is active, a dashed connector overlays the screen from the
-  Runner to the attacked server, and non-attacked servers / the opponent's hand dim so the
-  attacked server keeps visual focus without disappearing entirely.
-- **Runner:** rig in three rows (programs / hardware / resources). The viewer's own grip
-  renders as an overlapping, hover-responsive fan; an opponent's grip (when the viewer can't
-  see it) stays a plain card-back row.
-- **Side rail:** both players' stat blocks — credits, clicks (as pips), agenda points (x/7),
-  tags, MU used/available, hand sizes, cards remaining in R&D/stack — pinned to the top/bottom
-  edge of their own zone so they stay visible regardless of how much is on the board.
-- **Context column:** one right-hand panel that switches by state instead of several
-  permanently-visible ones: an idle view (a handful of recent log lines plus a button opening
-  the full history), a selected card's contextual menu, or — while a run is active — the run's
-  own status view (phase, the current ice enlarged with its subroutines, icebreaker selection,
-  Jack Out). The full event log lives in a togglable drawer, not a permanently-open panel.
+  whichever side the human plays. Presentation follows a digital card game table (MTG Arena):
+  one full-window table with no side panels, no header and no scrolling. Each half of the
+  table sizes its own cards to fit what's on it, shrinking as it fills.
+- **Corp:** servers (remotes, then HQ, R&D, Archives, left→right) are columns with the root
+  end at the Corp's edge of the table — for centrals, that server's own pile (hand, deck,
+  discard) with a count — and ice lying sideways, stacked *outward* toward the Runner. Rezzed
+  ice shows its image; unrezzed ice shows a card back with its rez cost hidden. Each server has
+  a Run control at its Runner-facing end.
+- **Runner:** rig as battlefield rows — programs in front (toward the ice), hardware and
+  resources side by side behind. Stack and Heap are piles beside the turn controls.
+- **Hands:** the viewer's own hand fans along the bottom edge, partly off-screen, rising into
+  full view on hover; the opponent's hand peeks in face down from the top edge with a count.
+- **Players:** each identity is an avatar (portrait, credits as the headline number, click
+  pips, chips for agenda points, tags, MU, link, bad publicity) at its own edge of the table.
+- **Turn controls:** a bottom-right cluster — basic click actions as labeled buttons (also
+  reachable by clicking the credit badge or the draw pile) and one big contextual button: End
+  Turn, Continue during a run, Don't rez for the Corp. During the opponent's turn it carries a
+  paced, skippable readout of what the AI is doing; cards the AI plays, installs face up, rezzes
+  or scores are also briefly shown large mid-table.
+- **Runs:** a center stage over the opponent's half (phase, the current ice enlarged with its
+  subroutines, icebreaker actions) while that half's cards slide aside; a dashed connector runs
+  from the Runner to the attacked server, and non-attacked servers / the opponent's hand dim.
+- **Inspection:** hovering or focusing any face-up card shows it large at the screen edge; a
+  click opens the card's contextual menu. The full event log lives in a drawer opened from the
+  table's corner menu, alongside rewind and quit.
 
 ### 10.2 Cards
 - Image: `https://card-images.netrunnerdb.com/v2/{size}/{code}.jpg`, `medium` in hand and on

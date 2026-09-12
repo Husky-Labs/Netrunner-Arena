@@ -10,10 +10,11 @@ const PROMPT_TEXT: Record<string, string> = {
 };
 
 /**
- * Prompts render as a bottom-center bar, not a blocking modal (spec §10.3)
- * — the board stays visible and inspectable behind it. `"access-trash-
- * decision"` is the one exception — `page.tsx` routes that kind to
- * `AccessPanel` instead, so it never reaches this component.
+ * Prompts render as a banner just above the hand, not a blocking modal
+ * (spec §10.3) — the table, including the hand the prompt is often about,
+ * stays visible and inspectable around it. `"access-trash-decision"` is the
+ * one exception — `page.tsx` routes that kind to `AccessPanel` instead, so it
+ * never reaches this component.
  */
 export function PromptBar({ view, actions }: { view: PlayerView; actions: Action[] }) {
   const prompt = view.pendingPrompt;
@@ -23,7 +24,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Action
   const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center p-4">
+    <div className="fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
       <div className="flex max-w-2xl flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
         <div className="flex flex-col">
           <span className="text-sm font-semibold text-accent">{PROMPT_TEXT[prompt.kind] ?? prompt.kind.replace(/-/g, " ")}</span>

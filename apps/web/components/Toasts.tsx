@@ -80,9 +80,14 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
   }, []);
 
   return (
-    <div className="pointer-events-none fixed right-3 top-16 z-40 flex w-72 flex-col gap-2">
+    // Right side of the table, just below the midline, over the column the
+    // own half keeps clear for the piles and turn controls — never over the
+    // opponent's half, where the attacked server sits during a run.
+    <div className="pointer-events-none fixed right-3 top-1/2 z-40 flex w-60 flex-col gap-2 pt-3">
       <AnimatePresence>
-        {toasts.map((toast) => (
+        {/* Only the newest few: a busy AI turn produces a burst of events, and
+            an unbounded stack grows down over the piles and turn controls. */}
+        {toasts.slice(-3).map((toast) => (
           <motion.div
             key={toast.id}
             initial={{ opacity: 0, x: reduceMotion ? 0 : 24 }}

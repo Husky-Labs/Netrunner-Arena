@@ -5,30 +5,49 @@ import { runActions } from "../lib/actionMatch";
 import { describeAction, serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
+import { DeckBack } from "./Piles";
 
-/** HQ/R&D/Archives' own pile size (hand/deck/discard) — shown as a deck-back placeholder with a count when the server has no ice/root installed yet, rather than leaving the tile blank. Remotes don't have a pile of their own (they only ever exist once something's installed there), so this only applies to the three central servers. */
-function centralZoneCount(view: PlayerView, serverId: ServerId): number | null {
-  if (serverId === "hq") return view.corp.hq.length;
-  if (serverId === "rd") return view.corp.rd.length;
-  if (serverId === "archives") return view.corp.archivesFaceUp.length + view.corp.archivesFaceDown.length;
-  return null;
+/** A central server's own pile (HQ = hand, R&D = deck, Archives = discard), shown at the server's root like the physical layout. Archives shows its top face-up card when it has one. */
+function CentralPile({ view, serverId, drawAction }: { view: PlayerView; serverId: ServerId; drawAction: Action | null }) {
+  if (serverId === "hq") return <DeckBack count={view.corp.hq.length} ariaLabel={`HQ, ${view.corp.hq.length} cards`} />;
+  if (serverId === "rd") return <DeckBack count={view.corp.rd.length} ariaLabel={`R&D, ${view.corp.rd.length} cards`} action={drawAction} />;
+  if (serverId !== "archives") return null;
+
+  const { archivesFaceUp, archivesFaceDown } = view.corp;
+  const total = archivesFaceUp.length + archivesFaceDown.length;
+  const topId = archivesFaceUp[archivesFaceUp.length - 1];
+  const top = topId ? view.cards[topId] : undefined;
+  if (!top) return <DeckBack count={total} ariaLabel={`Archives, ${total} cards`} />;
+  return (
+    <div className="relative">
+      <CardView card={top} />
+      <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{total}</span>
+    </div>
+  );
 }
 
 /**
- * One Corp server (a remote, HQ, R&D, or Archives). Hovering anywhere on
- * the tile highlights it when a run is currently legal there (plain CSS
- * `:hover`, unaffected by nested elements — no JS needed for that part).
- * The actual click target is the small "Run ▸" badge, a real `<button>` —
- * *not* the tile's own background/click handler. That was tried first and
- * reverted: `CardView`'s clicks call `stopPropagation()` (so clicking an
- * ice/root card selects it instead of bubbling up), which means a click
- * landing anywhere on a card inside the tile — including its computed
- * bounding-box center, which is what both a real pointer aiming for "the
- * server" and Playwright's default `.click()` land on for any tile with
- * ice installed — would silently select that card instead of running,
- * with no error. A dedicated always-empty button sidesteps that
- * entirely, and is fully keyboard-accessible for free (no custom
- * keydown handling needed, unlike a `role="button"` div).
+ * One Corp server as a column on the table. Its root end sits at the Corp's
+ * edge of the table: a central server's own pile plus any installed
+ * upgrades/assets/agendas, upright and side by side. Its ice lies sideways
+ * and stacks out toward the Runner, innermost first, with the outermost ice
+ * (the one a run meets first, `ice.length - 1`) closest to the Runner.
+ * `facing` says which way "toward the Runner" is: "down" when the Corp is
+ * the opponent at the top of the screen, "up" when the human plays Corp.
+ *
+ * The run target is a dedicated "Run" button at the Runner-facing end, *not*
+ * the column's own click handler. That was tried first and reverted:
+ * `CardView` stops click propagation (so clicking an ice/root card selects
+ * it), so a click landing on a card inside the column — including its
+ * bounding-box center, which is where both a real pointer aiming for "the
+ * server" and Playwright's default `.click()` land once ice is installed —
+ * silently selected the card instead of running. A real, always-empty
+ * button sidesteps that and is keyboard-accessible for free. Its accessible
+ * name stays `describeAction`'s "Run on X".
+ *
+ * Geometry here must stay in step with `serverRowSize` in
+ * lib/tableLayout.ts, which sizes cards so the whole row fits without
+ * scrolling.
  */
 export function ServerTile({
   view,
@@ -38,6 +57,9 @@ export function ServerTile({
   onSelectCard,
   highlightedCardIds,
   legalCardIds,
+  facing,
+  drawAction,
+  reserveRunButton,
 }: {
   view: PlayerView;
   serverId: ServerId;
@@ -46,79 +68,73 @@ export function ServerTile({
   onSelectCard: (id: InstanceId | null) => void;
   highlightedCardIds: ReadonlySet<InstanceId>;
   legalCardIds: ReadonlySet<InstanceId>;
+  facing: "down" | "up";
+  /** A legal `click-draw` for the human Corp — makes the R&D pile a draw button. */
+  drawAction: Action | null;
+  /** Keep the Run button's space even when no run is legal, so columns don't jump when one becomes legal. Only the Runner ever runs. */
+  reserveRunButton: boolean;
 }) {
   const server = view.corp.servers[serverId];
   if (!server) return null;
   const run = view.run;
   const isAttacked = run?.attackedServer === serverId;
   const runAction = runActions(actions).find((a) => a.serverId === serverId);
-  const isEmpty = server.ice.length === 0 && server.root.length === 0;
-  const deckCount = isEmpty ? centralZoneCount(view, serverId) : null;
+  const isCentral = serverId === "hq" || serverId === "rd" || serverId === "archives";
+  const direction = facing === "down" ? "flex-col" : "flex-col-reverse";
+
+  const renderCard = (id: InstanceId, rotated: boolean) => {
+    const card = view.cards[id];
+    if (!card) return null;
+    return (
+      <CardView
+        key={id}
+        card={card}
+        rotated={rotated}
+        selected={selectedCardId === id}
+        highlighted={highlightedCardIds.has(id)}
+        legal={legalCardIds.has(id)}
+        onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+      />
+    );
+  };
 
   return (
     <div
       data-server-id={serverId}
-      className={`group flex w-28 flex-shrink-0 flex-col items-center gap-1 rounded border p-1 transition-[opacity,color,background-color,border-color] ${
+      style={{ minWidth: "calc(var(--card-w, 7rem) * 1.3967 + 10px)" }}
+      className={`group flex flex-shrink-0 ${direction} items-center gap-1 rounded-md border p-1 transition-[opacity,background-color,border-color] ${
         isAttacked
-          ? "border-accent opacity-100"
+          ? "border-accent bg-accent/5 opacity-100"
           : runAction
-            ? "border-line opacity-100 hover:border-runner-blue"
+            ? "border-transparent opacity-100 hover:border-runner-blue/60"
             : run
-              ? "border-line opacity-40" // a run is underway elsewhere — stay visible for spatial context, but stop competing for attention (brief: "Run mode")
-              : "border-line opacity-100"
+              ? "border-transparent opacity-40" // a run is underway elsewhere — stay visible for spatial context, but stop competing for attention
+              : "border-transparent opacity-100"
       }`}
     >
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-[#9aa3b8]">{serverLabel(serverId)}</span>
-      {deckCount !== null && (
-        <div
-          className="relative flex h-20 w-full items-center justify-center rounded-md border border-line bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)]"
-          aria-hidden
-        >
-          <span className="text-lg font-bold text-[#e7e9ee]">{deckCount}</span>
+      <span className="h-3.5 text-[10px] font-semibold uppercase leading-[14px] tracking-wide text-[#9aa3b8]">{serverLabel(serverId)}</span>
+
+      {(isCentral || server.root.length > 0) && (
+        <div className="flex items-center justify-center gap-1">
+          {isCentral && <CentralPile view={view} serverId={serverId} drawAction={drawAction} />}
+          {server.root.map((id) => renderCard(id, false))}
         </div>
       )}
-      <div className="flex flex-col-reverse gap-1">
-        {server.root.map((id) => {
-          const card = view.cards[id];
-          if (!card) return null;
-          return (
-            <CardView
-              key={id}
-              card={card}
-              selected={selectedCardId === id}
-              highlighted={highlightedCardIds.has(id)}
-              legal={legalCardIds.has(id)}
-              onClick={() => onSelectCard(selectedCardId === id ? null : id)}
-            />
-          );
-        })}
-      </div>
-      <div className="flex flex-col gap-1">
-        {server.ice.map((id) => {
-          const card = view.cards[id];
-          if (!card) return null;
-          return (
-            <CardView
-              key={id}
-              card={card}
-              selected={selectedCardId === id}
-              highlighted={highlightedCardIds.has(id)}
-              legal={legalCardIds.has(id)}
-              onClick={() => onSelectCard(selectedCardId === id ? null : id)}
-            />
-          );
-        })}
-      </div>
-      {runAction && (
+
+      {server.ice.length > 0 && <div className={`flex ${direction} items-center gap-1`}>{server.ice.map((id) => renderCard(id, true))}</div>}
+
+      {runAction ? (
         <button
           type="button"
           aria-label={describeAction(view, runAction)}
           onClick={() => useGameStore.getState().requestAction(runAction)}
-          className="focus-ring mt-1 flex items-center gap-1 rounded border border-runner-blue/40 px-2 py-0.5 text-[10px] text-runner-blue opacity-70 transition-opacity hover:bg-runner-blue/10 hover:opacity-100 group-hover:opacity-100"
+          className="focus-ring flex h-[22px] items-center gap-1 rounded-full border border-runner-blue/60 bg-runner-blue/10 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-runner-blue shadow-[0_0_8px_rgba(0,209,255,0.3)] transition-colors hover:bg-runner-blue/25 group-hover:border-runner-blue"
         >
-          Run <span aria-hidden>▸</span>
+          <span aria-hidden>{facing === "down" ? "▲" : "▼"}</span> Run
         </button>
-      )}
+      ) : reserveRunButton ? (
+        <span className="h-[22px]" aria-hidden />
+      ) : null}
     </div>
   );
 }

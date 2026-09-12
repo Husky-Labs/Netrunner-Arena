@@ -42,7 +42,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Acti
             transition={{ duration: reduceMotion ? 0 : 0.25, ease: "easeOut" }}
           >
             <span className="text-xs font-semibold uppercase tracking-wide text-accent">Accessed</span>
-            <CardView card={card} size="large" />
+            <CardView card={card} size="large" zoomable={false} />
             {def && <span className="text-sm font-semibold">{def.title}</span>}
             <div className="flex flex-wrap justify-center gap-2">
               {actions.map((action, i) => (
