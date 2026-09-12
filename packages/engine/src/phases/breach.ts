@@ -183,7 +183,13 @@ function accessCardEffects(
   const trashCost = "trashCost" in def ? def.trashCost : null;
   const options: string[] = [];
   const trashAllowed = !state.run?.cannotStealOrTrashThisRun;
-  if (trashAllowed && trashCost !== null && trashCost !== undefined) options.push("trash");
+  // CR 7.2.5: the basic trash ability requires actually being able to pay
+  // the full cost — offering it unconditionally let a Runner short on
+  // credits choose "trash" anyway and go negative (`resolveAccessTrashDecision`
+  // deducts the cost with no affordability check of its own, matching every
+  // other paid action in this codebase: the gate belongs on the option, not
+  // the resolver).
+  if (trashAllowed && trashCost !== null && trashCost !== undefined && state.runner.credits >= trashCost) options.push("trash");
   if (trashAllowed && findUsableCarnivore(state)) options.push("trash-via-carnivore");
   if (options.length > 0) {
     options.push("skip");

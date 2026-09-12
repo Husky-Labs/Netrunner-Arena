@@ -31,6 +31,27 @@ describe("breach and access (CR §11.5/§11.6)", () => {
     expect(trashed.state.corp.archivesFaceUp.length).toBeGreaterThan(0);
   });
 
+  it("does not offer to trash a card the Runner can't afford — access completes silently instead, same as a card with no trash cost", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    const { state: withAsset, cardId } = putOnTopOfRD(base, "30037"); // Nico Campaign, trash cost 2
+    let state = { ...withAsset, runner: { ...withAsset.runner, credits: 1 } }; // one short of the cost
+    state = apply(state, { type: "run", serverId: "rd" }).state;
+    state = apply(state, { type: "continue-movement" }).state;
+
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.run).toBeNull();
+    expect(state.runner.credits).toBe(1);
+    expect(state.corp.archivesFaceUp).not.toContain(cardId);
+
+    // Even if something tried to force a trash through anyway (there's no
+    // pending prompt to attach it to here, but the same guard applies when
+    // one exists — see the "offers a pay-to-trash decision" test above for
+    // the in-prompt rejection), apply() must never let credits go negative.
+    const forced = apply(state, { type: "resolve-prompt", optionId: "trash" });
+    expect(forced.error).toBeDefined();
+    expect(forced.state.runner.credits).toBe(1);
+  });
+
   it("skipping the trash decision leaves the card in place and costs nothing", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state: withAsset, cardId } = putOnTopOfRD(base, "30037");
