@@ -254,28 +254,30 @@ Format per entry:
   Archives cards to shuffle into R&D the same way.
 - **Status:** resolved.
 
-## AMAZE Amusements' "Persistent" (survives being trashed mid-access) not modeled
+## AMAZE Amusements' "Persistent" (survives being trashed mid-access)
 
-- **Where:** `packages/engine/src/cards/30058-amaze-amusements.ts`
+- **Where:** `packages/engine/src/cards/30058-amaze-amusements.ts`,
+  `packages/engine/src/cards/types.ts` (`TriggeredAbility.persistsIfTrashed`),
+  `packages/engine/src/effects/triggers.ts` (`recordPersistentTriggers`,
+  `persistentMatches`), `packages/engine/src/state/run.ts`
+  (`RunState.persistentTriggers`), `packages/engine/src/phases/breach.ts`.
 - **Rule:** "Persistent -> Whenever a run on this server ends, if the
   Runner stole any agendas during that run, give the Runner 2 tags. (If
   the Runner trashes this card while accessing it, this ability still
   applies for the remainder of this run.)"
-- **What we implemented:** an ordinary trigger, which requires the card to
-  still be installed and rezzed when the run ends (spec §6.6/CR §4.3.5's
-  normal active-card rule). If the Runner pays to trash AMAZE Amusements
-  while accessing it mid-run, the trigger will NOT fire for the rest of
-  that run, unlike the printed text.
-- **Why conservative:** this is a narrow, deliberate interaction (the
-  Runner has to specifically choose to trash this exact card while
-  accessing it) — under-applying the tag penalty in that one case, rather
-  than building a bespoke run-scoped "ghost trigger that outlives being
-  trashed" mechanism for a single card's keyword.
-- **Status:** open — would need something like `RunState.onSuccessEffect`
-  (already built for Jailbreak/Conduit/Red Team) generalized to an
-  "onRunEndEffect" set at run-approach time (so it survives independently
-  of the card's own installed/rezzed status), tracking "stole agenda" via
-  the already-added `RunState.stoleAgendaDuringRun`.
+- **What we implemented:** a general `persistsIfTrashed` flag on
+  `TriggeredAbility`. When a card with such a trigger is trashed while
+  being accessed (phases/breach.ts's two trash-during-access call sites),
+  `recordPersistentTriggers` snapshots the trigger (card id, owner,
+  trigger index, and the server it was accessed from) onto
+  `RunState.persistentTriggers`. Those records ride along on the eventual
+  "run-complete" event, and `effects/triggers.ts`'s `persistentMatches`
+  resolves them without the usual active-card check; a
+  `selfServerEqualsEventServer` condition still works via
+  `EffectContext.frozenSelfServerId`, which stands in for the card's
+  (now nonexistent) install location. This is a general mechanism for
+  the CR "Persistent" keyword, not special-cased to this one card.
+- **Status:** resolved (2026-09-13).
 
 ## Ansel 1.0 / Brân 1.0's "may install ... from HQ or Archives" subroutines are no-ops
 

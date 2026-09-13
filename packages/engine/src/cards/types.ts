@@ -83,6 +83,19 @@ export interface TriggeredAbility {
   matchEvent?: Record<string, unknown>;
   /** Checked against the state with the effect's own context; when false the trigger doesn't fire and doesn't use up `once` — e.g. Mayfly, trashed only after a run it broke subroutines in. */
   condition?: Condition;
+  /**
+   * "Persistent" (CR keyword — e.g. AMAZE Amusements): if the Runner trashes
+   * this card while accessing it during a run on the server it's installed
+   * in, this trigger still fires for the rest of that run even though the
+   * card is no longer active (spec §6.6/CR §4.3.5's normal active-card rule
+   * would otherwise silently drop it). Recorded at trash time on
+   * `RunState.persistentTriggers` (phases/breach.ts) and carried by the
+   * eventual triggering event so `effects/triggers.ts` can resolve it
+   * without the usual active-card check; a `selfServerEqualsEventServer`
+   * condition still sees the server the card was accessed from via
+   * `EffectContext.frozenSelfServerId`.
+   */
+  persistsIfTrashed?: true;
 }
 
 /**

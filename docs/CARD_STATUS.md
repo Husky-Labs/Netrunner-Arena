@@ -63,7 +63,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30055 | Ping | corp | ice | yes | yes | rez-tag trigger added; "during a run against this server" always true for ice rez in this engine |
 | 30056 | Predictive Planogram | corp | operation | yes | yes | the Corp chooses credits or cards, or both while the Runner is tagged |
 | 30057 | Public Trail | corp | operation | yes | yes | new RunnerState.madeSuccessfulRunLastTurn snapshot, taken at corp-turn-begin |
-| 30058 | AMAZE Amusements | corp | upgrade | yes | yes | "Persistent" (survives being trashed mid-access) simplified away (see RULES_QUESTIONS) |
+| 30058 | AMAZE Amusements | corp | upgrade | yes | yes | "Persistent" modeled via `persistsIfTrashed` + `RunState.persistentTriggers` (see RULES_QUESTIONS) |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | the Corp chooses the resource to trash, or declines |
 | 30061 | Clearinghouse | corp | asset | yes | yes | trashes itself first (the cost), then deals damage from its last known counters, so a flatline still trashes it |

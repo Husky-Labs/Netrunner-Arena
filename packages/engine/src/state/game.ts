@@ -21,6 +21,10 @@ export interface PendingTrigger {
   owner: Side;
   /** Index into the card script's `triggers`. */
   triggerIndex: number;
+  /** Set for a `persistsIfTrashed` trigger (RunState.persistentTriggers): skips the usual "source card must still be active" check in `resolveTrigger`. */
+  bypassActiveCheck?: boolean;
+  /** Paired with `bypassActiveCheck`: the server the source card was accessed from when trashed, passed through as `EffectContext.frozenSelfServerId`. */
+  frozenServerId?: ServerId;
 }
 
 export interface GameState {

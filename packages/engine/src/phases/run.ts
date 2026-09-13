@@ -42,6 +42,7 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     accessCount: 0,
     cannotStealOrTrashThisRun: false,
     subroutineResumeIndex: null,
+    persistentTriggers: [],
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -203,6 +204,7 @@ export function runRunPhaseStep(state: GameState): RunStep | null {
             serverId: run.attackedServer,
             stoleAgenda: run.stoleAgendaDuringRun,
             accessCount: run.accessCount,
+            persistentTriggers: run.persistentTriggers,
           },
         ],
       };

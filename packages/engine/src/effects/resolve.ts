@@ -174,6 +174,7 @@ function startRunFromEffect(
     accessCount: 0,
     cannotStealOrTrashThisRun: false,
     subroutineResumeIndex: null,
+    persistentTriggers: [],
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
