@@ -5,7 +5,6 @@ import { installCost, type Action, type GameState, type InstanceId, type PlayerV
 import { useEffect, useId, useRef, useState } from "react";
 import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, priceLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
-import { CardText } from "./CardText";
 import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
 
@@ -51,6 +50,9 @@ function creditCost(state: GameState | null, action: Action): number | null {
 /** From this many places to install (ice from HQ always has four), one Install button opens a list of them instead of a button per place. */
 const INSTALL_LIST_MIN = 3;
 
+/** A thin, dark scrollbar for the rare list too long for the menu. */
+const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:thin]";
+
 /**
  * The one contextual menu component (spec §10.3), doubling as the "hover/
  * focus shows a large zoom panel" requirement (spec §10.2) since a click is
@@ -58,14 +60,16 @@ const INSTALL_LIST_MIN = 3;
  * whichever legal actions are "about" the currently-selected card — see
  * lib/actionMatch.ts. Shows the full card image plus its type/subtype/stat
  * line so it's never ambiguous what kind of card is selected, even before
- * reading the text. The actions sit in a footer that never scrolls: the
- * header, image and text scroll above it. One action is a big button. An
+ * reading the text. Nothing in the menu scrolls: the image shrinks to the
+ * height left between the header and the actions, and the text printed on
+ * it is the card's text (`CardView` draws a text card if the image fails).
+ * The actions sit in a footer under the card. One action is a big button. An
  * install with several places to go is one big Install button whose list of
- * places opens upward over the card; picking one installs it, and Escape or
- * an outside click closes the list. It opens up, not down: below the menu
- * the hand fan (stacked above this overlay) covers it in a short window, and
- * over the table it would hide the ice a Trojan's place highlights. Any
- * other set of actions is a column of equal, smaller buttons.
+ * places covers the header and card while it's open; picking one installs
+ * it, and Escape or an outside click closes the list. It stays inside the
+ * menu: below it, the hand fan (stacked above this overlay) covers it in a
+ * short window, and over the table it would hide the ice a Trojan's place
+ * highlights. Any other set of actions is a column of equal, smaller buttons.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -121,7 +125,7 @@ export function ActionMenu({
       if (event.key !== "Escape") return;
       setListOpenFor(null);
       setTargetPreview(null);
-      // The footer's own button, not the first place in the list inside it.
+      // The footer's own button, not the first place in the list.
       triggerRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
     };
     window.addEventListener("keydown", onKey);
@@ -165,9 +169,10 @@ export function ActionMenu({
   const installList = items.length >= INSTALL_LIST_MIN && actions.every((action) => action.type === "click-install");
 
   return (
-    <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
-      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-3">
-        <div className="flex items-start justify-between gap-2">
+    // A set width: the card is sized from the height left, so it gives the menu no width of its own.
+    <div className="mx-auto flex max-h-[52vh] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
+      <div className="relative flex min-h-0 flex-col">
+        <div className="flex flex-shrink-0 items-start justify-between gap-2 p-3 pb-2">
           <div className="flex flex-col">
             <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
             {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
@@ -176,8 +181,32 @@ export function ActionMenu({
             Close
           </button>
         </div>
-        {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
-        {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
+        {/* As tall as a 12rem-wide card plus its padding, and the one part that shrinks when the menu is out of room; the card fits the height left. */}
+        <div className="flex min-h-0 basis-[17.5rem] justify-center px-3 pb-3 [container-type:size]">
+          {card && <CardView card={card} size="menu" zoomable={false} />}
+        </div>
+        {installList && listOpen && (
+          // Covers the header and card whole, so a list taller than the card never cuts through the header.
+          <div id={listId} ref={listRef} className="absolute inset-0 z-20 flex flex-col gap-2 rounded-t-lg bg-panel p-3">
+            <span className="flex-shrink-0 text-sm font-semibold">Install {def?.title ?? "this card"} where?</span>
+            {/* Two columns, so a late-game ice's long list of places still fits a short window without scrolling. */}
+            <div className={`grid min-h-0 grid-cols-2 content-start gap-1 overflow-y-auto ${THIN_SCROLLBAR}`}>
+              {items.map(({ action, credits, button }, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={button.ariaLabel}
+                  className="focus-ring flex items-baseline justify-between gap-2 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-1 text-left text-sm text-[#e7e9ee] transition-colors hover:bg-accent/15 hover:text-accent"
+                  onClick={button.onClick}
+                  {...previewHandlers(actionTarget(action))}
+                >
+                  <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
+                  {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       {items.length === 0 ? (
         <div className="flex flex-shrink-0 flex-col gap-0.5 border-t border-line p-3">
@@ -185,32 +214,8 @@ export function ActionMenu({
           {noActionsReason && <span className="text-xs text-red-400">{noActionsReason}</span>}
         </div>
       ) : installList ? (
-        <div ref={triggerRef} className="relative flex-shrink-0 border-t border-line p-3">
-          {listOpen && (
-            <>
-              <div className="fixed inset-0" aria-hidden onClick={closeList} />
-              {/* Over the card, rising from the button. Capped to the room above the footer in a menu at its full 52vh. */}
-              <div
-                id={listId}
-                ref={listRef}
-                className="absolute inset-x-3 bottom-full z-20 mb-1 flex max-h-[calc(52vh_-_5.5rem)] flex-col gap-0.5 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-1 shadow-lg"
-              >
-                {items.map(({ action, credits, button }, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={button.ariaLabel}
-                    className="focus-ring flex w-full flex-shrink-0 items-baseline justify-between gap-3 rounded px-3 py-1.5 text-left text-sm text-[#e7e9ee] hover:bg-accent/15 hover:text-accent"
-                    onClick={button.onClick}
-                    {...previewHandlers(actionTarget(action))}
-                  >
-                    <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
-                    {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+        <div ref={triggerRef} className="flex-shrink-0 border-t border-line p-3">
+          {listOpen && <div className="fixed inset-0" aria-hidden onClick={closeList} />}
           <BigButton
             tone="accent"
             className="w-full"
@@ -233,7 +238,7 @@ export function ActionMenu({
         </div>
       ) : (
         // Scrolls only once the buttons alone would fill the menu, leaving some of the card above them.
-        <div className="flex max-h-[40vh] flex-shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-line p-3">
+        <div className={`flex max-h-[40vh] flex-shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-line p-3 ${THIN_SCROLLBAR}`}>
           {items.map((item, i) => (
             <ChoiceButton key={i} {...item.button} />
           ))}
