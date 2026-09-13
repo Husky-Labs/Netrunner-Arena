@@ -147,8 +147,9 @@ Format per entry:
 - **Why conservative:** bad publicity is always 0 until an M5 card grants it,
   so the fund is always 0 too; not being spendable can't currently allow an
   illegal (underpaid) action.
-- **Status:** open — wire it into `costs.ts`'s payment logic once an M5 card
-  can actually give the Corp bad publicity.
+- **Status:** open — wire it into `costs.ts`'s `payRunnerCredits` (which
+  already spends a run's own credits, Overclock's, before the pool) once an
+  M5 card can actually give the Corp bad publicity.
 
 ## "You may [beneficial, costless]" always happens (M5 scoping); target selection is now a real choice
 
@@ -241,26 +242,30 @@ Format per entry:
   once-per-turn unused, its condition true).
 - **Status:** resolved.
 
-## Overclock's hosted credits simplified to plain credits
+## Overclock's hosted credits (fixed in issue #5)
 
-- **Where:** `packages/engine/src/cards/30029-overclock.ts`
+- **Where:** `packages/engine/src/cards/30029-overclock.ts`,
+  `packages/engine/src/state/run.ts` (`RunState.runCredits`),
+  `packages/engine/src/actions/costs.ts` (`payRunnerCredits`)
 - **Rule:** "Place 5 credits on this event, then run any server. You can
   spend hosted credits during that run." — the 5 credits are only
   spendable during that one run and are lost afterward (they don't join
   the Runner's normal credit pool).
-- **What we implemented:** just grants 5 ordinary credits via `gainCredits`.
-  Modeling a temporary, run-scoped spendable pool would mean threading an
-  extra credit source through every cost-payment path (rez, breaker
-  break/pump abilities) — the same class of change already deferred for
-  the Runner's bad-publicity fund (see that entry above).
-- **Why conservative-ish, not fully conservative:** strictly more generous
-  to the Runner than the printed card (spendable any time, not just during
-  this run, and not lost if unspent) — never produces an illegal state,
-  just a more favorable one than intended. Flagged as a scope tradeoff,
-  same spirit as the bad-publicity-fund entry.
-- **Status:** open — revisit once/if a run-scoped spendable credit pool is
-  built generally (would also let the bad-publicity fund entry above be
-  resolved at the same time, since they're the same underlying mechanic).
+- **Was:** 5 ordinary credits via `gainCredits`, which stayed in the pool
+  after the run.
+- **What we implemented:** `runEffect` takes `runCredits`, and Overclock
+  sets it to 5. They land on the run once the Runner picks a server (the
+  event is trashed as soon as it resolves, so they sit on the run rather
+  than the card). Every Runner credit payment goes through
+  `payRunnerCredits`, which spends the run's credits first and then the
+  pool; the matching checks (`canAfford`, `canPayRunnerCredits`) count both.
+  That covers break and boost costs, trash costs on access, "unless the
+  Runner pays" choices (the new `payRunnerCredits` effect, used by Manegarm
+  Skunkworks and Funhouse), and installs, plays and abilities paid during a
+  run. Conditions on the Runner's credits (Whitespace) and "lose credits"
+  read the pool alone. The credits go away with `RunState` when the run
+  ends. `GAME_STATE_VERSION` is now 3.
+- **Status:** resolved.
 
 ## "Trash any number of cards from X" simplified to zero (found scripting Longevity Serum)
 

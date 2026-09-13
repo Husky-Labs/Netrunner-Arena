@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessedTrashCost, describeAction, describeEvent } from "./labels";
+import { accessedTrashCost, describeAction, describeEvent, runnerCreditsLabel } from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
 
@@ -88,6 +88,16 @@ describe("trash decision labels", () => {
     const view = accessView(null);
     expect(accessedTrashCost(view)).toBeNull();
     expect(describeAction(view, { type: "resolve-prompt", optionId: "trash" })).toBe("Pay to trash");
+  });
+
+  it("counts the run's own credits in what the Runner has, while the button still prices the cost", () => {
+    const view = { ...accessView("30037"), runner: { credits: 0 }, run: { runCredits: 5 } } as unknown as PlayerView;
+    expect(runnerCreditsLabel(view)).toBe("0c + 5c for this run");
+    expect(describeAction(view, { type: "resolve-prompt", optionId: "trash" })).toBe("Pay 2c to trash");
+  });
+
+  it("shows just the credit pool when the run has no credits of its own", () => {
+    expect(runnerCreditsLabel({ runner: { credits: 3 }, run: null } as unknown as PlayerView)).toBe("3c");
   });
 
   it("names the Carnivore option instead of a generic Choose", () => {

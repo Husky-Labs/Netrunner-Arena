@@ -1,4 +1,4 @@
-import { view } from "@netrunner/engine";
+import { view, type PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { evaluate, evaluateSimple } from "../src/eval.js";
 import { baselineGame } from "./helpers/testGame.js";
@@ -41,5 +41,12 @@ describe("evaluate/evaluateSimple", () => {
     const before = evaluate(runnerView, "runner");
     const withMoreCredits = evaluate({ ...runnerView, runner: { ...runnerView.runner, credits: runnerView.runner.credits + 10 } }, "runner");
     expect(withMoreCredits).toBeGreaterThan(before);
+  });
+
+  it("doesn't value a run's own credits (Overclock's) as lasting credits", () => {
+    const state = baselineGame();
+    const runnerView = view(state, "runner");
+    const run = { runCredits: 5 } as unknown as NonNullable<PlayerView["run"]>;
+    expect(evaluate({ ...runnerView, run }, "runner")).toBe(evaluate(runnerView, "runner"));
   });
 });

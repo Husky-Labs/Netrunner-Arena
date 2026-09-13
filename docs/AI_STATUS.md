@@ -42,6 +42,15 @@ Runner 77.5% (`{"flatline": 43, "agenda": 154, "decked-out": 3}`). The
 2-point gap is 4 games of 200, within noise. The length target is met; the
 Runner is over the ~70% ceiling.
 
+Overclock's credits now belong to the run it starts (issue #5), not the
+Runner's pool. `eval.ts` values only `runner.credits`, so they never count
+as lasting credits (`test/eval.test.ts`). The same 200-game run after that
+change gave identical numbers: 0 crashes, 0 illegal actions, 22.7 turns,
+Corp 20.5% / Runner 79.5%, `{"flatline": 40, "agenda": 156, "decked-out":
+4}`. The 1-ply Runner used to see playing Overclock as +4 credits; it now
+sees a click and a credit spent with nothing it can measure, since the run's
+payoff lands after the server choice, out of its lookahead.
+
 Now that those subroutines do something, `policy/runner.ts` can't rank
 breaks by whether a subroutine has any effect. `brokenSubroutineWeight`
 counts a subroutine that ends the run as 2 and any other as 1, so Brân

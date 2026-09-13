@@ -121,6 +121,12 @@ export function accessedTrashCost(view: PlayerView): number | null {
   return "trashCost" in def && typeof def.trashCost === "number" ? def.trashCost : null;
 }
 
+/** What the Runner has to pay a cost with: "3c", or "3c + 5c for this run" while the run has credits of its own (Overclock). */
+export function runnerCreditsLabel(view: PlayerView): string {
+  const runCredits = view.run?.runCredits ?? 0;
+  return runCredits > 0 ? `${view.runner.credits}c + ${runCredits}c for this run` : `${view.runner.credits}c`;
+}
+
 /** What rezzing a card the viewer can see costs, including the run's rez-cost modifier on ice (Tread Lightly). */
 function rezCostLabel(view: PlayerView, cardId: InstanceId): string | null {
   const code = view.cards[cardId]?.code;

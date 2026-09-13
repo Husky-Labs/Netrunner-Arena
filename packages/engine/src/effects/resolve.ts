@@ -1,6 +1,6 @@
 import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
-import { gainCredits } from "../actions/costs.js";
+import { canPayRunnerCredits, gainCredits, payRunnerCredits, runnerSpendableCredits } from "../actions/costs.js";
 import {
   affordableCorpDestinations,
   agendaOrAssetInRoot,
@@ -189,7 +189,8 @@ function startRunFromEffect(
   accessBonus: number | undefined,
   onSuccess: Effect | undefined,
   onSuccessSelfId?: InstanceId,
-  rezCostModifier?: number
+  rezCostModifier?: number,
+  runCredits?: number
 ): { state: GameState; events: GameEvent[] } {
   const server = getServer(state, serverId);
   const run: RunState = {
@@ -202,6 +203,7 @@ function startRunFromEffect(
     accessCountModifier: accessBonus ?? 0,
     rezCostModifier: rezCostModifier ?? 0,
     badPublicityFund: state.corp.badPublicity,
+    runCredits: runCredits ?? 0,
     breach: null,
     onSuccessEffect: onSuccess ?? null,
     onSuccessSelfId: onSuccessSelfId ?? null,
@@ -257,6 +259,14 @@ export function resolveEffect(
       return {
         state: gainCredits(state, effect.side, -amount),
         events: [{ kind: "lost-credits", side: effect.side, amount }],
+      };
+    }
+    case "payRunnerCredits": {
+      // Offered only when affordable; like losing credits, never goes negative if that changed since.
+      const amount = Math.min(effect.amount, runnerSpendableCredits(state));
+      return {
+        state: payRunnerCredits(state, amount),
+        events: [{ kind: "paid-credits", side: "runner", amount }],
       };
     }
     case "netDamage":
@@ -559,7 +569,7 @@ export function resolveEffect(
       if (!card) return { state, events: [] };
       const events: GameEvent[] = [{ kind: "revealed", cardId: effect.cardId, code: card.code }];
       const cost = installCost(state, card.code);
-      const canInstall = state.runner.madeSuccessfulRunThisTurn && state.runner.credits >= cost && hasMemoryFor(state, card.code);
+      const canInstall = state.runner.madeSuccessfulRunThisTurn && canPayRunnerCredits(state, cost) && hasMemoryFor(state, card.code);
       const title = getCard(card.code).title;
       const next = canInstall
         ? resolveEffect(
@@ -600,7 +610,7 @@ export function resolveEffect(
         if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
         if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
         if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
-        return state.runner.credits >= installCost(state, c.code) && hasMemoryFor(state, c.code) && !breaksConsoleLimit(state, c.code);
+        return canPayRunnerCredits(state, installCost(state, c.code)) && hasMemoryFor(state, c.code) && !breaksConsoleLimit(state, c.code);
       });
       if (eligible.length === 0) return { state, events: [] };
       const options = [
@@ -638,7 +648,7 @@ export function resolveEffect(
       const resolvedAccessBonus =
         effect.accessBonus === "selfVirusCounters" ? (context.selfId ? (state.cards[context.selfId]?.counters.virus ?? 0) : 0) : effect.accessBonus;
       if (targets.length === 1) {
-        return startRunFromEffect(state, targets[0]!, resolvedAccessBonus, effect.onSuccess, context.selfId, effect.rezCostModifier);
+        return startRunFromEffect(state, targets[0]!, resolvedAccessBonus, effect.onSuccess, context.selfId, effect.rezCostModifier, effect.runCredits);
       }
       const options = targets.map((serverId) => ({
         id: serverId,
@@ -649,6 +659,7 @@ export function resolveEffect(
           ...(resolvedAccessBonus !== undefined ? { accessBonus: resolvedAccessBonus } : {}),
           ...(effect.onSuccess !== undefined ? { onSuccess: effect.onSuccess } : {}),
           ...(effect.rezCostModifier !== undefined ? { rezCostModifier: effect.rezCostModifier } : {}),
+          ...(effect.runCredits !== undefined ? { runCredits: effect.runCredits } : {}),
         },
       }));
       return resolveEffect(state, { kind: "choice", side: "runner", options, text: "Choose a server to run" }, context);
@@ -662,8 +673,8 @@ export function resolveEffect(
           effect: { kind: "loseClicks", side: "runner", amount: effect.clicks },
         });
       }
-      if (state.runner.credits >= effect.credits) {
-        options.push({ id: "pay-credits", label: `Pay ${effect.credits} credits`, effect: { kind: "loseCredits", side: "runner", amount: effect.credits } });
+      if (canPayRunnerCredits(state, effect.credits)) {
+        options.push({ id: "pay-credits", label: `Pay ${effect.credits} credits`, effect: { kind: "payRunnerCredits", amount: effect.credits } });
       }
       options.push({ id: "decline", label: "End the run", effect: { kind: "endTheRun" } });
       return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
@@ -696,8 +707,8 @@ export function resolveEffect(
     }
     case "giveTagUnlessRunnerPays": {
       const options: { id: string; label: string; effect: Effect }[] = [];
-      if (state.runner.credits >= effect.credits) {
-        options.push({ id: "pay", label: `Pay ${effect.credits} credits`, effect: { kind: "loseCredits", side: "runner", amount: effect.credits } });
+      if (canPayRunnerCredits(state, effect.credits)) {
+        options.push({ id: "pay", label: `Pay ${effect.credits} credits`, effect: { kind: "payRunnerCredits", amount: effect.credits } });
       }
       options.push({ id: "take-tag", label: `Take ${effect.tagAmount} tag`, effect: { kind: "giveTag", amount: effect.tagAmount } });
       return resolveEffect(state, { kind: "choice", side: "runner", options }, context);

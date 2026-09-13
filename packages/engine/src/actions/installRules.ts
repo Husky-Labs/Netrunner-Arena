@@ -4,6 +4,7 @@ import { evaluateCondition } from "../effects/conditions.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import { createRemoteServer, moveCard, updateCard, withServer } from "../state/zones.js";
+import { payRunnerCredits } from "./costs.js";
 import type { GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
 // The install rules shared by the install action and by card effects that
@@ -59,7 +60,7 @@ export function installCost(state: GameState, cardCode: CardCode, destination?: 
 export function payRunnerInstallCredits(state: GameState, cardCode: CardCode): GameState {
   const cost = installCost(state, cardCode);
   const providerId = findRunnerInstallDiscountProvider(state, getCard(cardCode).typeCode);
-  let next: GameState = { ...state, runner: { ...state.runner, credits: state.runner.credits - cost } };
+  let next = payRunnerCredits(state, cost);
   if (providerId) {
     const provider = next.cards[providerId]!;
     next = { ...next, cards: { ...next.cards, [providerId]: { ...provider, flags: { ...provider.flags, usedInstallDiscountThisTurn: true } } } };

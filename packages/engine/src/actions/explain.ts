@@ -7,12 +7,19 @@ import type { InstanceId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 import { canUseAbility } from "./ability.js";
 import { canBreakSubroutines, canPumpStrength, effectiveCreditCost } from "./breaker.js";
+import { runnerSpendableCredits } from "./costs.js";
 import { canInstallCorp, canInstallRunner, installCost } from "./install.js";
 import { canPlay } from "./play.js";
 import { canRez, rezCostOf } from "./rezScore.js";
 
 function creditsShortfall(required: number, available: number): string {
   return `Only ${available} of ${required} required credit${required === 1 ? "" : "s"} available.`;
+}
+
+/** "3c", or "3c + 2c for this run" while the run has credits of its own (Overclock). */
+function runnerCreditsText(state: GameState): string {
+  const runCredits = state.run?.runCredits ?? 0;
+  return runCredits > 0 ? `${state.runner.credits}c + ${runCredits}c for this run` : `${state.runner.credits}c`;
 }
 
 /** A card the Runner could use against the ice being encountered, as the run panel lists it. */
@@ -39,7 +46,7 @@ function boostCostText(state: GameState, pump: PumpAbility | undefined): string 
   if (!pump) return "It can't boost.";
   // Leech lowers the ice's strength rather than raising its own.
   const doing = pump.target === "encounteredIce" ? "Lowering the ice's strength" : "Boosting";
-  if ("credits" in pump.cost) return `${doing} costs ${pump.cost.credits}c and you have ${state.runner.credits}c.`;
+  if ("credits" in pump.cost) return `${doing} costs ${pump.cost.credits}c and you have ${runnerCreditsText(state)}.`;
   return `${doing} needs ${pump.cost.virusCounters} hosted virus counter${pump.cost.virusCounters === 1 ? "" : "s"}.`;
 }
 
@@ -94,7 +101,7 @@ export function encounterBreakers(state: GameState): EncounterBreakers | null {
       if (message === "Icebreaker strength is too low to interface with this ice") {
         if (!canBoost) blockedReason = `Strength ${strength}, needs ${iceStrength}. ${boostCostText(state, pumps[0])}`;
       } else if (message === "Cannot afford") {
-        blockedReason = `Breaking costs ${effectiveCreditCost(state, ability)}c and you have ${state.runner.credits}c.`;
+        blockedReason = `Breaking costs ${effectiveCreditCost(state, ability)}c and you have ${runnerCreditsText(state)}.`;
       } else if (message === "Not enough hosted virus counters") {
         blockedReason = "Not enough hosted virus counters to break.";
       } else if (message === "Not enough clicks") {
@@ -143,14 +150,14 @@ export function explainCardUnavailable(state: GameState, side: Side, cardId: Ins
   if (!card) return null;
   if (state.turn.activePlayer !== side) return null;
   const def = getCard(card.code);
-  const own = side === "corp" ? state.corp : state.runner;
+  const available = side === "corp" ? state.corp.credits : runnerSpendableCredits(state);
 
   const handZone = side === "corp" ? "hq" : "grip";
   const installTypes = side === "corp" ? ["agenda", "asset", "upgrade", "ice"] : ["program", "hardware", "resource"];
   if (card.zone.kind === handZone && installTypes.includes(def.typeCode)) {
     const violation = side === "corp" ? canInstallCorp(state, cardId, { newRemote: true }) : canInstallRunner(state, cardId);
     if (violation?.message === "Cannot afford install cost") {
-      return creditsShortfall(installCost(state, card.code), own.credits);
+      return creditsShortfall(installCost(state, card.code), available);
     }
     return violation?.message ?? null;
   }
@@ -159,7 +166,7 @@ export function explainCardUnavailable(state: GameState, side: Side, cardId: Ins
   if (card.zone.kind === handZone && def.typeCode === playType) {
     const violation = canPlay(state, cardId);
     if (violation?.message === "Cannot afford play cost") {
-      return creditsShortfall(def.cost ?? 0, own.credits);
+      return creditsShortfall(def.cost ?? 0, available);
     }
     return violation?.message ?? null;
   }
@@ -176,7 +183,7 @@ export function explainCardUnavailable(state: GameState, side: Side, cardId: Ins
         const violation = canUseAbility(state, cardId, i);
         if (!violation) continue;
         if (violation.message === "Cannot afford this ability") {
-          return creditsShortfall(abilities[i]!.cost.credits ?? 0, own.credits);
+          return creditsShortfall(abilities[i]!.cost.credits ?? 0, available);
         }
         fallback ??= violation.message;
       }

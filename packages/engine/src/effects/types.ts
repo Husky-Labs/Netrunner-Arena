@@ -78,6 +78,8 @@ export type Effect =
   | { kind: "jackOut" }
   | { kind: "gainCredits"; side: Side; amount: number }
   | { kind: "loseCredits"; side: Side; amount: number }
+  /** The Runner pays credits as a cost ("unless the Runner pays X"). Unlike `loseCredits`, it spends the run's credits (`RunState.runCredits`) before the credit pool. */
+  | { kind: "payRunnerCredits"; amount: number }
   | { kind: "netDamage"; amount: number }
   /** Diviner: net damage, then end the run if any card trashed by it has an odd printed play/install cost (0 doesn't count). */
   | { kind: "netDamageThenEndRunIfOddCost"; amount: number }
@@ -207,6 +209,8 @@ export type Effect =
       accessBonus?: number | "selfVirusCounters";
       /** Sets the resulting run's `RunState.rezCostModifier` — e.g. Tread Lightly: "the rez cost of each piece of ice is increased by 3 credits" during that run. */
       rezCostModifier?: number;
+      /** Sets the resulting run's `RunState.runCredits` — e.g. Overclock's 5 credits, spendable only during that run. */
+      runCredits?: number;
       onSuccess?: Effect;
     }
   /**

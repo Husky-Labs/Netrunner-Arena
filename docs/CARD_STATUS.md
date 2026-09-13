@@ -34,7 +34,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30026 | Unity | runner | program | yes | yes | PumpAbility.strengthBoostPerInstalledIcebreaker (dynamic pump amount) |
 | 30027 | Telework Contract | runner | resource | yes | yes |  |
 | 30028 | Jailbreak | runner | event | yes | yes | RunState.onSuccessEffect resolves before the breach, per CR §11.4 Success ordering |
-| 30029 | Overclock | runner | event | yes | yes | hosted-credits-only-for-this-run simplified to plain credits (see RULES_QUESTIONS) |
+| 30029 | Overclock | runner | event | yes | yes | its 5 credits go on the run (`runEffect.runCredits` → `RunState.runCredits`); Runner costs during that run spend them before the pool, and whatever is left is lost when it ends |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware | yes | yes |  |
 | 30032 | Mayfly | runner | program | yes | yes | AI breaker (no subtype filter); trashed when a run it used its break ability in ends |
