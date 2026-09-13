@@ -1,7 +1,19 @@
 import { getCard, type CardCode } from "@netrunner/data";
-import { chooseAction as genericChooseAction } from "../bot.js";
+import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js";
+import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
-import { getCardScript, type Action, type GameState, type RngState } from "@netrunner/engine";
+import {
+  apply,
+  getCardScript,
+  view,
+  type Action,
+  type Effect,
+  type GameState,
+  type InstallDestination,
+  type InstanceId,
+  type PlayerView,
+  type RngState,
+} from "@netrunner/engine";
 
 /**
  * Corp policy (spec §9.3): layers one explicit tactical gate on top of the
@@ -58,10 +70,74 @@ function approachTriggerRez(state: GameState, actions: readonly Action[]): Actio
   );
 }
 
+type EffectOption = { id: string; effect?: Effect };
+
+/** The prompt a Corp install raises to trash cards already in the server first (CR §8.5.6); its "Done" finishes the install. */
+function isInstallTrashPrompt(corpView: PlayerView): boolean {
+  const prompt = corpView.pendingPrompt;
+  if (prompt?.player !== "corp" || !prompt.kind.startsWith("choose-card")) return false;
+  return (prompt.options as EffectOption[]).some((o) => o.id === "done" && o.effect?.kind === "finishCorpInstall");
+}
+
+/** The card an action installs and where: the install action, or a destination picked in an effect's install prompt (Ansel 1.0). */
+function installOf(corpView: PlayerView, action: Action): { cardId: InstanceId; destination: InstallDestination } | null {
+  if (action.type === "click-install") return action.destination ? { cardId: action.cardId, destination: action.destination } : null;
+  if (action.type !== "resolve-prompt") return null;
+  const option = (corpView.pendingPrompt?.options as EffectOption[] | undefined)?.find((o) => o.id === action.optionId);
+  const effect = option?.effect;
+  if (effect?.kind !== "applyCardAction" || effect.action.kind !== "installTo") return null;
+  return { cardId: effect.cardId, destination: effect.action.destination };
+}
+
+function isAgendaOrAsset(corpView: PlayerView, cardId: InstanceId): boolean {
+  const code = corpView.cards[cardId]?.code;
+  return !!code && ["agenda", "asset"].includes(getCard(code as CardCode).typeCode);
+}
+
+/**
+ * Whether an install would trash a card worth keeping to make room: an
+ * agenda or asset in a remote's root goes when another is installed there
+ * (CR §8.5.6). Worth keeping is an agenda, a card with advancement
+ * counters, or one the Corp paid to rez. To the evaluator, a root that
+ * still holds a card looks the same, so it can't see the loss.
+ */
+function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean {
+  const install = installOf(corpView, action);
+  if (!install || !("serverId" in install.destination) || !isAgendaOrAsset(corpView, install.cardId)) return false;
+  const replaced = corpView.corp.servers[install.destination.serverId]?.root.find((id) => isAgendaOrAsset(corpView, id));
+  const card = replaced ? corpView.cards[replaced] : undefined;
+  if (!card?.code) return false;
+  return getCard(card.code as CardCode).typeCode === "agenda" || card.counters.advancement > 0 || card.rezzed;
+}
+
+/**
+ * An install into a server with cards in it stops at the trash prompt, before
+ * the install cost is paid. Scored as it stands, installing ice over other
+ * ice would look free; this scores it as the bot finishes it, trashing nothing.
+ */
+function finishedInstallBonus(difficulty: Difficulty): ScoreBonus {
+  const score = (state: GameState) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(state, "corp"), "corp");
+  return (action, result) => {
+    if (action.type !== "click-install" && action.type !== "resolve-prompt") return 0;
+    if (!isInstallTrashPrompt(view(result.state, "corp"))) return 0;
+    const finished = apply(result.state, { type: "resolve-prompt", optionId: "done" });
+    return finished.error ? 0 : score(finished.state) - score(result.state);
+  };
+}
+
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
   const rez = approachTriggerRez(state, actions);
   if (rez) return { action: rez, botRng };
-  const safeActions = difficulty === "hard" ? actions : actions.filter((a) => !isUnprotectedAgendaInstall(state, a));
-  const candidates = safeActions.length > 0 ? safeActions : actions;
-  return genericChooseAction(state, "corp", candidates, difficulty, botRng);
+  const corpView = view(state, "corp");
+  // Trash nothing more when installing. Trashing ice to lower an ice install
+  // cost always loses more (an installed ice) than it saves (a credit).
+  if (isInstallTrashPrompt(corpView)) {
+    const done = actions.find((a) => a.type === "resolve-prompt" && a.optionId === "done");
+    if (done) return { action: done, botRng };
+  }
+  const keeping = actions.filter((a) => !replacesCardWorthKeeping(corpView, a));
+  const kept = keeping.length > 0 ? keeping : actions;
+  const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
+  const candidates = safeActions.length > 0 ? safeActions : kept;
+  return genericChooseAction(state, "corp", candidates, difficulty, botRng, finishedInstallBonus(difficulty));
 }

@@ -10,8 +10,10 @@ function installIntoRemote(state: ReturnType<typeof newGame>, code: string, remo
   const destination = remoteId ? { serverId: remoteId } : { newRemote: true as const };
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination });
   if (installed.error) throw new Error(installed.error.message);
-  const usedRemoteId = (remoteId ?? (Object.keys(installed.state.corp.servers).find((k) => k.startsWith("remote-")) as ServerId))!;
-  return { state: installed.state, cardId: placed.cardId, remoteId: usedRemoteId };
+  // Installing beside another card asks what to trash first: nothing.
+  const done = installed.state.pendingPrompt ? apply(installed.state, { type: "resolve-prompt", optionId: "done" }) : installed;
+  const usedRemoteId = (remoteId ?? (Object.keys(done.state.corp.servers).find((k) => k.startsWith("remote-")) as ServerId))!;
+  return { state: done.state, cardId: placed.cardId, remoteId: usedRemoteId };
 }
 
 function prepareToScore(state: ReturnType<typeof newGame>, cardId: ReturnType<typeof installIntoRemote>["cardId"]) {

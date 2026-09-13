@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installAlone() {
@@ -27,7 +27,7 @@ function installWithAgenda() {
   const agendaCard = putInHand(rezzed, "corp", "30067");
   const installedAgenda = apply(agendaCard.state, { type: "click-install", cardId: agendaCard.cardId, destination: { serverId: remoteId as never } });
   if (installedAgenda.error) throw new Error(installedAgenda.error.message);
-  const s = fastForwardToRunnerTurn(installedAgenda.state);
+  const s = fastForwardToRunnerTurn(finishInstall(installedAgenda.state));
   return { state: s, remoteId: remoteId as never, amazeId: placed.cardId };
 }
 

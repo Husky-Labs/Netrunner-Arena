@@ -37,6 +37,12 @@ export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): Ga
   };
 }
 
+/** Answers "Done" to the prompt installing into a server with other cards in it raises (CR §8.5.6), trashing nothing. A no-op without that prompt. */
+export function finishInstall(state: GameState): GameState {
+  const asks = state.pendingPrompt?.options.some((o) => (o as { effect?: { kind: string } }).effect?.kind === "finishCorpInstall");
+  return asks ? apply(state, { type: "resolve-prompt", optionId: "done" }).state : state;
+}
+
 /** Test-only: places a specific card on top of R&D, bypassing the shuffle. */
 export function putOnTopOfRD(state: GameState, code: string): { state: GameState; cardId: InstanceId } {
   const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);

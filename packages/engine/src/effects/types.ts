@@ -42,6 +42,8 @@ export type CardPool =
   | { zone: "installedRunner"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   | { zone: "installedCorp"; excludeInstalledThisTurn?: boolean }
   | { zone: "installedIce"; unrezzedOnly?: boolean; excludeId?: InstanceId }
+  /** The other cards, root and ice, in the server the source card (EffectContext.selfId) is installed in. */
+  | { zone: "selfServer" }
   /** HQ (never the card resolving the effect) and Archives, faceup and facedown — only `cardTypes`, if given. */
   | { zone: "hqOrArchives"; cardTypes?: readonly ("agenda" | "asset" | "upgrade" | "ice")[] };
 
@@ -158,6 +160,8 @@ export type Effect =
     }
   /** Internal continuation of `chooseCards`: apply `action` to one chosen card, as chosen by `side`. */
   | { kind: "applyCardAction"; cardId: InstanceId; action: CardAction; side: Side }
+  /** Internal continuation of `installTo`, once the Corp is done trashing cards in the server: pays the source card's install cost and resolves its on-install effect. */
+  | { kind: "finishCorpInstall" }
   /**
    * "You may install 1 [eligible type] card from your grip" with no click
    * cost (e.g. Pantograph) — the card's install cost is still paid. A real

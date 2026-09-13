@@ -4,7 +4,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function install({ rez = true, iceCode }: { rez?: boolean; iceCode?: string } = {}) {
@@ -19,7 +19,7 @@ function install({ rez = true, iceCode }: { rez?: boolean; iceCode?: string } = 
     const ice = putInHand(s, "corp", iceCode);
     const iceInstalled = apply(ice.state, { type: "click-install", cardId: ice.cardId, destination: { serverId: remoteId } });
     if (iceInstalled.error) throw new Error(iceInstalled.error.message);
-    s = iceInstalled.state;
+    s = finishInstall(iceInstalled.state);
   }
   if (rez) s = apply(s, { type: "rez", cardId: placed.cardId }).state;
   s = fastForwardToRunnerTurn(s);

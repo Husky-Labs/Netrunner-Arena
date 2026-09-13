@@ -60,6 +60,17 @@ function placeOf(view: PlayerView, cardId: InstanceId): string | null {
   return null;
 }
 
+function isAgendaOrAsset(view: PlayerView, cardId: InstanceId): boolean {
+  const code = view.cards[cardId]?.code;
+  return !!code && ["agenda", "asset"].includes(getCard(code as CardCode).typeCode);
+}
+
+/** The agenda or asset installing `cardId` into `serverId` trashes to make room (CR §8.5.6), if any: a remote's root holds only one. */
+function replacedByInstall(view: PlayerView, cardId: InstanceId, serverId: ServerId): InstanceId | null {
+  if (!isAgendaOrAsset(view, cardId)) return null;
+  return view.corp.servers[serverId]?.root.find((id) => isAgendaOrAsset(view, id)) ?? null;
+}
+
 function clicksLabel(clicks: number): string {
   return `${clicks} click${clicks === 1 ? "" : "s"}`;
 }
@@ -137,8 +148,9 @@ export function describeAction(view: PlayerView, action: Action): string {
       const title = titleOf(view, action.cardId);
       if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}`;
       if (!action.destination) return `Install ${title}`;
-      const dest = "newRemote" in action.destination ? "a new remote server" : serverLabel(action.destination.serverId);
-      return `Install ${title} in ${dest}`;
+      if ("newRemote" in action.destination) return `Install ${title} in a new remote server`;
+      const replaced = replacedByInstall(view, action.cardId, action.destination.serverId);
+      return `Install ${title} in ${serverLabel(action.destination.serverId)}${replaced ? `, trashing ${titleOf(view, replaced)}` : ""}`;
     }
     case "use-ability": {
       const title = titleOf(view, action.cardId);
