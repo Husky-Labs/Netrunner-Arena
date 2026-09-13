@@ -711,9 +711,7 @@ checked against the code on 2026-09-13.
   no distinct interrupt/replacement window.
 - **§9.1:** the AI runs on the main thread; `packages/ai/src/worker.ts` exists but the app
   doesn't load it.
-- **§9.5:** the Normal-vs-Normal balance target isn't met (Runner wins 79.5% of 200 games;
-  `docs/AI_STATUS.md`), so neither is M6's exit test. CI runs the 200-game smoke sim; there's
-  no nightly 500-game job.
+- **§9.5:** CI runs the 200-game smoke sim; there's no nightly 500-game job.
 - **§10.2:** no IndexedDB image cache or preload toggle, so §14's "works offline after first
   load" holds only through the text fallback.
 - **§10.4:** no tutorial mode (so M7's exit test isn't fully met), no rules reference drawer,

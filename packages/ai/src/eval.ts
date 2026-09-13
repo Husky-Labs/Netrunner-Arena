@@ -19,6 +19,8 @@ export const WEIGHTS = {
   // Corp
   corpCardsInHq: 0.1,
   corpInstalledIce: 3,
+  /** Ice on Archives while no agenda is in it: it protects nothing yet. */
+  corpInstalledIceArchives: 1,
   corpRezzedIceRemote: 8,
   corpRezzedIceCentral: 4,
   corpSafeScoringRemote: 25,
@@ -80,10 +82,15 @@ function corpFeatures(view: PlayerView): number {
   score += view.corp.rd.length * WEIGHTS.corpRdSize;
   if (view.runner.tags > 0) score -= WEIGHTS.tagged; // a corp benefits from the runner being tagged
 
-  for (const server of Object.values(view.corp.servers)) {
+  const archivesHoldsAgenda = cardsFor(view, [...view.corp.archivesFaceUp, ...view.corp.archivesFaceDown]).some(
+    (c) => cardDef(c.code)?.typeCode === "agenda"
+  );
+  for (const [serverId, server] of Object.entries(view.corp.servers)) {
     const ice = cardsFor(view, server.ice);
     const rezzedCount = ice.filter((c) => c.rezzed).length;
-    score += ice.length * WEIGHTS.corpInstalledIce; // even unrezzed ice deters runs, just by existing
+    // Even unrezzed ice deters runs, just by existing. Archives' ice guards nothing unless an agenda is in there.
+    const iceWeight = serverId === "archives" && !archivesHoldsAgenda ? WEIGHTS.corpInstalledIceArchives : WEIGHTS.corpInstalledIce;
+    score += ice.length * iceWeight;
     score += rezzedCount * (server.kind === "remote" ? WEIGHTS.corpRezzedIceRemote : WEIGHTS.corpRezzedIceCentral);
     if (server.kind === "remote" && server.root.length > 0 && remoteIsSafe(view, ice)) {
       score += WEIGHTS.corpSafeScoringRemote;
