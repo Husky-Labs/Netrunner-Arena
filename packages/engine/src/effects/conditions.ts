@@ -31,6 +31,14 @@ export interface EffectContext {
    * virus counter", Clearinghouse's damage.
    */
   lastKnownCounters?: Counters;
+  /**
+   * Overrides `selfServerEqualsEventServer`'s live lookup of the source
+   * card's server with this fixed value — set only when resolving a
+   * `persistsIfTrashed` trigger (effects/triggers.ts), since by then the
+   * card has been trashed and is no longer installed anywhere to look up.
+   * See `RunState.persistentTriggers`.
+   */
+  frozenSelfServerId?: ServerId;
 }
 
 export function evaluateCondition(state: GameState, condition: Condition, context: EffectContext = {}): boolean {
@@ -77,6 +85,7 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       );
     }
     case "selfServerEqualsEventServer": {
+      if (context.frozenSelfServerId) return context.frozenSelfServerId === context.eventServerId;
       if (!context.selfId || !context.eventServerId) return false;
       return Object.entries(state.corp.servers).some(
         ([serverId, server]) =>

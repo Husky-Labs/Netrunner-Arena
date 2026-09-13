@@ -8,13 +8,12 @@ import type { CardScript } from "./types.js";
  * card while accessing it, this ability still applies for the remainder
  * of this run.)"
  *
- * Simplification: "Persistent" (the ability still firing even if this
- * card itself is trashed mid-access during the run) is not modeled — the
- * trigger only fires if AMAZE Amusements is still installed and rezzed
- * when the run ends, per the engine's normal active-card rules (spec
- * §6.6/CR §4.3.5). This only differs from the printed text in the narrow
- * case where the Runner deliberately trashes this exact card while
- * accessing it mid-run; see docs/RULES_QUESTIONS.md.
+ * `persistsIfTrashed` models "Persistent": if the Runner trashes this card
+ * while accessing it mid-run, `effects/triggers.ts`'s
+ * `recordPersistentTriggers` (called from phases/breach.ts at trash time)
+ * snapshots this trigger onto the run so it still fires when the run ends,
+ * even though the card is no longer installed/rezzed by then — see
+ * docs/RULES_QUESTIONS.md.
  */
 const amazeAmusements: CardScript = {
   code: asCardCode("30058"),
@@ -23,6 +22,7 @@ const amazeAmusements: CardScript = {
       window: "run-complete",
       matchEvent: { stoleAgenda: true },
       effect: { kind: "ifThen", condition: { kind: "selfServerEqualsEventServer" }, then: { kind: "giveTag", amount: 2 } },
+      persistsIfTrashed: true,
     },
   ],
 };

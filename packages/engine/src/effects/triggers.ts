@@ -2,6 +2,7 @@ import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState, PendingTrigger } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
+import type { PersistentTriggerRecord } from "../state/run.js";
 import type { Side } from "../state/side.js";
 import { updateCard } from "../state/zones.js";
 import { evaluateCondition, resolveEffect } from "./resolve.js";
@@ -38,7 +39,29 @@ function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId:
   });
 }
 
-/** Every triggered ability on an active card that responds to `event`, active player's side first (CR §9.12.1), then in card-id order. */
+/**
+ * `persistsIfTrashed` triggers recorded onto `RunState.persistentTriggers`
+ * (phases/breach.ts) and carried by `event` (phases/run.ts's "run-ends"
+ * puts them on the "run-complete" event) — their source card is no longer
+ * active, so these bypass `activeCardIds` entirely rather than being found
+ * by it.
+ */
+function persistentMatches(state: GameState, event: GameEvent): PendingTrigger[] {
+  const records = Array.isArray(event["persistentTriggers"]) ? (event["persistentTriggers"] as PersistentTriggerRecord[]) : [];
+  const matches: PendingTrigger[] = [];
+  for (const record of records) {
+    const card = state.cards[record.cardId];
+    if (!card) continue;
+    const trigger = getCardScript(card.code)?.triggers?.[record.triggerIndex];
+    if (!trigger || trigger.window !== event.kind) continue;
+    if (trigger.side && trigger.side !== record.owner) continue;
+    if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent, record.cardId)) continue;
+    matches.push({ event, cardId: record.cardId, owner: record.owner, triggerIndex: record.triggerIndex, bypassActiveCheck: true, frozenServerId: record.serverId });
+  }
+  return matches;
+}
+
+/** Every triggered ability on an active card that responds to `event`, active player's side first (CR §9.12.1), then in card-id order — plus any `persistsIfTrashed` triggers `event` carries for cards no longer active. */
 function matchingTriggers(state: GameState, event: GameEvent): PendingTrigger[] {
   const sideOrder: Side[] = state.turn.activePlayer === "corp" ? ["corp", "runner"] : ["runner", "corp"];
   const matches: PendingTrigger[] = [];
@@ -54,14 +77,37 @@ function matchingTriggers(state: GameState, event: GameEvent): PendingTrigger[] 
       });
     }
   }
+  matches.push(...persistentMatches(state, event));
   return matches;
+}
+
+/**
+ * Snapshots a trashed card's `persistsIfTrashed` triggers onto the current
+ * run (`RunState.persistentTriggers`) so they still fire at their window
+ * (e.g. "run-complete") even once the card is no longer active — the CR
+ * "Persistent" keyword. Called from phases/breach.ts wherever a card is
+ * trashed while being accessed. A no-op if there's no active run or the
+ * card has no such triggers.
+ */
+export function recordPersistentTriggers(state: GameState, cardId: InstanceId, owner: Side): GameState {
+  if (!state.run) return state;
+  const card = state.cards[cardId];
+  if (!card) return state;
+  const serverId = state.run.attackedServer;
+  const records: PersistentTriggerRecord[] = [];
+  (getCardScript(card.code)?.triggers ?? []).forEach((trigger, triggerIndex) => {
+    if (trigger.persistsIfTrashed) records.push({ cardId, owner, triggerIndex, serverId });
+  });
+  if (records.length === 0) return state;
+  return { ...state, run: { ...state.run, persistentTriggers: [...state.run.persistentTriggers, ...records] } };
 }
 
 /** Resolves one matched trigger, if it still applies: its card is still active, its once-per-turn use is unspent, its condition holds. */
 function resolveTrigger(state: GameState, pending: PendingTrigger): { state: GameState; events: GameEvent[] } | null {
   const { event, cardId, owner } = pending;
   const card = state.cards[cardId];
-  if (!card || !activeCardIds(state, owner).includes(cardId)) return null;
+  if (!card) return null;
+  if (!pending.bypassActiveCheck && !activeCardIds(state, owner).includes(cardId)) return null;
   const trigger = getCardScript(card.code)?.triggers?.[pending.triggerIndex];
   if (!trigger) return null;
   const usedFlag = `usedTrigger:${trigger.window}`;
@@ -75,6 +121,7 @@ function resolveTrigger(state: GameState, pending: PendingTrigger): { state: Gam
     ...(eventCardId ? { eventCardId } : {}),
     ...(eventServerId ? { eventServerId } : {}),
     ...(eventAccessCount !== undefined ? { eventAccessCount } : {}),
+    ...(pending.frozenServerId ? { frozenSelfServerId: pending.frozenServerId } : {}),
   };
   if (trigger.condition && !evaluateCondition(state, trigger.condition, context)) return null;
   const result = resolveEffect(state, trigger.effect, context);

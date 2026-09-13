@@ -1,5 +1,6 @@
 import type { Effect } from "../effects/types.js";
 import type { InstanceId, ServerId } from "./ids.js";
+import type { Side } from "./side.js";
 
 /**
  * Named phases, transcribed from CR §11.4 (Timing Structure of a Run):
@@ -49,6 +50,18 @@ export interface RunState {
   cannotStealOrTrashThisRun: boolean;
   /** Set while a subroutine's prompt is waiting to be answered: the index of the next subroutine on the encountered ice, so resolution picks up there afterward (phases/run.ts's `resumeSubroutines`). */
   subroutineResumeIndex: number | null;
+  /** "Persistent" triggers (CR keyword) recorded when their source card is trashed while being accessed this run (phases/breach.ts) — see `TriggeredAbility.persistsIfTrashed`. Carried onto the eventual triggering event so it still fires despite the card no longer being active. */
+  persistentTriggers: PersistentTriggerRecord[];
+}
+
+/** One `persistsIfTrashed` triggered ability snapshotted at the moment its source card was trashed mid-access — see `RunState.persistentTriggers`. */
+export interface PersistentTriggerRecord {
+  cardId: InstanceId;
+  owner: Side;
+  /** Index into the card script's `triggers`. */
+  triggerIndex: number;
+  /** The server the card was being accessed from when trashed — stands in for its (now nonexistent) install location for conditions like `selfServerEqualsEventServer`. */
+  serverId: ServerId;
 }
 
 /**

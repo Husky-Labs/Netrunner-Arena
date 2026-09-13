@@ -2,6 +2,7 @@ import { asCardCode, getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import { resolveEffect } from "../effects/resolve.js";
+import { recordPersistentTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Prompt } from "../state/prompt.js";
@@ -257,6 +258,7 @@ function payCarnivoreGripCost(
     events.push({ kind: "trashed", side: "runner", cardId: gripCardId, by: "runner" });
   }
   next = moveCard(next, accessedId, { kind: "archives", faceup: true });
+  next = recordPersistentTriggers(next, accessedId, "corp");
   events.push({ kind: "trashed", side: "corp", cardId: accessedId, by: "runner", whileAccessing: true });
   return continueBreach(next, events);
 }
@@ -284,6 +286,7 @@ export function resolveAccessTrashDecision(
     const trashCost = "trashCost" in def ? (def.trashCost ?? 0) : 0;
     next = { ...next, runner: { ...next.runner, credits: next.runner.credits - trashCost } };
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
+    next = recordPersistentTriggers(next, cardId, "corp");
     events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
   } else if (optionId === "trash-via-carnivore") {
     const carnivoreId = findUsableCarnivore(next)!;
