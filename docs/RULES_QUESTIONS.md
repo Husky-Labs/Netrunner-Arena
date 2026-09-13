@@ -279,27 +279,33 @@ Format per entry:
   the CR "Persistent" keyword, not special-cased to this one card.
 - **Status:** resolved (2026-09-13).
 
-## Ansel 1.0 / Brân 1.0's "may install ... from HQ or Archives" subroutines are no-ops
+## Ansel 1.0 / Brân 1.0's "may install ... from HQ or Archives" subroutines
 
-- **Where:** `packages/engine/src/cards/30038-ansel-1-0.ts`, `packages/engine/src/cards/30039-bran-1-0.ts`
+- **Where:** `packages/engine/src/cards/30038-ansel-1-0.ts`, `packages/engine/src/cards/30039-bran-1-0.ts`,
+  `packages/engine/src/effects/resolve.ts` (`hqOrArchives` pool; `install`
+  and `installIceInwardOfSelf` card actions),
+  `packages/engine/src/actions/installRules.ts` (`affordableCorpDestinations`, `placeCorpCard`)
 - **Rule:** Ansel 1.0: "You may install 1 card from HQ or Archives."
   Brân 1.0: "You may install 1 piece of ice from HQ or Archives directly
   inward from this ice, ignoring all costs."
-- **What we implemented:** neither is implemented — both subroutines
-  resolve as a no-op. Building a generic "Corp may install a card from a
-  choice of zones, for free, into a Corp-chosen destination (with, for
-  Brân, a specific array-position insertion)" primitive was judged
-  disproportionate to these two subroutines alone; every other "may
-  install" case scripted this session was Runner-side (installFreeFromGrip)
-  where the destination is always "the rig" and needs no server/position
-  choice — the Corp side is genuinely more complex (agenda/asset need a
-  remote root, ice needs a specific server and, for Brân, a specific
-  position within it).
-- **Why conservative:** under-delivers rather than installing into a
-  guessed-wrong server or position.
-- **Status:** open — would need a Corp-side counterpart to
-  `installFreeFromGrip`/`installFreeGripCard` (effects/resolve.ts) that
-  also handles destination-server choice and, for ice, insertion position.
+- **What we implemented:** both are `chooseCards` over HQ and Archives
+  (faceup and facedown) with a "Done" option. Ansel offers agendas, assets,
+  upgrades and ice. Once the Corp picks one, it picks a destination: any
+  place legal for that card type (CR §8.5.2: an agenda or asset only in a
+  remote without one, ice and upgrades in any server, or a new remote) that
+  it can pay the install cost for. Ansel doesn't waive costs, so ice pays
+  the install tax. When only one destination qualifies, the Corp isn't
+  asked. Brân offers only ice and puts it where Brân is, which pushes Brân
+  one position out; nothing is paid. When ice lands at or inward of the
+  run's position, `RunState.approachIndex` moves out with it. The run
+  stays at Brân and approaches the new ice after passing Brân. The ice's
+  remaining subroutines resolve after the install, or after "Done".
+- **Simplifications:** as with the install action, the Corp can't trash an
+  agenda or asset already in a remote's root to install over it (CR
+  §8.5.6), so that remote isn't offered. The destination prompt doesn't
+  name the card, because the Runner sees the prompt and the card may be
+  hidden from them.
+- **Status:** resolved.
 
 ## Bioroid ice's self-break ability (Ansel 1.0, Brân 1.0)
 

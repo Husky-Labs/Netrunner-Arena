@@ -8,11 +8,9 @@ import type { CardScript } from "./types.js";
  * directly inward from this ice, ignoring all costs. Subroutine End the
  * run. Subroutine End the run."
  *
- * The first subroutine ("may install 1 piece of ice... directly inward...
- * ignoring all costs") is not implemented — it needs both the Corp's full
- * install logic and a specific array-position insertion, on top of the
- * same "may install" complexity noted on Ansel 1.0; documented no-op (see
- * docs/RULES_QUESTIONS.md).
+ * The Corp may choose a piece of ice from HQ or Archives; it goes in
+ * directly inward of Brân for free. The run keeps its place at Brân, so
+ * if it gets past Brân the Runner approaches the new ice next.
  */
 const bran10: CardScript = {
   code: asCardCode("30039"),
@@ -20,7 +18,15 @@ const bran10: CardScript = {
   subroutines: [
     {
       text: "You may install 1 piece of ice from HQ or Archives directly inward from this ice, ignoring all costs.",
-      effect: { kind: "sequence", effects: [] },
+      effect: {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "hqOrArchives", cardTypes: ["ice"] },
+        action: { kind: "installIceInwardOfSelf" },
+        count: 1,
+        optional: true,
+        text: "Brân 1.0: you may install a piece of ice from HQ or Archives inward of Brân",
+      },
     },
     { text: "End the run.", effect: { kind: "endTheRun" } },
     { text: "End the run.", effect: { kind: "endTheRun" } },

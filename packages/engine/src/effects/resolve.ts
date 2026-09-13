@@ -1,7 +1,14 @@
 import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
-import { breaksConsoleLimit, hasMemoryFor, installCost, payRunnerInstallCredits } from "../actions/installRules.js";
+import {
+  affordableCorpDestinations,
+  breaksConsoleLimit,
+  hasMemoryFor,
+  installCost,
+  payRunnerInstallCredits,
+  placeCorpCard,
+} from "../actions/installRules.js";
 import type { GameEvent } from "../actions/types.js";
 import { getCardScript } from "../cards/registry.js";
 import { ownerOfZone, type Counters, type ZoneRef } from "../state/card.js";
@@ -64,7 +71,28 @@ function cardPool(state: GameState, pool: CardPool, context: EffectContext): Ins
       return Object.values(state.corp.servers)
         .flatMap((s) => s.ice)
         .filter((id) => id !== pool.excludeId && (!pool.unrezzedOnly || !state.cards[id]!.rezzed));
+    case "hqOrArchives": {
+      const ids = [...state.corp.hq.filter((id) => id !== context.selfId), ...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
+      const types: readonly string[] | undefined = pool.cardTypes;
+      return types ? ids.filter((id) => types.includes(getCard(state.cards[id]!.code).typeCode)) : ids;
+    }
   }
+}
+
+/** A server as prompts name it: "HQ", "R&D", "Archives", "Remote 1". */
+function serverName(serverId: ServerId): string {
+  if (serverId === "hq") return "HQ";
+  if (serverId === "rd") return "R&D";
+  if (serverId === "archives") return "Archives";
+  return `Remote ${Number(serverId.slice("remote-".length)) + 1}`;
+}
+
+/** Resolves a just-installed card's own on-install effect, if it has one, after the install's `events`. */
+function resolveOnInstall(state: GameState, cardId: InstanceId, events: GameEvent[]): { state: GameState; events: GameEvent[] } {
+  const onInstall = getCardScript(state.cards[cardId]!.code)?.onInstall;
+  if (!onInstall) return { state, events };
+  const result = resolveEffect(state, onInstall, { selfId: cardId });
+  return { state: result.state, events: [...events, ...result.events] };
 }
 
 function iceLocation(state: GameState, iceId: InstanceId): { serverId: ServerId; index: number } | null {
@@ -364,6 +392,33 @@ export function resolveEffect(
           );
         case "swapIceWith":
           return { state: swapIce(state, action.iceId, effect.cardId), events: [{ kind: "ice-swapped", cardIds: [action.iceId, effect.cardId] }] };
+        case "install": {
+          const options = affordableCorpDestinations(state, card.code).map((destination) => {
+            const cost = installCost(state, card.code, destination);
+            const place = "newRemote" in destination ? "a new remote server" : serverName(destination.serverId);
+            return {
+              id: "newRemote" in destination ? "new-remote" : destination.serverId,
+              label: `Install in ${place}${cost > 0 ? ` (${cost}c)` : ""}`,
+              effect: { kind: "applyCardAction" as const, cardId: effect.cardId, action: { kind: "installTo" as const, destination }, side: effect.side },
+            };
+          });
+          if (options.length === 0) return { state, events: [] };
+          if (options.length === 1) return resolveEffect(state, options[0]!.effect, context);
+          // Not naming the card: the Runner sees this prompt too, and the card may be hidden from them.
+          return resolveEffect(state, { kind: "choice", side: effect.side, options, text: "Choose where to install the card" }, context);
+        }
+        case "installTo": {
+          const paid = gainCredits(state, "corp", -installCost(state, card.code, action.destination));
+          const placed = placeCorpCard(paid, effect.cardId, action.destination);
+          return resolveOnInstall(placed.state, effect.cardId, placed.events);
+        }
+        case "installIceInwardOfSelf": {
+          // "Directly inward from this ice" is the source ice's own position; it moves one out.
+          const self = context.selfId ? iceLocation(state, context.selfId) : null;
+          if (!self || getCard(card.code).typeCode !== "ice") return { state, events: [] };
+          const placed = placeCorpCard(state, effect.cardId, { serverId: self.serverId }, self.index);
+          return resolveOnInstall(placed.state, effect.cardId, placed.events);
+        }
       }
       break;
     }
@@ -475,14 +530,8 @@ export function resolveEffect(
       // moveCard() takes care of the memory the program uses.
       let next = payRunnerInstallCredits(state, card.code);
       next = moveCard(next, effect.cardId, { kind: "rig-program" });
-      const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: effect.cardId }];
-      const onInstall = getCardScript(card.code)?.onInstall;
-      if (onInstall) {
-        const result = resolveEffect(next, onInstall, { selfId: effect.cardId });
-        next = result.state;
-        events.push(...result.events);
-      }
-      return { state: shuffleStack(next), events };
+      const installed = resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
+      return { state: shuffleStack(installed.state), events: installed.events };
     }
     case "addStackCardToGrip": {
       if (!state.cards[effect.cardId]) return { state, events: [] };
@@ -518,14 +567,7 @@ export function resolveEffect(
       // moveCard() takes care of the memory a program uses.
       let next = payRunnerInstallCredits(state, card.code);
       next = moveCard(next, effect.cardId, { kind: zoneKind });
-      const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: effect.cardId }];
-      const onInstall = getCardScript(card.code)?.onInstall;
-      if (onInstall) {
-        const result = resolveEffect(next, onInstall, { selfId: effect.cardId });
-        next = result.state;
-        events.push(...result.events);
-      }
-      return { state: next, events };
+      return resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
     }
     case "runEffect": {
       let targets: ServerId[];

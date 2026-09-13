@@ -8,14 +8,10 @@ import type { CardScript } from "./types.js";
  * may install 1 card from HQ or Archives. Subroutine The Runner cannot
  * steal or trash Corp cards for the remainder of this run."
  *
- * The Corp chooses which Runner card to trash; the remaining subroutines
- * resolve once it has. The second subroutine ("may install 1 card from HQ
- * or Archives") is not implemented — replicating the Corp's full
- * install-destination logic (agenda/asset needs a remote root, ice needs a
- * server, upgrade needs a server) generically for a "may" effect was judged
- * disproportionate to this one subroutine; it's a documented no-op
- * (conservative: under-delivers rather than installing into a wrong/illegal
- * spot). See docs/RULES_QUESTIONS.md.
+ * The Corp chooses which Runner card to trash. For the install it may
+ * choose an agenda, asset, upgrade or piece of ice from HQ or Archives,
+ * then where it goes among the legal destinations it can pay the install
+ * cost for. The remaining subroutines resolve once it has.
  */
 const ansel10: CardScript = {
   code: asCardCode("30038"),
@@ -32,7 +28,18 @@ const ansel10: CardScript = {
         text: "Ansel 1.0: choose an installed Runner card to trash",
       },
     },
-    { text: "You may install 1 card from HQ or Archives.", effect: { kind: "sequence", effects: [] } },
+    {
+      text: "You may install 1 card from HQ or Archives.",
+      effect: {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "hqOrArchives", cardTypes: ["agenda", "asset", "upgrade", "ice"] },
+        action: { kind: "install" },
+        count: 1,
+        optional: true,
+        text: "Ansel 1.0: you may install a card from HQ or Archives",
+      },
+    },
     { text: "The Runner cannot steal or trash Corp cards for the remainder of this run.", effect: { kind: "preventStealAndTrashForRun" } },
   ],
 };
