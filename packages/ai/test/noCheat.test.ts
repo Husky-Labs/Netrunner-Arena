@@ -1,7 +1,21 @@
 import type { CardCode } from "@netrunner/data";
-import { allocateInstanceId, apply, legalActions, newCardInstance, seedRng, type GameState, type InstanceId, type Side } from "@netrunner/engine";
+import {
+  allocateInstanceId,
+  apply,
+  legalActions,
+  moveCard,
+  newCardInstance,
+  seedRng,
+  view,
+  type GameState,
+  type InstallDestination,
+  type InstanceId,
+  type ServerId,
+  type Side,
+} from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { chooseGameAction } from "../src/index.js";
+import { corpBeliefState, runnerReplyLoss } from "../src/policy/corpSearch.js";
 import { baselineGame, decidingSide, CORP_POOL, RUNNER_POOL } from "./helpers/testGame.js";
 
 /**
@@ -51,6 +65,44 @@ describe("no-cheat invariance (spec §9.1/§9.3): the bot's chosen action must n
 
     const afterMutation = chooseGameAction(mutated, side, mutatedActions, "normal", seedRng(42));
     expect(afterMutation.action).toEqual(baseline.action);
+  });
+
+  it("Corp's shallow search reads the Runner's reply from a belief state: the Runner's hidden cards and the game's RNG don't change it", () => {
+    // A remote the search has to play a run against: an agenda behind Palisade, with Cleaver (it breaks barriers) in the Runner's rig.
+    let state = baselineGame();
+    const fromDeck = (code: string, zones: readonly InstanceId[]) => zones.find((id) => state.cards[id]!.code === code)!;
+    const install = (cardId: InstanceId, destination: InstallDestination) => {
+      state = moveCard(state, cardId, { kind: "hq" });
+      let result = apply(state, { type: "click-install", cardId, destination });
+      if (result.state.pendingPrompt) result = apply(result.state, { type: "resolve-prompt", optionId: "done" }); // trash nothing already in the server
+      expect(result.error).toBeUndefined();
+      state = result.state;
+    };
+    install(fromDeck("30072", [...state.corp.hq, ...state.corp.rd]), { newRemote: true });
+    const remoteId = Object.keys(state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
+    install(fromDeck("30036", [...state.corp.hq, ...state.corp.rd]), { serverId: remoteId });
+    state = moveCard(state, fromDeck("30006", [...state.runner.grip, ...state.runner.stack]), { kind: "rig-program" });
+    expect(decidingSide(state)).toBe("corp");
+    const actions = legalActions(state, "corp");
+    expect(actions.some((a) => a.type === "click-advance")).toBe(true); // a decision the search covers
+
+    const loss = runnerReplyLoss(state);
+    expect(loss).toBeGreaterThan(0);
+    const belief = corpBeliefState(view(state, "corp"));
+    expect(new Set(state.runner.grip.map((id) => belief.cards[id]!.code)).size).toBe(1); // every hidden card is the same stand-in
+    const baseline = chooseGameAction(state, "corp", actions, "normal", seedRng(42));
+
+    const replacementCode = RUNNER_POOL[RUNNER_POOL.length - 1]!;
+    const gripSwap = replaceZoneContents(state, state.runner.grip, replacementCode);
+    const stackSwap = replaceZoneContents(gripSwap.state, gripSwap.state.runner.stack, replacementCode);
+    const mutated: GameState = {
+      ...stackSwap.state,
+      rng: seedRng(987654),
+      runner: { ...stackSwap.state.runner, grip: gripSwap.newIds, stack: stackSwap.newIds },
+    };
+    expect(legalActions(mutated, "corp")).toEqual(actions);
+    expect(runnerReplyLoss(mutated)).toBe(loss);
+    expect(chooseGameAction(mutated, "corp", actions, "normal", seedRng(42)).action).toEqual(baseline.action);
   });
 
   it("Runner's decision is unchanged when the Corp's HQ and R&D are swapped for different cards", () => {

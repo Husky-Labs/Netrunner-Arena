@@ -2,9 +2,10 @@ import { getCard, type CardCode } from "@netrunner/data";
 import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js";
 import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
+import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import {
   apply,
-  getCardScript,
+  isRemoteId,
   view,
   type Action,
   type Effect,
@@ -16,9 +17,10 @@ import {
 } from "@netrunner/engine";
 
 /**
- * Corp policy (spec §9.3): layers one explicit tactical gate on top of the
- * generic 1-ply evaluator — "never install an agenda in an unprotected
- * remote unless it can be scored this turn." A relaxed version of this gate
+ * Corp policy (spec §9.3): tactical gates on top of the generic 1-ply
+ * evaluator, and at Normal and Hard a shallow search at the decisions that
+ * need it (`replyBonus`, corpSearch.ts). The first gate: "never install an
+ * agenda in an unprotected remote unless it can be scored this turn." A relaxed version of this gate
  * (only vetoing a naked install with zero clicks left to follow up with
  * ice) was tried and measured via the bot-vs-bot sim harness: it made Corp's
  * win rate *worse* (14% → 8% over 50 games at Normal/Normal, seed 1),
@@ -53,21 +55,6 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   const clicksAfterInstall = state.corp.clicks - 1;
   const canFastAdvance = clicksAfterInstall >= advancementNeeded + 1 && state.corp.credits >= advancementNeeded;
   return !canFastAdvance;
-}
-
-/**
- * As the Runner approaches a server, the rez of an upgrade there that acts
- * on that approach (Manegarm Skunkworks, Anoetic Void). To the evaluator a
- * rez is only spent credits: the trigger that pays for it fires after this
- * decision, out of a 1-ply lookahead's sight.
- */
-function approachTriggerRez(state: GameState, actions: readonly Action[]): Action | null {
-  if (state.run?.phase !== "approach-server") return null;
-  return (
-    actions.find(
-      (a) => a.type === "rez" && (getCardScript(state.cards[a.cardId]!.code)?.triggers ?? []).some((t) => t.window === "approached-server")
-    ) ?? null
-  );
 }
 
 type EffectOption = { id: string; effect?: Effect };
@@ -111,6 +98,24 @@ function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean
 }
 
 /**
+ * Discarding an agenda to hand size, which hands it to the Runner in
+ * Archives. Every card left in HQ looks the same to the evaluator, so
+ * without this the discard is a coin flip.
+ */
+function discardsAgenda(corpView: PlayerView, action: Action): boolean {
+  if (corpView.pendingPrompt?.kind !== "discard-to-hand-size" || action.type !== "resolve-prompt") return false;
+  const code = corpView.cards[action.optionId as InstanceId]?.code;
+  return !!code && getCard(code as CardCode).typeCode === "agenda";
+}
+
+/** The state after the bot answers an install's trash prompt with Done, or `state` itself when no such prompt is up. */
+function finishInstall(state: GameState): GameState {
+  if (!isInstallTrashPrompt(view(state, "corp"))) return state;
+  const finished = apply(state, { type: "resolve-prompt", optionId: "done" });
+  return finished.error ? state : finished.state;
+}
+
+/**
  * An install into a server with cards in it stops at the trash prompt, before
  * the install cost is paid. Scored as it stands, installing ice over other
  * ice would look free; this scores it as the bot finishes it, trashing nothing.
@@ -119,14 +124,39 @@ function finishedInstallBonus(difficulty: Difficulty): ScoreBonus {
   const score = (state: GameState) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(state, "corp"), "corp");
   return (action, result) => {
     if (action.type !== "click-install" && action.type !== "resolve-prompt") return 0;
-    if (!isInstallTrashPrompt(view(result.state, "corp"))) return 0;
-    const finished = apply(result.state, { type: "resolve-prompt", optionId: "done" });
-    return finished.error ? 0 : score(finished.state) - score(result.state);
+    const finished = finishInstall(result.state);
+    return finished === result.state ? 0 : score(finished) - score(result.state);
+  };
+}
+
+/** The decisions worth a look at the Runner's reply: an install into a remote, an advance, a score. */
+function isSearched(action: Action): boolean {
+  if (action.type === "click-advance" || action.type === "score") return true;
+  if (action.type !== "click-install" || !action.destination) return false;
+  return "newRemote" in action.destination || isRemoteId(action.destination.serverId);
+}
+
+/**
+ * On an action-phase decision that offers a searched action (Normal and
+ * Hard), charges each candidate what the Runner's likely reply would take
+ * (corpSearch.ts). A searched candidate is charged for the state it leaves;
+ * any other is charged for the state as it stands, so it stays 1-ply.
+ */
+function replyBonus(state: GameState, candidates: readonly Action[], difficulty: Difficulty): ScoreBonus | null {
+  if (difficulty === "easy" || state.run || state.pendingPrompt || state.turn.phase !== "corp-action") return null;
+  if (!candidates.some(isSearched)) return null;
+  const cache: ReplyCache = new Map();
+  let standing: number | null = null;
+  return (action, result) => {
+    if (isSearched(action)) return -runnerReplyLoss(finishInstall(result.state), cache);
+    standing ??= runnerReplyLoss(state, cache);
+    return -standing;
   };
 }
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
-  const rez = approachTriggerRez(state, actions);
+  // Easy rezzes only the approach-triggered upgrades; ice it leaves to the evaluator.
+  const rez = rezOnApproach(state, actions, difficulty !== "easy");
   if (rez) return { action: rez, botRng };
   const corpView = view(state, "corp");
   // Trash nothing more when installing. Trashing ice to lower an ice install
@@ -135,9 +165,12 @@ export function chooseCorpAction(state: GameState, actions: readonly Action[], d
     const done = actions.find((a) => a.type === "resolve-prompt" && a.optionId === "done");
     if (done) return { action: done, botRng };
   }
-  const keeping = actions.filter((a) => !replacesCardWorthKeeping(corpView, a));
+  const keeping = actions.filter((a) => !replacesCardWorthKeeping(corpView, a) && !discardsAgenda(corpView, a));
   const kept = keeping.length > 0 ? keeping : actions;
   const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : kept;
-  return genericChooseAction(state, "corp", candidates, difficulty, botRng, finishedInstallBonus(difficulty));
+  const finished = finishedInstallBonus(difficulty);
+  const reply = replyBonus(state, candidates, difficulty);
+  const bonus: ScoreBonus = reply ? (action, result) => finished(action, result) + reply(action, result) : finished;
+  return genericChooseAction(state, "corp", candidates, difficulty, botRng, bonus);
 }
