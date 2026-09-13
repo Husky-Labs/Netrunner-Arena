@@ -13,17 +13,18 @@ import { expect, test, type Page } from "@playwright/test";
  * Servers are columns on the table with a small "Run" button each, whose
  * accessible name is still "Run on X" (a real `<button>` rather than the
  * column itself — see ServerTile.tsx's own comment on why). The full log
- * lives in a `HistoryDrawer`, opened from the table's corner menu. The
- * opponent's actions surface as toasts, but the human's own (turn-begins,
- * draw, run-ends/complete) never do, so those are checked in the drawer.
+ * lives in a `HistoryDrawer`, opened by the History button beside the ⚙
+ * menu. The opponent's actions surface as toasts, but the human's own
+ * (turn-begins, draw, run-ends/complete) never do, so those are checked in
+ * the drawer.
  *
  * Button names this test relies on are kept deliberately unique: the Stack
  * pile and credit badge are shortcuts for "Draw 1 card"/"Gain 1 [credit]"
  * but are named for the pile/credits instead, so `getByRole` stays strict.
+ * Only the one button is named "History"; the drawer's own title is plain text.
  */
 async function openHistory(page: Page) {
-  await page.getByRole("button", { name: "Game menu" }).click();
-  await page.getByRole("button", { name: "History" }).click();
+  await page.getByRole("button", { name: "History", exact: true }).click();
 }
 
 test("play as Runner: draw, run into an encounter, resolve it, and see the log/board update", async ({ page }) => {

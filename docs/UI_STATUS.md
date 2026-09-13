@@ -12,7 +12,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## The table
 
-- **Top band:** the opponent's avatar, their hand peeking in face down (`HandPeek`), and the ⚙ menu (`TableMenu`: History, Rewind to start of turn, Quit).
+- **Top band:** the opponent's avatar, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of turn, Quit).
 - **Corp half** (`ServerRow` → `ServerTile`): each server is a column: remotes, then HQ, R&D, Archives. Root cards and the central piles sit at the Corp's edge, ice lies sideways stacking toward the Runner, and a Run button sits at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources as labeled groups on one row.
 - **Bottom band:** your avatar, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.
@@ -53,5 +53,5 @@ One default deck per side (`lib/deck.ts`), filled round-robin from the pool with
 ## Testing
 
 - Unit tests for `lib/` (labels, actionMatch, runBeats, tableLayout, tokens) run with `pnpm test`.
-- `pnpm --filter @netrunner/web run e2e`: a Playwright smoke test at a fixed seed (home → run → ice encounter → resolve, and History through the menu). Also runs in CI.
+- `pnpm --filter @netrunner/web run e2e`: a Playwright smoke test at a fixed seed (home → run → ice encounter → resolve, and the History drawer). Also runs in CI.
 - Not regularly exercised: Easy and Hard difficulty.
