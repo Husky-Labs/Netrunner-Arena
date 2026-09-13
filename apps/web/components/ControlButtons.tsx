@@ -1,7 +1,7 @@
 "use client";
 
 import type { Side } from "@netrunner/engine";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
 
 /** The buttons `TurnControls` and `EncounterStage`'s run controls are made of. They size to their content; a column that wants them full width stretches them. */
 export function SmallButton({ children, onClick, danger = false }: { children: ReactNode; onClick: () => void; danger?: boolean }) {
@@ -18,8 +18,8 @@ export function SmallButton({ children, onClick, danger = false }: { children: R
   );
 }
 
-/** Hover and focus handlers passed through to the button, so `ActionMenu` can mark the card an action lands on. */
-type PreviewHandlers = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onMouseEnter" | "onMouseLeave" | "onFocus" | "onBlur">;
+/** Passed through to the button: hover and focus handlers, so `ActionMenu` can mark the card an action lands on, and the state of a list the button opens. */
+type PassThrough = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onMouseEnter" | "onMouseLeave" | "onFocus" | "onBlur" | "aria-expanded" | "aria-controls">;
 
 const BIG_BUTTON_TONES: Record<Side | "accent", string> = {
   accent: "border-accent bg-accent/20 text-accent shadow-[0_0_18px_rgba(255,200,87,0.35)] hover:bg-accent/30",
@@ -35,22 +35,22 @@ export function BigButton({
   ariaLabel,
   onClick,
   className = "",
-  ...handlers
+  ...passThrough
 }: {
   tone: Side | "accent";
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
-} & PreviewHandlers) {
+} & PassThrough) {
   return (
     <button
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
       className={`focus-ring flex flex-col items-center rounded-full border-2 px-4 py-2.5 font-bold uppercase tracking-wider backdrop-blur-sm transition-colors ${BIG_BUTTON_TONES[tone]} ${className}`}
-      {...handlers}
+      {...passThrough}
     >
       <span className="text-sm leading-none">{title}</span>
       {detail && <span className="mt-1 text-[9px] font-normal normal-case leading-none tracking-normal opacity-80">{detail}</span>}
@@ -58,26 +58,26 @@ export function BigButton({
   );
 }
 
-/** One of several equal choices, full width and smaller than `BigButton`, in its accent tone. Title and detail share a row so a long list (every place an ice can go) stays short. */
+/** One of several equal choices, full width and smaller than `BigButton`, in its accent tone. Title and detail share a row so the column stays short. */
 export function ChoiceButton({
   title,
   detail,
   ariaLabel,
   onClick,
-  ...handlers
+  ...passThrough
 }: {
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
   onClick: () => void;
-} & PreviewHandlers) {
+} & PassThrough) {
   return (
     <button
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
       className="focus-ring flex w-full flex-shrink-0 items-baseline justify-between gap-3 rounded-md border border-accent bg-accent/15 px-3 py-1.5 text-left text-accent transition-colors hover:bg-accent/30"
-      {...handlers}
+      {...passThrough}
     >
       <span className="text-xs font-bold uppercase tracking-wider">{title}</span>
       {detail && <span className="text-right text-[11px] opacity-80">{detail}</span>}

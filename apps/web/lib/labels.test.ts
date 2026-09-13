@@ -1,6 +1,14 @@
 import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessedTrashCost, cardActionLabel, describeAction, describeEvent, runnerCreditsLabel } from "./labels";
+import {
+  accessedTrashCost,
+  cardActionLabel,
+  describeAction,
+  describeEvent,
+  installChoiceLabel,
+  installMenuDetail,
+  runnerCreditsLabel,
+} from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
 
@@ -134,6 +142,19 @@ describe("card menu button labels", () => {
   it("shows just the price for a card with one place to go, and nothing when the price isn't known", () => {
     expect(cardActionLabel(view, { type: "click-install", cardId: TELEWORK }, 1)).toEqual({ title: "Install", detail: "1c" });
     expect(cardActionLabel(view, { type: "click-install", cardId: TELEWORK }, null)).toEqual({ title: "Install", detail: undefined });
+  });
+
+  it("leads each place in the install list with where the card goes", () => {
+    expect(installChoiceLabel(view, { type: "click-install", cardId: ICE, destination: { serverId: "hq" } })).toBe("HQ");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: ICE, destination: { newRemote: true } })).toBe("New remote");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } })).toBe("Remote 1, trashing Nico Campaign");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: TROJAN, hostTarget: INNER })).toBe("Unrezzed ice (HQ, 2nd from outside)");
+  });
+
+  it("sums up the install list on its button: how many places and their price range", () => {
+    expect(installMenuDetail([0, 0, 0, 0, 0])).toBe("5 places · free");
+    expect(installMenuDetail([0, 1, 2])).toBe("3 places · 0–2c");
+    expect(installMenuDetail([null, null, null])).toBe("3 places");
   });
 
   it("gives a rez its cost and an ability its text and costs", () => {

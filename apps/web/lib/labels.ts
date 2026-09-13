@@ -174,6 +174,32 @@ function installPlace(view: PlayerView, action: Extract<Action, { type: "click-i
   return `${preposition} ${serverLabel(action.destination.serverId)}${replaced ? `, trashing ${titleOf(view, replaced)}` : ""}`;
 }
 
+/**
+ * One place in a card menu's install list, leading with where the card goes
+ * since the button that opened the list already says Install: "HQ", "New
+ * remote", "Remote 1, trashing Nico Campaign", "Unrezzed ice (HQ, outermost)".
+ */
+export function installChoiceLabel(view: PlayerView, action: Extract<Action, { type: "click-install" }>): string {
+  if (action.hostTarget) {
+    const host = hostIceLabel(view, action.hostTarget);
+    return host.charAt(0).toUpperCase() + host.slice(1);
+  }
+  if (!action.destination) return titleOf(view, action.cardId);
+  if ("newRemote" in action.destination) return "New remote";
+  const replaced = replacedByInstall(view, action.cardId, action.destination.serverId);
+  return `${serverLabel(action.destination.serverId)}${replaced ? `, trashing ${titleOf(view, replaced)}` : ""}`;
+}
+
+/** The detail under the button that opens an install list: how many places, and what they cost ("5 places · free", "3 places · 0–2c"). Unknown prices are left out. */
+export function installMenuDetail(prices: readonly (number | null)[]): string {
+  const places = `${prices.length} place${prices.length === 1 ? "" : "s"}`;
+  const known = prices.filter((price): price is number => price !== null);
+  if (known.length === 0) return places;
+  const low = Math.min(...known);
+  const high = Math.max(...known);
+  return `${places} · ${low === high ? priceLabel(low) : `${low}–${high}c`}`;
+}
+
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
 export function describeAction(view: PlayerView, action: Action): string {
   switch (action.type) {
