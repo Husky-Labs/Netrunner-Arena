@@ -3,6 +3,7 @@ import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
 import {
   affordableCorpDestinations,
+  agendaOrAssetInRoot,
   breaksConsoleLimit,
   hasMemoryFor,
   installCost,
@@ -71,6 +72,12 @@ function cardPool(state: GameState, pool: CardPool, context: EffectContext): Ins
       return Object.values(state.corp.servers)
         .flatMap((s) => s.ice)
         .filter((id) => id !== pool.excludeId && (!pool.unrezzedOnly || !state.cards[id]!.rezzed));
+    case "selfServer": {
+      const zone = context.selfId ? state.cards[context.selfId]?.zone : undefined;
+      if (!zone || (zone.kind !== "server-ice" && zone.kind !== "server-root")) return [];
+      const server = state.corp.servers[zone.serverId];
+      return server ? [...server.root, ...server.ice].filter((id) => id !== context.selfId) : [];
+    }
     case "hqOrArchives": {
       const ids = [...state.corp.hq.filter((id) => id !== context.selfId), ...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
       const types: readonly string[] | undefined = pool.cardTypes;
@@ -352,8 +359,8 @@ export function resolveEffect(
       switch (action.kind) {
         case "trash": {
           const owner = ownerOfZone(card.zone);
-          // A card the Runner never saw stays unseen in Archives.
-          const unseen = card.zone.kind === "hq" || card.zone.kind === "rd";
+          // A card the Runner never saw stays unseen in Archives: one from HQ or R&D, or an unrezzed installed one.
+          const unseen = card.zone.kind === "hq" || card.zone.kind === "rd" || (INSTALLED_ZONE_KINDS.has(card.zone.kind) && !card.rezzed);
           const discard: ZoneRef = owner === "corp" ? { kind: "archives", faceup: !unseen } : { kind: "heap" };
           return {
             state: moveCard(state, effect.cardId, discard),
@@ -393,12 +400,14 @@ export function resolveEffect(
         case "swapIceWith":
           return { state: swapIce(state, action.iceId, effect.cardId), events: [{ kind: "ice-swapped", cardIds: [action.iceId, effect.cardId] }] };
         case "install": {
+          const replaces = ["agenda", "asset"].includes(getCard(card.code).typeCode);
           const options = affordableCorpDestinations(state, card.code).map((destination) => {
             const cost = installCost(state, card.code, destination);
             const place = "newRemote" in destination ? "a new remote server" : serverName(destination.serverId);
+            const replacing = replaces && "serverId" in destination && agendaOrAssetInRoot(state, destination.serverId) ? ", trashing its agenda or asset" : "";
             return {
               id: "newRemote" in destination ? "new-remote" : destination.serverId,
-              label: `Install in ${place}${cost > 0 ? ` (${cost}c)` : ""}`,
+              label: `Install in ${place}${cost > 0 ? ` (${cost}c)` : ""}${replacing}`,
               effect: { kind: "applyCardAction" as const, cardId: effect.cardId, action: { kind: "installTo" as const, destination }, side: effect.side },
             };
           });
@@ -408,9 +417,46 @@ export function resolveEffect(
           return resolveEffect(state, { kind: "choice", side: effect.side, options, text: "Choose where to install the card" }, context);
         }
         case "installTo": {
-          const paid = gainCredits(state, "corp", -installCost(state, card.code, action.destination));
-          const placed = placeCorpCard(paid, effect.cardId, action.destination);
-          return resolveOnInstall(placed.state, effect.cardId, placed.events);
+          // CR §8.5.6: the Corp may first trash cards already installed in
+          // the server, and must trash the agenda or asset in a remote's root
+          // to install another there. The card is placed before that choice,
+          // so a remote emptied by it isn't destroyed and the table shows
+          // where the card is going; the install cost and on-install effect
+          // wait until the trashing is done (`finishCorpInstall`).
+          const destination = action.destination;
+          const replaced =
+            "serverId" in destination && ["agenda", "asset"].includes(getCard(card.code).typeCode)
+              ? agendaOrAssetInRoot(state, destination.serverId)
+              : null;
+          const placed = placeCorpCard(state, effect.cardId, destination);
+          let next = placed.state;
+          const events = [...placed.events];
+          if (replaced) {
+            const trashed = resolveEffect(next, { kind: "applyCardAction", cardId: replaced, action: { kind: "trash" }, side: effect.side });
+            next = trashed.state;
+            events.push(...trashed.events);
+          }
+          const installContext: EffectContext = {
+            selfId: effect.cardId,
+            ...(context.midSubroutineResolution ? { midSubroutineResolution: true } : {}),
+          };
+          const zone = next.cards[effect.cardId]!.zone;
+          const server = zone.kind === "server-ice" || zone.kind === "server-root" ? serverName(zone.serverId) : "the server";
+          const chosen = resolveEffect(
+            next,
+            {
+              kind: "chooseCards",
+              side: effect.side,
+              pool: { zone: "selfServer" },
+              action: { kind: "trash" },
+              count: cardPool(next, { zone: "selfServer" }, installContext).length,
+              optional: true,
+              text: `Installing in ${server}: you may trash cards already there first`,
+              afterwards: { kind: "finishCorpInstall" },
+            },
+            installContext
+          );
+          return { state: chosen.state, events: [...events, ...chosen.events] };
         }
         case "installIceInwardOfSelf": {
           // "Directly inward from this ice" is the source ice's own position; it moves one out.
@@ -421,6 +467,13 @@ export function resolveEffect(
         }
       }
       break;
+    }
+    case "finishCorpInstall": {
+      const card = context.selfId ? state.cards[context.selfId] : undefined;
+      if (!card) return { state, events: [] };
+      // Ice pays 1 for each other piece of ice protecting its server, counted after any trashing.
+      const cost = card.zone.kind === "server-ice" ? state.corp.servers[card.zone.serverId]!.ice.length - 1 : 0;
+      return resolveOnInstall(gainCredits(state, "corp", -cost), context.selfId!, []);
     }
     case "sequence": {
       let current = state;

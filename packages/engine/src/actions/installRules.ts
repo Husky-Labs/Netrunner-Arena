@@ -80,13 +80,12 @@ export function breaksConsoleLimit(state: GameState, cardCode: CardCode): boolea
   return state.runner.rig.hardware.some((id) => getCard(state.cards[id]!.code).subtypes.includes("Console"));
 }
 
-// NOT YET IMPLEMENTED: CR §8.5.6 lets the Corp optionally trash cards
-// already in a root before installing over them. Without it, installing a
-// second agenda or asset into a remote that already holds one is refused
-// outright (see corpDestinationViolation) rather than offering to trash the old card.
-
-/** The agenda or asset already in `serverId`'s root, if any — a remote holds at most one (CR §8.5.2b). */
-function agendaOrAssetInRoot(state: GameState, serverId: ServerId): InstanceId | null {
+/**
+ * The agenda or asset already in `serverId`'s root, if any. A remote holds
+ * at most one (CR §8.5.2b), so installing another agenda or asset there
+ * trashes it (CR §8.5.6; see `installTo` in effects/resolve.ts).
+ */
+export function agendaOrAssetInRoot(state: GameState, serverId: ServerId): InstanceId | null {
   const root = state.corp.servers[serverId]?.root ?? [];
   return root.find((id) => ["agenda", "asset"].includes(getCard(state.cards[id]!.code).typeCode)) ?? null;
 }
@@ -97,18 +96,13 @@ export function corpDestinationViolation(state: GameState, cardCode: CardCode, d
   const server = state.corp.servers[destination.serverId];
   if (!server) return { message: "Unknown destination server" };
   const typeCode = getCard(cardCode).typeCode;
-  if (typeCode === "agenda" || typeCode === "asset") {
-    if (server.kind !== "remote") {
-      return { message: "Agendas/assets install into the root of a remote server (CR §8.5.2b)" };
-    }
-    if (agendaOrAssetInRoot(state, destination.serverId)) {
-      return { message: "That remote server already holds an agenda or asset" };
-    }
+  if ((typeCode === "agenda" || typeCode === "asset") && server.kind !== "remote") {
+    return { message: "Agendas/assets install into the root of a remote server (CR §8.5.2b)" };
   }
   return null;
 }
 
-/** Everywhere the Corp could install `cardCode` right now and pay the install cost: each server it may go in, then a new remote. */
+/** Everywhere the Corp could install `cardCode` right now and pay the install cost without trashing anything: each server it may go in, then a new remote. */
 export function affordableCorpDestinations(state: GameState, cardCode: CardCode): InstallDestination[] {
   const destinations: InstallDestination[] = [...(Object.keys(state.corp.servers) as ServerId[]).map((serverId) => ({ serverId })), { newRemote: true }];
   return destinations.filter((d) => !corpDestinationViolation(state, cardCode, d) && installCost(state, cardCode, d) <= state.corp.credits);

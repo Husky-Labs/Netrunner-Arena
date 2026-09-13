@@ -426,6 +426,19 @@ wall of text with no way to tell cards apart at a glance.
   `cardPickerOptions` itself (`lib/actionMatch.test.ts`) covers the
   threshold, the "done" exclusion, and the on-table fallback.
 
+## Installing over cards in a server (issue #6)
+
+- **Install buttons** (`lib/labels.ts`): installing an agenda or asset into
+  a remote that already holds one says what goes: "Install Offworld Office
+  in Remote 1, trashing Nico Campaign". The price on the button is the
+  install cost with nothing trashed.
+- **Trash prompt:** installing into a server with other cards in it (root
+  or ice) places the card, then stops at a `choose-card` prompt headed
+  "Installing in HQ: you may trash cards already there first". Those cards
+  glow on the table and clicking one trashes it; "Done" finishes the
+  install and pays for it. Installing into a new remote or an empty server
+  doesn't ask.
+
 ## Verification performed
 
 `pnpm typecheck && pnpm lint && pnpm test` green across the whole monorepo

@@ -85,19 +85,40 @@ Format per entry:
 - **Status:** partly resolved (approach-server window, 2026-09-13); the other
   windows stay open alongside the general paid-ability-window gap above.
 
-## Installing over a card in a remote's root isn't offered (found in the 2026-09 QA pass)
+## Installing over cards already in a server (found in the 2026-09 QA pass, issue #6)
 
-- **Where:** `packages/engine/src/actions/install.ts` (`canInstallCorp`)
-- **Rule:** a remote's root holds at most one agenda or asset (CR §8.5.2b);
-  CR §8.5.6 lets the Corp trash cards already there as part of installing a
-  new one.
-- **What we implemented:** installing a second agenda or asset into a remote
-  that already holds one is refused (and not offered by `legalActions`).
-  Upgrades still install freely beside them.
-- **Why conservative:** it never lets two agendas/assets share a root;
-  trashing the old card first would need its own prompt, and the Corp can
-  always use a new remote instead.
-- **Status:** open.
+- **Where:** `packages/engine/src/effects/resolve.ts` (`installTo` card
+  action, `finishCorpInstall` effect, `selfServer` pool),
+  `packages/engine/src/actions/install.ts` (`applyClickInstall`),
+  `packages/engine/src/actions/installRules.ts` (`agendaOrAssetInRoot`)
+- **Rule:** a remote's root holds at most one agenda or asset (CR §8.5.2b).
+  When installing a card into a server, the Corp may first trash any cards
+  already installed in that server (CR §8.5.6). That is how an agenda or
+  asset goes into a remote that already has one. Ice costs 1 credit for
+  each piece of ice already protecting the server, so trashing ice first
+  lowers the cost. Trashed cards go to Archives faceup if they were rezzed,
+  facedown if not.
+- **What we implemented:** `click-install` still names only the card and
+  the server, so `legalActions` offers one action per server, never one
+  per set of cards to trash. Installing an agenda or asset into a remote
+  that holds one trashes the old card as part of the install, and the
+  button says so ("Install Offworld Office in Remote 1, trashing Nico
+  Campaign"). Then, if anything else is installed in that server (root or
+  ice), a `chooseCards` prompt lets the Corp trash cards there one at a
+  time until it picks "Done". The install cost is paid after that, counting
+  only the ice left. Ansel 1.0's install goes through the same steps.
+- **Simplifications:**
+  - The card is placed in the server before the Corp chooses what to trash,
+    not after. Otherwise a remote emptied by the trashing would be
+    destroyed under the new card. The install cost and on-install effect
+    still wait until the trashing is done, and nothing else can happen
+    while the prompt is up, so only the table during the prompt differs.
+  - Whether the Corp can afford an install is checked at the cost with
+    nothing trashed. A Corp that could only pay for ice after trashing ice
+    in that server isn't offered that install.
+  - Brân 1.0's install (directly inward of Brân, ignoring all costs)
+    doesn't offer to trash anything.
+- **Status:** resolved.
 
 ## Install costs, memory and counters (fixed in the 2026-09 QA pass)
 
@@ -292,19 +313,19 @@ Format per entry:
   (faceup and facedown) with a "Done" option. Ansel offers agendas, assets,
   upgrades and ice. Once the Corp picks one, it picks a destination: any
   place legal for that card type (CR §8.5.2: an agenda or asset only in a
-  remote without one, ice and upgrades in any server, or a new remote) that
-  it can pay the install cost for. Ansel doesn't waive costs, so ice pays
+  remote, ice and upgrades in any server, or a new remote) that it can pay
+  the install cost for. Ansel doesn't waive costs, so ice pays
   the install tax. When only one destination qualifies, the Corp isn't
   asked. Brân offers only ice and puts it where Brân is, which pushes Brân
   one position out; nothing is paid. When ice lands at or inward of the
   run's position, `RunState.approachIndex` moves out with it. The run
   stays at Brân and approaches the new ice after passing Brân. The ice's
   remaining subroutines resolve after the install, or after "Done".
-- **Simplifications:** as with the install action, the Corp can't trash an
-  agenda or asset already in a remote's root to install over it (CR
-  §8.5.6), so that remote isn't offered. The destination prompt doesn't
-  name the card, because the Runner sees the prompt and the card may be
-  hidden from them.
+- **Simplifications:** the destination prompt doesn't name the card,
+  because the Runner sees the prompt and the card may be hidden from them.
+  Ansel's install trashes cards in the server like the install action does
+  (see "Installing over cards already in a server"); a destination where it
+  would replace an agenda or asset says "trashing its agenda or asset".
 - **Status:** resolved.
 
 ## Bioroid ice's self-break ability (Ansel 1.0, Brân 1.0)

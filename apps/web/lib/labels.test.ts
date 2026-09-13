@@ -1,4 +1,4 @@
-import type { InstanceId, PlayerView } from "@netrunner/engine";
+import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { accessedTrashCost, describeAction, describeEvent } from "./labels";
 
@@ -45,6 +45,34 @@ describe("Trojan install labels", () => {
   it("leaves the position off when the server has a single piece of ice", () => {
     expect(describeAction(hostView(), { type: "click-install", cardId: TROJAN, hostTarget: SOLO })).toBe(
       "Install Tranquilizer on unrezzed ice (Remote 1)"
+    );
+  });
+});
+
+describe("Corp install labels", () => {
+  const OFFWORLD = "c-offworld" as InstanceId;
+  const NICO = "c-nico" as InstanceId;
+  const MANEGARM = "c-manegarm" as InstanceId;
+  const REMOTE = "remote-0" as ServerId;
+
+  const installView = {
+    cards: {
+      [OFFWORLD]: { id: OFFWORLD, code: "30067" },
+      [NICO]: { id: NICO, code: "30037" },
+      [MANEGARM]: { id: MANEGARM, code: "30042" },
+    },
+    corp: { servers: { [REMOTE]: { kind: "remote", remoteId: REMOTE, ice: [], root: [NICO] } } },
+  } as unknown as PlayerView;
+
+  it("says when installing an agenda or asset trashes the one already in the remote", () => {
+    expect(describeAction(installView, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } })).toBe(
+      "Install Offworld Office in Remote 1, trashing Nico Campaign"
+    );
+  });
+
+  it("says nothing about trashing for an upgrade, which fits beside it", () => {
+    expect(describeAction(installView, { type: "click-install", cardId: MANEGARM, destination: { serverId: REMOTE } })).toBe(
+      "Install Manegarm Skunkworks in Remote 1"
     );
   });
 });

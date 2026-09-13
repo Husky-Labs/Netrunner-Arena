@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /** Nico Campaign (an asset with a trash cost) in a new remote — plus, if asked, Anoetic Void (an upgrade, trash cost 1) beside it. */
@@ -19,7 +19,7 @@ function setupWithCarnivoreAndTarget({ withUpgrade = false } = {}) {
     const upgrade = putInHand(s, "corp", "30050");
     const placed = apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } });
     if (placed.error) throw new Error(placed.error.message);
-    s = placed.state;
+    s = finishInstall(placed.state);
   }
 
   s = fastForwardToRunnerTurn(s);

@@ -9,7 +9,11 @@ export function fastForwardToRunnerTurn(state: GameState): GameState {
   let s = state;
   while (s.turn.activePlayer === "corp") {
     if (s.pendingPrompt) {
-      s = apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state;
+      // "Done" where the prompt has one (trash nothing, choose nothing); otherwise the first option.
+      const ids = s.pendingPrompt.options.map((o) => (typeof o === "string" ? o : (o as { id: string }).id));
+      const answered = apply(s, { type: "resolve-prompt", optionId: ids.includes("done") ? "done" : ids[0]! });
+      if (answered.error) throw new Error(`fastForwardToRunnerTurn stuck: ${answered.error.message}`);
+      s = answered.state;
       continue;
     }
     const result = apply(s, { type: "click-credit" });
@@ -37,7 +41,8 @@ export function buildIceScenario(iceCodesInnermostFirst: string[], breakerCode: 
     const destination = remoteId ? { serverId: remoteId } : { newRemote: true as const };
     const installed = apply(state, { type: "click-install", cardId: placed.cardId, destination });
     if (installed.error) throw new Error(`scenario setup failed installing ${code}: ${installed.error.message}`);
-    state = installed.state;
+    // Installing into a server with ice in it asks what to trash first: nothing.
+    state = installed.state.pendingPrompt ? apply(installed.state, { type: "resolve-prompt", optionId: "done" }).state : installed.state;
     iceIds.push(placed.cardId);
     remoteId = Object.keys(state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
   }

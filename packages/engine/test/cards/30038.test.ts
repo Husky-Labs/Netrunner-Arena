@@ -112,7 +112,12 @@ describe("30038 Ansel 1.0", () => {
     expect(options(s).find((o) => o.id === remoteId)?.label).toBe("Install in Remote 1 (1c)");
 
     const credits = s.corp.credits;
-    const result = apply(s, { type: "resolve-prompt", optionId: remoteId });
+    s = apply(s, { type: "resolve-prompt", optionId: remoteId }).state;
+    // Like the install action, it may first trash cards in that server (CR §8.5.6), Ansel included.
+    expect(options(s).map((o) => o.id)).toContain(iceId);
+    expect(options(s).map((o) => o.id)).toContain("done");
+    expect(s.corp.credits).toBe(credits);
+    const result = apply(s, { type: "resolve-prompt", optionId: "done" });
     expect(result.error).toBeUndefined();
     // Outermost, for 1 credit (the ice already there); the run is still at Ansel.
     expect(result.state.corp.servers[remoteId]!.ice).toEqual([iceId, ice.cardId]);
@@ -120,6 +125,23 @@ describe("30038 Ansel 1.0", () => {
     expect(result.state.corp.credits).toBe(credits - 1);
     expect(result.state.run?.approachIndex).toBe(0);
     expect(result.state.run?.phase).toBe("movement");
+  });
+
+  it("installs an asset over the one in a remote's root, trashing it", () => {
+    const { state, iceId, remoteId, assetId } = encounter();
+    const old = putInHand(state, "corp", "30045"); // Urtica Cipher, another asset
+    let s = reachInstall(moveCard(old.state, old.cardId, { kind: "server-root", serverId: remoteId }), iceId);
+    s = apply(s, { type: "resolve-prompt", optionId: assetId }).state;
+    expect(options(s).find((o) => o.id === remoteId)?.label).toBe("Install in Remote 1, trashing its agenda or asset");
+
+    s = apply(s, { type: "resolve-prompt", optionId: remoteId }).state;
+    expect(s.corp.servers[remoteId]!.root).toEqual([assetId]);
+    expect(s.corp.archivesFaceDown).toContain(old.cardId);
+    // Then the optional trash, with Ansel itself still in the server.
+    expect(options(s).map((o) => o.id)).toEqual([iceId, "done"]);
+    s = apply(s, { type: "resolve-prompt", optionId: "done" }).state;
+    expect(s.pendingPrompt).toBeNull();
+    expect(s.run?.phase).toBe("movement");
   });
 
   it("installs nothing when the Corp declines", () => {

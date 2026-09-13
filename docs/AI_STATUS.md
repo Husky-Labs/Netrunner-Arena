@@ -47,6 +47,35 @@ breaks by whether a subroutine has any effect. `brokenSubroutineWeight`
 counts a subroutine that ends the run as 2 and any other as 1, so Brân
 1.0's self-break still goes to an end-the-run before its install.
 
+### Installing over cards in a server (issue #6)
+
+The Corp may trash cards in a server as it installs there (CR §8.5.6; see
+docs/RULES_QUESTIONS.md). `policy/corp.ts`:
+
+- answers the install's trash prompt with "Done". Trashing ice lowers an
+  ice install cost by a credit but loses an installed ice, which the
+  evaluator values more, and nothing else is gained by trashing.
+- won't install an agenda or asset over one worth keeping: an agenda, a
+  card with advancement counters, or a rezzed card. The evaluator can't see
+  that loss, since the root still holds a card. This covers Ansel 1.0's
+  install destinations too.
+- scores an install that stops at the trash prompt as if finished with
+  "Done" (a `ScoreBonus`), so ice installed over other ice still shows its
+  cost instead of looking free.
+
+100 games, seed 1, Normal/Normal, before and after:
+
+```
+Before: 21.4 turns, Corp 18.0% / Runner 82.0%, {"flatline":17,"agenda":82,"decked-out":1}
+After:  21.3 turns, Corp 18.0% / Runner 82.0%, {"flatline":17,"agenda":82,"decked-out":1}
+```
+
+0 crashes and 0 illegal actions in both. The results don't move because
+the bots use the new rules conservatively. In those 100 games the Corp
+installed 722 times, 308 of them into a server that already held cards.
+It answered all 310 trash prompts (2 from Ansel 1.0) with "Done" and never
+installed an agenda or asset over another.
+
 ### What changed on 2026-09-13
 
 Before, the measured state was 66.7 turns, Corp 10% / Runner 90%, and 180

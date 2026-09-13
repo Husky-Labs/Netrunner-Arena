@@ -11,7 +11,6 @@ import {
   hasMemoryFor,
   installCost,
   payRunnerInstallCredits,
-  placeCorpCard,
 } from "./installRules.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
@@ -29,6 +28,11 @@ function applyOnInstall(
 
 const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 
+/**
+ * Whether the Corp can install `cardId` from HQ into `destination` with the
+ * install action. The cost it must afford is the one with nothing trashed:
+ * trashing ice in the server can only lower it.
+ */
 export function canInstallCorp(
   state: GameState,
   cardId: InstanceId,
@@ -85,14 +89,9 @@ export function applyClickInstall(
   if (side === "corp") {
     const violation = canInstallCorp(state, action.cardId, action.destination);
     if (violation) return { state, events: [], error: violation };
-    const destination = action.destination!;
-    const paid = payClickCredit(state, "corp", {
-      clicks: CLICK_INSTALL_COST.clicks,
-      credits: installCost(state, card.code, destination),
-    });
-    const placed = placeCorpCard(paid, action.cardId, destination);
-    const onInstall = applyOnInstall(placed.state, action.cardId, card.code);
-    return { state: onInstall.state, events: [...placed.events, ...onInstall.events] };
+    // The install cost is paid once the Corp is done trashing cards in the server (see `installTo`).
+    const paid = payClickCredit(state, "corp", CLICK_INSTALL_COST);
+    return resolveEffect(paid, { kind: "applyCardAction", cardId: action.cardId, action: { kind: "installTo", destination: action.destination! }, side: "corp" });
   }
 
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);

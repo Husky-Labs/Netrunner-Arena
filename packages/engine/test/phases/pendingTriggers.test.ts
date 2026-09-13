@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /**
@@ -18,7 +18,7 @@ function stealThenTrashDecision() {
   let s = apply(agenda.state, { type: "click-install", cardId: agenda.cardId, destination: { newRemote: true } }).state;
   const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
   const upgrade = putInHand(s, "corp", "30042");
-  s = apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } }).state;
+  s = finishInstall(apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } }).state);
 
   s = fastForwardToRunnerTurn(s);
   s = { ...s, corp: { ...s.corp, credits: 0 } }; // nothing to rez as the Runner approaches
