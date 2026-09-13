@@ -14,7 +14,7 @@ import type { CardScript } from "./types.js";
 const conduit: CardScript = {
   code: asCardCode("30024"),
   triggers: [{ window: "run-complete", matchEvent: { serverId: "rd", successful: true }, effect: { kind: "addVirusCounterToSelf", amount: 1 } }],
-  abilities: [{ cost: { clicks: 1 }, effect: { kind: "runEffect", servers: { fixed: "rd" }, accessBonus: "selfVirusCounters" } }],
+  abilities: [{ cost: { clicks: 1 }, text: "Run R&D", effect: { kind: "runEffect", servers: { fixed: "rd" }, accessBonus: "selfVirusCounters" } }],
 };
 
 export default conduit;

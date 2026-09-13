@@ -13,6 +13,7 @@ const fermenter: CardScript = {
   abilities: [
     {
       cost: { clicks: 1, trashSelf: true },
+      text: "Gain 2 credits for each hosted virus counter",
       effect: { kind: "gainCreditsPerSelfVirusCounter", side: "runner", perCounter: 2 },
     },
   ],

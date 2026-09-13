@@ -1,4 +1,22 @@
-import type { Action, InstanceId } from "@netrunner/engine";
+import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
+
+/**
+ * Cards the viewer's pending prompt lets them choose by clicking the card
+ * itself: options that are cards in the view (a card to discard, to trash,
+ * to shuffle into R&D). Empty for an access decision, whose options aren't
+ * cards, and for a prompt that's the opponent's to answer.
+ */
+export function promptCardIds(view: PlayerView): Set<InstanceId> {
+  const prompt = view.pendingPrompt;
+  if (!prompt || prompt.player !== view.viewer || prompt.kind === "access-trash-decision") return new Set();
+  const ids = prompt.options
+    .map((option) => (typeof option === "string" ? option : (option as { id?: unknown }).id))
+    .filter((id): id is InstanceId => typeof id === "string" && TABLE_ZONES.has(view.cards[id as InstanceId]?.zone.kind ?? ""));
+  return new Set(ids);
+}
+
+/** Zones whose cards are each drawn on the table or in the hand, so they can glow and be clicked. R&D, the stack and Archives are only piles. */
+const TABLE_ZONES: ReadonlySet<string> = new Set(["hq", "grip", "server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
 
 /** Which card instance (if any) an Action is "about", for building the per-card contextual menu (spec §10.3). */
 export function actionCardId(action: Action): InstanceId | null {

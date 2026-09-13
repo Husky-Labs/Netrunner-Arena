@@ -113,7 +113,8 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
         flush();
         if (serverId === null) break;
         const successful = event.successful === true;
-        const jackedOut = !successful && action?.type === "jack-out";
+        // Jacking out is usually the action itself, but a card can offer it mid-encounter (Karunā).
+        const jackedOut = !successful && (action?.type === "jack-out" || events.some((e) => e.kind === "jacked-out"));
         beats.push({
           kind: "result",
           serverId,

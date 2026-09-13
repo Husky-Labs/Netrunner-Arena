@@ -9,6 +9,7 @@ import {
   type GameState,
   type InstanceId,
   type PlayerView,
+  type PumpAbility,
   type ServerId,
 } from "@netrunner/engine";
 
@@ -28,6 +29,9 @@ function titleOf(view: PlayerView, cardId: InstanceId): string {
 
 const ORDINALS = ["outermost", "2nd from outside", "3rd from outside"];
 
+/** Prompts whose options carry their own label (see engine `choice` and `chooseCards`). */
+const LABELED_PROMPT_KINDS: ReadonlySet<string> = new Set(["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"]);
+
 /**
  * A piece of ice as a Trojan host: its title when the viewer can see it, and
  * always the server it protects plus its position, since unrezzed ice all
@@ -45,6 +49,15 @@ function hostIceLabel(view: PlayerView, iceId: InstanceId): string {
     return `${name} (${serverLabel(serverId)}${position})`;
   }
   return name;
+}
+
+/** Where a card being chosen sits, when that helps tell options apart: the server for an installed Corp card, or Archives. */
+function placeOf(view: PlayerView, cardId: InstanceId): string | null {
+  const zone = view.cards[cardId]?.zone;
+  if (!zone) return null;
+  if (zone.kind === "server-ice" || zone.kind === "server-root") return serverLabel(zone.serverId);
+  if (zone.kind === "archives") return "Archives";
+  return null;
 }
 
 function clicksLabel(clicks: number): string {
@@ -66,6 +79,25 @@ function breakCostLabel(view: PlayerView, ability: BreakAbility): string {
   if (!("credits" in ability.cost) || !ability.costDiscount) return costLabel(ability.cost);
   const discounted = evaluateCondition(view as unknown as GameState, ability.costDiscount.condition);
   return `${discounted ? Math.max(0, ability.cost.credits - ability.costDiscount.amount) : ability.cost.credits}c`;
+}
+
+/** What one use of a boost adds, counting its per-icebreaker part (Unity gets +1 for each installed icebreaker). */
+function boostAmount(view: PlayerView, ability: PumpAbility): number {
+  if (!ability.strengthBoostPerInstalledIcebreaker) return ability.strengthBoost;
+  const icebreakers = view.runner.rig.programs.filter((id) => {
+    const code = view.cards[id]?.code;
+    return code ? getCard(code as CardCode).subtypes.includes("Icebreaker") : false;
+  }).length;
+  return ability.strengthBoost + ability.strengthBoostPerInstalledIcebreaker * icebreakers;
+}
+
+/** The chosen subroutines of the ice being encountered, by number and text: `sub 2 ("End the run.")`. */
+function subroutinesLabel(view: PlayerView, indices: readonly number[]): string {
+  const run = view.run;
+  const iceId = run && run.approachIndex >= 0 ? view.corp.servers[run.attackedServer]?.ice[run.approachIndex] : undefined;
+  const code = iceId ? view.cards[iceId]?.code : null;
+  const subroutines = code ? (getCardScript(code as CardCode)?.subroutines ?? []) : [];
+  return indices.map((i) => `sub ${i + 1}${subroutines[i] ? ` ("${subroutines[i]!.text}")` : ""}`).join(" and ");
 }
 
 /** The trash cost of the card under an access-trash-decision prompt, when the viewer can see it and it has one. */
@@ -110,7 +142,9 @@ export function describeAction(view: PlayerView, action: Action): string {
       if (ability?.cost.clicks) parts.push(clicksLabel(ability.cost.clicks));
       if (ability?.cost.credits) parts.push(`${ability.cost.credits}c`);
       if (ability?.cost.trashSelf) parts.push("trash this");
-      return `Use ${title}${parts.length ? ` (${parts.join(", ")})` : ""}`;
+      if (ability?.cost.removeSelfFromGame) parts.push("remove this from the game");
+      const costs = parts.length ? ` (${parts.join(", ")})` : "";
+      return ability?.text ? `${title}: ${ability.text}${costs}` : `Use ${title}${costs}`;
     }
     case "click-advance":
       return `Advance ${titleOf(view, action.cardId)}`;
@@ -137,14 +171,18 @@ export function describeAction(view: PlayerView, action: Action): string {
       const code = view.cards[action.breakerId]?.code;
       const ability = code ? getCardScript(code as CardCode)?.breakAbilities?.[action.abilityIndex] : undefined;
       if (!ability) return `Break subroutines with ${title}`;
-      const subs = ability.maxSubs === 1 ? "1 subroutine" : `up to ${ability.maxSubs} subroutines`;
+      const subs = action.subroutineIndices
+        ? subroutinesLabel(view, action.subroutineIndices)
+        : ability.maxSubs === 1
+          ? "1 subroutine"
+          : `up to ${ability.maxSubs} subroutines`;
       return `Break ${subs} with ${title} (${breakCostLabel(view, ability)})`;
     }
     case "pump-strength": {
       const title = titleOf(view, action.breakerId);
       const code = view.cards[action.breakerId]?.code;
       const ability = code ? getCardScript(code as CardCode)?.pumpAbilities?.[action.abilityIndex] : undefined;
-      const boost = ability ? ability.strengthBoost : 0;
+      const boost = ability ? boostAmount(view, ability) : 0;
       const cost = ability ? costLabel(ability.cost) : "";
       return `${title}: ${boost >= 0 ? "+" : ""}${boost} strength (${cost})`;
     }
@@ -160,26 +198,26 @@ export function describeAction(view: PlayerView, action: Action): string {
         const cost = accessedTrashCost(view);
         return cost !== null ? `Pay ${cost}c to trash` : "Pay to trash";
       }
-      if (action.optionId === "trash-via-carnivore") return "Trash with Carnivore (2 random cards from your grip)";
+      if (action.optionId === "trash-via-carnivore") return "Trash with Carnivore (2 cards from your grip)";
       if (action.optionId === "skip") return "Do not trash";
       if (action.optionId === null) return "Decline";
       const prompt = view.pendingPrompt;
-      if (prompt?.kind === "discard-to-hand-size") {
-        const card = view.cards[action.optionId as InstanceId];
-        if (card?.code) return `Discard ${getCard(card.code as CardCode).title}`;
+      if (prompt?.kind === "discard-to-hand-size" || prompt?.kind === "carnivore-grip-cost") {
+        const verb = prompt.kind === "discard-to-hand-size" ? "Discard" : "Trash";
+        return `${verb} ${titleOf(view, action.optionId as InstanceId)}`;
       }
-      // "effect-choice" / "effect-choice-subroutine" prompts (e.g. Tread
-      // Lightly's "which server to run") carry a human-readable `label` per
-      // option straight from the card script — `legalActions` drops it when
-      // building the Action (it only keeps `optionId`), so recover it here
-      // from the untouched prompt on the view instead of falling back to a
-      // generic "Choose" for every option.
-      if (prompt && (prompt.kind === "effect-choice" || prompt.kind === "effect-choice-subroutine")) {
+      // Choice prompts carry a human-readable `label` per option straight
+      // from the card script — `legalActions` drops it when building the
+      // Action (it only keeps `optionId`), so recover it here from the
+      // untouched prompt on the view instead of falling back to a generic
+      // "Choose" for every option.
+      if (prompt && LABELED_PROMPT_KINDS.has(prompt.kind)) {
         const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
         if (option) {
           const runMatch = /^Run (.+)$/.exec(option.label);
           if (runMatch && runMatch[1]! in view.corp.servers) return `Run on ${serverLabel(runMatch[1] as ServerId)}`;
-          return option.label;
+          const place = placeOf(view, option.id as InstanceId);
+          return place ? `${option.label} (${place})` : option.label;
         }
       }
       return "Choose";
@@ -190,8 +228,9 @@ export function describeAction(view: PlayerView, action: Action): string {
 /**
  * A break or boost button inside a breaker's own row in the run panel, where
  * the breaker's name is already shown ("+1 strength · 1c", "Break 1
- * subroutine · 2c"). `breakCreditCosts` are the engine's discounted costs
- * from `encounterBreakers`, so Marjanah reads 1c after a successful run.
+ * subroutine · 2c", `Break sub 2 ("End the run.") · 1 click`).
+ * `breakCreditCosts` are the engine's discounted costs from
+ * `encounterBreakers`, so Marjanah reads 1c after a successful run.
  */
 export function describeBreakerAction(view: PlayerView, action: Action, breakCreditCosts: readonly (number | null)[]): string {
   if (action.type !== "pump-strength" && action.type !== "break-subroutines") return describeAction(view, action);
@@ -201,13 +240,19 @@ export function describeBreakerAction(view: PlayerView, action: Action, breakCre
     const ability = script?.pumpAbilities?.[action.abilityIndex];
     if (!ability) return describeAction(view, action);
     const target = ability.target === "encounteredIce" ? "ice strength" : "strength";
-    return `${ability.strengthBoost >= 0 ? "+" : ""}${ability.strengthBoost} ${target} · ${costLabel(ability.cost)}`;
+    const boost = boostAmount(view, ability);
+    return `${boost >= 0 ? "+" : ""}${boost} ${target} · ${costLabel(ability.cost)}`;
   }
   const ability = script?.breakAbilities?.[action.abilityIndex];
   if (!ability) return describeAction(view, action);
   const credits = breakCreditCosts[action.abilityIndex];
   const cost = credits !== null && credits !== undefined ? `${credits}c` : costLabel(ability.cost);
-  return `Break ${ability.maxSubs === 1 ? "1 subroutine" : `up to ${ability.maxSubs} subroutines`} · ${cost}`;
+  const subs = action.subroutineIndices
+    ? subroutinesLabel(view, action.subroutineIndices)
+    : ability.maxSubs === 1
+      ? "1 subroutine"
+      : `up to ${ability.maxSubs} subroutines`;
+  return `Break ${subs} · ${cost}`;
 }
 
 function sideLabel(side: unknown): string {
@@ -234,8 +279,11 @@ export function eventCardIds(event: GameEvent): InstanceId[] {
 const EVENT_WORDS: Record<string, string> = {
   "approached-server": "approached the server",
   "moved-to-hq": "moved to HQ",
+  "moved-to-rd": "moved to R&D",
+  "rd-shuffled": "R&D shuffled",
   "added-to-grip": "added to the grip",
   "archives-revealed": "Archives turned faceup",
+  "jacked-out": "Runner jacked out",
 };
 
 /**
@@ -257,10 +305,6 @@ export function describeEvent(view: PlayerView, event: GameEvent): string {
       return `Damage trashed ${title ?? "a card"} from the grip`;
     case "flatlined":
       return "Runner flatlined";
-    case "shuffled-into-rd": {
-      const count = Array.isArray(event.cardIds) ? event.cardIds.length : 0;
-      return `Corp shuffled ${count} card${count === 1 ? "" : "s"} into R&D`;
-    }
     case "chose": {
       const source = title ? ` (${title})` : "";
       return `${sideLabel(event.side)} chose: ${String(event.label)}${source}`;

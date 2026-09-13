@@ -18,8 +18,8 @@ pnpm --filter @netrunner/web dev
 
 Then open <http://localhost:3000>. If port 3000 is taken, Next prints the port it picked instead.
 
-On the home screen, pick a side (Corp or Runner), a difficulty and optionally a seed (the same
-seed always deals the same opening hands), then **New game**.
+On the home screen, pick a side (Corp or Runner), a difficulty, each side's identity, and
+optionally a seed (the same seed always deals the same opening hands), then **New game**.
 
 ### Playing, briefly
 

@@ -76,7 +76,9 @@ export function encounterBreakers(state: GameState): EncounterBreakers | null {
     const fitting = breaks.filter(({ ability }) => fits(ability));
     const worksOnThisIce = breaks.length === 0 || fitting.length > 0;
     const canBoost = pumps.some((_, i) => !canPumpStrength(state, breakerId, i));
-    const strength = isIce || breaks.length === 0 ? null : effectiveBreakerStrength(state, breakerId);
+    // A card that breaks without regard to strength (Botulus, from its host ice) or doesn't break at all (Leech) has no strength worth showing.
+    const ignoresStrength = breaks.every(({ ability }) => ability.requiresHostedOnCurrentIce || ability.selfBreak);
+    const strength = isIce || ignoresStrength ? null : effectiveBreakerStrength(state, breakerId);
 
     let blockedReason: string | null = null;
     if (!worksOnThisIce) {

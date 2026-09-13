@@ -22,7 +22,8 @@ export type Action =
   | { type: "score"; cardId: InstanceId }
   | { type: "run"; serverId: ServerId }
   | { type: "no-rez" }
-  | { type: "break-subroutines"; breakerId: InstanceId; abilityIndex: number }
+  /** `subroutineIndices` picks which subroutines on the encountered ice to break, when the ability can't break all the eligible ones; omitted, it breaks the first eligible ones. */
+  | { type: "break-subroutines"; breakerId: InstanceId; abilityIndex: number; subroutineIndices?: number[] }
   | { type: "pump-strength"; breakerId: InstanceId; abilityIndex: number }
   | { type: "continue-encounter" }
   | { type: "jack-out" }

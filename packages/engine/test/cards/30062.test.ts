@@ -21,11 +21,16 @@ describe("30062 Ballista", () => {
     expect(options.map((o) => o.id).sort()).toEqual(["end-run", "trash-program"]);
   });
 
-  it("trashes the Runner's installed program when the Corp chooses that option, then returns to Movement", () => {
+  it("trashes the program the Corp chooses when it picks that option, then returns to Movement", () => {
     const encountered = encounterBallista();
-    expect(encountered.runner.rig.programs.length).toBe(1);
+    const programId = encountered.runner.rig.programs[0]!;
     const afterContinue = apply(encountered, { type: "continue-encounter" }).state;
-    const resolved = apply(afterContinue, { type: "resolve-prompt", optionId: "trash-program" });
+    const chose = apply(afterContinue, { type: "resolve-prompt", optionId: "trash-program" });
+    expect(chose.error).toBeUndefined();
+    expect(chose.state.pendingPrompt?.kind).toBe("choose-card-subroutine");
+    expect((chose.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([programId]);
+
+    const resolved = apply(chose.state, { type: "resolve-prompt", optionId: programId });
     expect(resolved.error).toBeUndefined();
     expect(resolved.state.runner.rig.programs.length).toBe(0);
     expect(resolved.state.run?.phase).toBe("movement");

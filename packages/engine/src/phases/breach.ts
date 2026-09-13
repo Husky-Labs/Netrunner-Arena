@@ -225,18 +225,48 @@ function accessCardEffects(
   return { state, events };
 }
 
-/** Trashes `count` cards chosen at random from the Runner's grip — Carnivore's cost payment (see docs/RULES_QUESTIONS.md's "which of several symmetric targets" stopgap; the grip itself isn't a target, just a cost source). */
-function trashRandomFromGrip(state: GameState, count: number): GameState {
-  let current = state;
-  let remaining = [...current.runner.grip];
-  for (let i = 0; i < count && remaining.length > 0; i++) {
-    const draw = nextInt(current.rng, remaining.length);
-    current = { ...current, rng: draw.state };
-    const cardId = remaining[draw.value]!;
-    remaining = remaining.filter((id) => id !== cardId);
-    current = moveCard(current, cardId, { kind: "heap" });
+const CARNIVORE_GRIP_COST = 2;
+
+/**
+ * Carnivore's cost, "trash 2 cards from your grip", paid a card at a time
+ * through a "carnivore-grip-cost" prompt (its `max` is how many are still
+ * owed). The Runner picks which, unless the grip holds exactly what's owed.
+ * Once it's paid, the accessed card is trashed and the breach carries on.
+ */
+function payCarnivoreGripCost(
+  state: GameState,
+  accessedId: InstanceId,
+  owed: number,
+  events: GameEvent[]
+): { state: GameState; events: GameEvent[] } {
+  let next = state;
+  if (owed > 0 && next.runner.grip.length > owed) {
+    const prompt: Prompt = {
+      player: "runner",
+      kind: "carnivore-grip-cost",
+      options: [...next.runner.grip],
+      min: 1,
+      max: owed,
+      source: accessedId,
+      text: `Carnivore: choose a card from your grip to trash (${owed} left)`,
+    };
+    return { state: { ...next, pendingPrompt: prompt }, events };
   }
-  return current;
+  for (const gripCardId of next.runner.grip.slice(0, owed)) {
+    next = moveCard(next, gripCardId, { kind: "heap" });
+    events.push({ kind: "trashed", side: "runner", cardId: gripCardId, by: "runner" });
+  }
+  next = moveCard(next, accessedId, { kind: "archives", faceup: true });
+  events.push({ kind: "trashed", side: "corp", cardId: accessedId, by: "runner", whileAccessing: true });
+  return continueBreach(next, events);
+}
+
+/** One grip card chosen toward Carnivore's cost (the "carnivore-grip-cost" prompt). */
+export function resolveCarnivoreGripCost(state: GameState, gripCardId: InstanceId): { state: GameState; events: GameEvent[] } {
+  const prompt = state.pendingPrompt!;
+  const next = moveCard({ ...state, pendingPrompt: null }, gripCardId, { kind: "heap" });
+  const events: GameEvent[] = [{ kind: "trashed", side: "runner", cardId: gripCardId, by: "runner" }];
+  return payCarnivoreGripCost(next, prompt.source as InstanceId, prompt.max - 1, events);
 }
 
 export function resolveAccessTrashDecision(
@@ -257,10 +287,8 @@ export function resolveAccessTrashDecision(
     events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
   } else if (optionId === "trash-via-carnivore") {
     const carnivoreId = findUsableCarnivore(next)!;
-    next = trashRandomFromGrip(next, 2);
     next = { ...next, cards: { ...next.cards, [carnivoreId]: { ...next.cards[carnivoreId]!, flags: { ...next.cards[carnivoreId]!.flags, usedCarnivoreThisTurn: true } } } };
-    next = moveCard(next, cardId, { kind: "archives", faceup: true });
-    events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
+    return payCarnivoreGripCost(next, cardId, CARNIVORE_GRIP_COST, events);
   }
   return continueBreach(next, events);
 }

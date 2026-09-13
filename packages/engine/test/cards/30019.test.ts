@@ -2,6 +2,7 @@ import { asCardCode } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
+import type { ServerId } from "../../src/state/ids.js";
 import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
 
 function withTao() {
@@ -9,35 +10,52 @@ function withTao() {
   return { ...setup, runner: { ...setup.runner, identityCode: asCardCode("30019") } };
 }
 
+/** Tithe and Ping in two separate remotes, and an agenda ready to score. */
+function twoIceAndAnAgenda() {
+  let state = newGame(withTao());
+  state = { ...state, corp: { ...state.corp, credits: 20, clicks: 10 } };
+  const ice1 = putInHand(state, "corp", "30073"); // Tithe
+  let s = apply(ice1.state, { type: "click-install", cardId: ice1.cardId, destination: { newRemote: true } }).state;
+  const remote1 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
+  const ice2 = putInHand(s, "corp", "30055"); // Ping
+  s = apply(ice2.state, { type: "click-install", cardId: ice2.cardId, destination: { newRemote: true } }).state;
+  const remote2 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-") && k !== remote1)! as ServerId;
+  const scoring = installAndPrepareToScore(s, "30067");
+  return { state: scoring.state, agendaId: scoring.cardId, ice1: ice1.cardId, ice2: ice2.cardId, remote1, remote2 };
+}
+
 describe("30019 Tāo Salonga: Telepresence Magician", () => {
-  it("swaps 2 installed ice when an agenda is scored, if at least 2 ice are installed", () => {
-    let state = newGame(withTao());
-    state = { ...state, corp: { ...state.corp, credits: 20, clicks: 10 } };
-    const ice1 = putInHand(state, "corp", "30073"); // Tithe
-    let s = apply(ice1.state, { type: "click-install", cardId: ice1.cardId, destination: { newRemote: true } }).state;
-    const remote1 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))!;
+  it("lets the Runner choose 2 installed pieces of ice to swap when an agenda is scored", () => {
+    const { state, agendaId, ice1, ice2, remote1, remote2 } = twoIceAndAnAgenda();
+    const scored = apply(state, { type: "score", cardId: agendaId });
+    expect(scored.error).toBeUndefined();
+    expect(scored.state.pendingPrompt?.kind).toBe("choose-card");
+    expect(scored.state.pendingPrompt?.player).toBe("runner");
+    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice1, ice2, "done"]);
 
-    const ice2 = putInHand(s, "corp", "30055"); // Ping
-    s = apply(ice2.state, { type: "click-install", cardId: ice2.cardId, destination: { newRemote: true } }).state;
-    const remote2 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-") && k !== remote1)!;
+    const first = apply(scored.state, { type: "resolve-prompt", optionId: ice1 });
+    expect((first.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice2, "done"]);
+    const swapped = apply(first.state, { type: "resolve-prompt", optionId: ice2 }).state;
 
-    expect(s.corp.servers[remote1 as never]!.ice).toEqual([ice1.cardId]);
-    expect(s.corp.servers[remote2 as never]!.ice).toEqual([ice2.cardId]);
-
-    const { state: prepared, cardId } = installAndPrepareToScore(s, "30067");
-    const result = apply(prepared, { type: "score", cardId });
-    expect(result.error).toBeUndefined();
-    // With exactly 2 ice installed anywhere, the swap is fully deterministic: they trade servers.
-    expect(result.state.corp.servers[remote1 as never]!.ice).toEqual([ice2.cardId]);
-    expect(result.state.corp.servers[remote2 as never]!.ice).toEqual([ice1.cardId]);
-    expect(result.state.cards[ice1.cardId]!.zone).toEqual({ kind: "server-ice", serverId: remote2 });
-    expect(result.state.cards[ice2.cardId]!.zone).toEqual({ kind: "server-ice", serverId: remote1 });
+    expect(swapped.corp.servers[remote1]!.ice).toEqual([ice2]);
+    expect(swapped.corp.servers[remote2]!.ice).toEqual([ice1]);
+    expect(swapped.cards[ice1]!.zone).toEqual({ kind: "server-ice", serverId: remote2 });
+    expect(swapped.cards[ice2]!.zone).toEqual({ kind: "server-ice", serverId: remote1 });
   });
 
-  it("does not error with fewer than 2 ice installed", () => {
+  it("can be declined, leaving the ice where it is", () => {
+    const { state, agendaId, ice1, remote1 } = twoIceAndAnAgenda();
+    const scored = apply(state, { type: "score", cardId: agendaId }).state;
+    const declined = apply(scored, { type: "resolve-prompt", optionId: "done" }).state;
+    expect(declined.pendingPrompt).toBeNull();
+    expect(declined.corp.servers[remote1]!.ice).toEqual([ice1]);
+  });
+
+  it("doesn't ask with fewer than 2 ice installed", () => {
     const state = newGame(withTao());
     const { state: prepared, cardId } = installAndPrepareToScore(state, "30067");
     const result = apply(prepared, { type: "score", cardId });
     expect(result.error).toBeUndefined();
+    expect(result.state.pendingPrompt).toBeNull();
   });
 });

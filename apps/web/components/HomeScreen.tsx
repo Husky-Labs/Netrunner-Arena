@@ -1,25 +1,62 @@
 "use client";
 
 import type { Difficulty } from "@netrunner/ai";
+import { getCard, type CardCode } from "@netrunner/data";
 import type { Side } from "@netrunner/engine";
 import { useState } from "react";
+import { CORP_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "../lib/deck";
 import { useGameStore } from "../lib/store";
+import { CardText } from "./CardText";
+
+/** One side's identity: a dropdown of every identity for that side, with the chosen one's ability underneath. */
+function IdentityPicker({
+  side,
+  value,
+  options,
+  onChange,
+}: {
+  side: Side;
+  value: CardCode;
+  options: readonly CardCode[];
+  onChange: (code: CardCode) => void;
+}) {
+  const def = getCard(value);
+  return (
+    <label className="flex flex-1 flex-col gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">{side === "corp" ? "Corp identity" : "Runner identity"}</span>
+      <select
+        className="focus-ring rounded border border-line bg-panel px-3 py-2 text-sm"
+        value={value}
+        onChange={(e) => onChange(e.target.value as CardCode)}
+      >
+        {options.map((code) => (
+          <option key={code} value={code}>
+            {getCard(code).title}
+          </option>
+        ))}
+      </select>
+      <CardText text={def.text?.trim() ? def.text : "No ability."} className="text-[11px] leading-snug text-[#9aa3b8]" />
+    </label>
+  );
+}
 
 /**
- * Home screen (spec §10.4): choose side, opponent difficulty, and an
- * optional seed. Deck choice is not offered — v1 uses a single default
- * deck per side (see lib/deck.ts); a real deckbuilder is explicit v1
- * stretch scope (spec §11).
+ * Home screen (spec §10.4): choose side, opponent difficulty, both sides'
+ * identities, and an optional seed. Deck choice is not offered — v1 uses a
+ * single default deck per side whichever identity plays it (see
+ * lib/deck.ts); a real deckbuilder is explicit v1 stretch scope (spec §11).
  */
 export function HomeScreen() {
   const [side, setSide] = useState<Side>("runner");
   const [difficulty, setDifficulty] = useState<Difficulty>("normal");
   const [seedText, setSeedText] = useState("");
+  // Starts from the last game's identities, so Quit and New game keep them.
+  const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
   const startGame = useGameStore((s) => s.startGame);
 
   function handleStart() {
     const seed = seedText.trim() ? Number(seedText) : Math.floor(Math.random() * 1_000_000);
-    startGame(side, difficulty, Number.isFinite(seed) ? seed : 1);
+    startGame(side, difficulty, Number.isFinite(seed) ? seed : 1, identities);
   }
 
   return (
@@ -65,6 +102,16 @@ export function HomeScreen() {
           ))}
         </div>
       </fieldset>
+
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <IdentityPicker side="corp" value={identities.corp} options={CORP_IDENTITIES} onChange={(corp) => setIdentities((i) => ({ ...i, corp }))} />
+        <IdentityPicker
+          side="runner"
+          value={identities.runner}
+          options={RUNNER_IDENTITIES}
+          onChange={(runner) => setIdentities((i) => ({ ...i, runner }))}
+        />
+      </div>
 
       <label className="flex flex-col gap-1">
         <span className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">Seed (optional)</span>

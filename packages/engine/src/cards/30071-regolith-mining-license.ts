@@ -12,6 +12,7 @@ const regolithMiningLicense: CardScript = {
   abilities: [
     {
       cost: { clicks: 1 },
+      text: "Take 3 credits from here",
       effect: {
         kind: "sequence",
         effects: [

@@ -8,7 +8,7 @@ import type { CardScript } from "./types.js";
  */
 const smartwareDistributor: CardScript = {
   code: asCardCode("30033"),
-  abilities: [{ cost: { clicks: 1 }, effect: { kind: "loadCreditsToSelf", amount: 3 } }],
+  abilities: [{ cost: { clicks: 1 }, text: "Place 3 credits here", effect: { kind: "loadCreditsToSelf", amount: 3 } }],
   triggers: [
     { window: "turn-begins", side: "runner", matchEvent: { side: "runner" }, effect: { kind: "takeCreditsFromSelf", side: "runner", amount: 1 } },
   ],

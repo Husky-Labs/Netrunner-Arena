@@ -13,6 +13,7 @@ const redTeam: CardScript = {
   abilities: [
     {
       cost: { clicks: 1 },
+      text: "Run a central server you haven't run this turn; if successful, take 3 credits from here",
       effect: {
         kind: "runEffect",
         servers: "centralNotRunThisTurn",

@@ -5,7 +5,7 @@ import type { InstanceId, ServerId } from "../state/ids.js";
 import { currentEncounterIce } from "../phases/run.js";
 import type { Side } from "../state/side.js";
 import { canUseAbility } from "./ability.js";
-import { canBreakSubroutines, canPumpStrength } from "./breaker.js";
+import { breakChoices, canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford } from "./costs.js";
 import { canInstallCorp, canInstallRunner } from "./install.js";
 import { canAdvance, canPurge, canRemoveTag, canTrashResource } from "./misc.js";
@@ -66,8 +66,13 @@ function legalRunActions(state: GameState, side: Side): Action[] {
       for (const breakerId of [...state.runner.rig.programs, iceId]) {
         const script = getCardScript(state.cards[breakerId]!.code);
         script?.breakAbilities?.forEach((_, abilityIndex) => {
-          if (!canBreakSubroutines(state, breakerId, abilityIndex)) {
+          if (canBreakSubroutines(state, breakerId, abilityIndex)) return;
+          // When one use can't break every eligible subroutine, each choice of which is its own action.
+          const choices = breakChoices(state, breakerId, abilityIndex);
+          if (choices.length <= 1) {
             actions.push({ type: "break-subroutines", breakerId, abilityIndex });
+          } else {
+            for (const subroutineIndices of choices) actions.push({ type: "break-subroutines", breakerId, abilityIndex, subroutineIndices });
           }
         });
         script?.pumpAbilities?.forEach((_, abilityIndex) => {
@@ -116,7 +121,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
 
   if (state.pendingPrompt) {
     if (state.pendingPrompt.player !== side) return [];
-    if (state.pendingPrompt.kind === "discard-to-hand-size") {
+    if (state.pendingPrompt.kind === "discard-to-hand-size" || state.pendingPrompt.kind === "carnivore-grip-cost") {
       return (state.pendingPrompt.options as InstanceId[]).map((id) => ({
         type: "resolve-prompt",
         optionId: id,
@@ -125,7 +130,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
     if (state.pendingPrompt.kind === "access-trash-decision") {
       return (state.pendingPrompt.options as string[]).map((optionId) => ({ type: "resolve-prompt", optionId }));
     }
-    if (state.pendingPrompt.kind === "effect-choice" || state.pendingPrompt.kind === "effect-choice-subroutine") {
+    if (["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"].includes(state.pendingPrompt.kind)) {
       return (state.pendingPrompt.options as { id: string }[]).map((option) => ({ type: "resolve-prompt", optionId: option.id }));
     }
     return [];

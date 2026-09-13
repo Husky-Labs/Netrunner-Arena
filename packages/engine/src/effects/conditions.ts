@@ -87,6 +87,8 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return context.selfId ? state.cards[context.selfId]?.flags.usedBreakAbilityThisTurn === true : false;
     case "eventAccessCountAtLeast":
       return (context.eventAccessCount ?? 0) >= condition.amount;
+    case "installedIceAtLeast":
+      return Object.values(state.corp.servers).reduce((count, server) => count + server.ice.length, 0) >= condition.amount;
     case "not":
       return !evaluateCondition(state, condition.condition, context);
   }

@@ -47,6 +47,8 @@ export interface RunState {
   accessCount: number;
   /** Ansel 1.0: "The Runner cannot steal or trash Corp cards for the remainder of this run." Checked by the breach's steal and pay-to-trash logic. */
   cannotStealOrTrashThisRun: boolean;
+  /** Set while a subroutine's prompt is waiting to be answered: the index of the next subroutine on the encountered ice, so resolution picks up there afterward (phases/run.ts's `resumeSubroutines`). */
+  subroutineResumeIndex: number | null;
 }
 
 /**

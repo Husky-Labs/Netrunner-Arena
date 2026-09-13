@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
-import type { ServerId } from "../../src/state/ids.js";
+import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
@@ -41,6 +41,19 @@ function breach(state: GameState, remoteId: ServerId): GameState {
   return s;
 }
 
+/** Pays Carnivore's cost with the first two grip cards offered, returning them. */
+function payWithFirstTwoGripCards(state: GameState): { state: GameState; paid: InstanceId[] } {
+  let s = state;
+  const paid: InstanceId[] = [];
+  for (let i = 0; i < 2; i++) {
+    expect(s.pendingPrompt?.kind).toBe("carnivore-grip-cost");
+    const pick = (s.pendingPrompt!.options as InstanceId[])[0]!;
+    paid.push(pick);
+    s = apply(s, { type: "resolve-prompt", optionId: pick }).state;
+  }
+  return { state: s, paid };
+}
+
 describe("30003 Carnivore", () => {
   it("grants +1 memory unit on install", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
@@ -67,17 +80,21 @@ describe("30003 Carnivore", () => {
     expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
   });
 
-  it("trashes the accessed card and 2 grip cards, without paying the printed trash cost", () => {
+  it("trashes the accessed card and the 2 grip cards the Runner chooses, without paying the printed trash cost", () => {
     const { state, remoteId, assetId, carnivoreId } = setupWithCarnivoreAndTarget();
     const afterRun = breach(state, remoteId);
     const gripBefore = afterRun.runner.grip.length;
     const creditsBefore = afterRun.runner.credits;
-    const result = apply(afterRun, { type: "resolve-prompt", optionId: "trash-via-carnivore" });
-    expect(result.error).toBeUndefined();
-    expect(result.state.corp.archivesFaceUp).toContain(assetId);
-    expect(result.state.runner.grip.length).toBe(gripBefore - 2);
-    expect(result.state.runner.credits).toBe(creditsBefore); // no credits spent
-    expect(result.state.cards[carnivoreId]!.flags.usedCarnivoreThisTurn).toBe(true);
+    const chose = apply(afterRun, { type: "resolve-prompt", optionId: "trash-via-carnivore" });
+    expect(chose.error).toBeUndefined();
+    expect(chose.state.pendingPrompt?.options).toEqual(afterRun.runner.grip);
+
+    const { state: result, paid } = payWithFirstTwoGripCards(chose.state);
+    expect(result.corp.archivesFaceUp).toContain(assetId);
+    expect(result.runner.grip.length).toBe(gripBefore - 2);
+    expect(result.runner.heap).toEqual(expect.arrayContaining(paid));
+    expect(result.runner.credits).toBe(creditsBefore); // no credits spent
+    expect(result.cards[carnivoreId]!.flags.usedCarnivoreThisTurn).toBe(true);
   });
 
   it("is once per turn — not offered again for a second access in the same breach", () => {
@@ -85,6 +102,7 @@ describe("30003 Carnivore", () => {
     let s = breach(state, remoteId);
     expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
     s = apply(s, { type: "resolve-prompt", optionId: "trash-via-carnivore" }).state;
+    s = payWithFirstTwoGripCards(s).state;
     // The breach continues automatically into the second root card.
     expect(s.pendingPrompt?.kind).toBe("access-trash-decision");
     const options = (s.pendingPrompt?.options ?? []) as string[];

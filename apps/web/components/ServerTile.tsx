@@ -1,5 +1,6 @@
 "use client";
 
+import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { runActions } from "../lib/actionMatch";
 import { describeAction, serverLabel } from "../lib/labels";
@@ -85,10 +86,13 @@ export function ServerTile({
   const renderCard = (id: InstanceId, rotated: boolean) => {
     const card = view.cards[id];
     if (!card) return null;
+    // A Trojan hosted on this ice (Botulus, Tranquilizer) sits in the Runner's rig; name it here too.
+    const hostedTitles = card.hosted.map((hostedId) => view.cards[hostedId]?.code).filter((code): code is CardCode => !!code);
     return (
       <CardView
         key={id}
         card={card}
+        badge={hostedTitles.length > 0 ? `+ ${hostedTitles.map((code) => getCard(code).title).join(", ")}` : null}
         rotated={rotated}
         selected={selectedCardId === id}
         highlighted={highlightedCardIds.has(id)}

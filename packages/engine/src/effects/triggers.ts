@@ -1,6 +1,6 @@
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
-import type { GameState } from "../state/game.js";
+import type { GameState, PendingTrigger } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 import { updateCard } from "../state/zones.js";
@@ -38,60 +38,91 @@ function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId:
   });
 }
 
+/** Every triggered ability on an active card that responds to `event`, active player's side first (CR §9.12.1), then in card-id order. */
+function matchingTriggers(state: GameState, event: GameEvent): PendingTrigger[] {
+  const sideOrder: Side[] = state.turn.activePlayer === "corp" ? ["corp", "runner"] : ["runner", "corp"];
+  const matches: PendingTrigger[] = [];
+  for (const owner of sideOrder) {
+    for (const cardId of activeCardIds(state, owner)) {
+      const card = state.cards[cardId];
+      if (!card) continue;
+      (getCardScript(card.code)?.triggers ?? []).forEach((trigger, triggerIndex) => {
+        if (trigger.window !== event.kind) return;
+        if (trigger.side && trigger.side !== owner) return;
+        if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent, cardId)) return;
+        matches.push({ event, cardId, owner, triggerIndex });
+      });
+    }
+  }
+  return matches;
+}
+
+/** Resolves one matched trigger, if it still applies: its card is still active, its once-per-turn use is unspent, its condition holds. */
+function resolveTrigger(state: GameState, pending: PendingTrigger): { state: GameState; events: GameEvent[] } | null {
+  const { event, cardId, owner } = pending;
+  const card = state.cards[cardId];
+  if (!card || !activeCardIds(state, owner).includes(cardId)) return null;
+  const trigger = getCardScript(card.code)?.triggers?.[pending.triggerIndex];
+  if (!trigger) return null;
+  const usedFlag = `usedTrigger:${trigger.window}`;
+  if (trigger.once === "turn" && card.flags[usedFlag]) return null;
+
+  const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
+  const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
+  const eventAccessCount = typeof event["accessCount"] === "number" ? event["accessCount"] : undefined;
+  const context = {
+    selfId: cardId,
+    ...(eventCardId ? { eventCardId } : {}),
+    ...(eventServerId ? { eventServerId } : {}),
+    ...(eventAccessCount !== undefined ? { eventAccessCount } : {}),
+  };
+  if (trigger.condition && !evaluateCondition(state, trigger.condition, context)) return null;
+  const result = resolveEffect(state, trigger.effect, context);
+  let next = result.state;
+  if (trigger.once === "turn") {
+    next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, [usedFlag]: true } }));
+  }
+  return { state: next, events: result.events };
+}
+
 /**
  * Fires every matching TriggeredAbility for each event just produced (spec
- * §6.6). Simultaneous triggers are ordered active-player-first (CR §9.12.1);
- * within a side, in card-id order — good enough until a real scenario needs
- * player-chosen ordering. Bounded to avoid a runaway trigger->event->trigger
- * cycle from a scripting bug.
+ * §6.6), and for any events their effects produce in turn. Simultaneous
+ * triggers are ordered active-player-first (CR §9.12.1); within a side, in
+ * card-id order — good enough until a real scenario needs player-chosen
+ * ordering.
+ *
+ * A trigger's effect can pause on a player choice. Whenever a prompt is
+ * pending, the triggers still to resolve are parked on
+ * `state.pendingTriggers` rather than resolved over it, and the next call
+ * (every `apply()` makes one) resolves those first. Bounded to avoid a
+ * runaway trigger->event->trigger cycle from a scripting bug.
  */
 export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]): { state: GameState; events: GameEvent[] } {
-  let current = state;
-  const allEvents: GameEvent[] = [];
+  let current: GameState = state.pendingTriggers.length > 0 ? { ...state, pendingTriggers: [] } : state;
+  const work: PendingTrigger[] = [...state.pendingTriggers];
   const queue = [...newEvents];
+  const allEvents: GameEvent[] = [];
   let iterations = 0;
 
-  while (queue.length > 0) {
-    if (++iterations > 1000) throw new Error("fireTriggers: exceeded iteration bound — likely a trigger cycle");
-    const event = queue.shift()!;
-    const sideOrder: Side[] = current.turn.activePlayer === "corp" ? ["corp", "runner"] : ["runner", "corp"];
-
-    for (const owner of sideOrder) {
-      for (const cardId of activeCardIds(current, owner)) {
-        const card = current.cards[cardId];
-        if (!card) continue;
-        const script = getCardScript(card.code);
-        for (const trigger of script?.triggers ?? []) {
-          if (trigger.window !== event.kind) continue;
-          if (trigger.side && trigger.side !== owner) continue;
-          if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent, cardId)) continue;
-          const usedFlag = `usedTrigger:${trigger.window}`;
-          if (trigger.once === "turn" && card.flags[usedFlag]) continue;
-
-          const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
-          const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
-          const eventAccessCount = typeof event["accessCount"] === "number" ? event["accessCount"] : undefined;
-          const context = {
-            selfId: cardId,
-            ...(eventCardId ? { eventCardId } : {}),
-            ...(eventServerId ? { eventServerId } : {}),
-            ...(eventAccessCount !== undefined ? { eventAccessCount } : {}),
-          };
-          if (trigger.condition && !evaluateCondition(current, trigger.condition, context)) continue;
-          const result = resolveEffect(current, trigger.effect, context);
-          current = result.state;
-          allEvents.push(...result.events);
-          queue.push(...result.events);
-          if (trigger.once === "turn") {
-            current = updateCard(current, cardId, (c) => ({ ...c, flags: { ...c.flags, [usedFlag]: true } }));
-          }
-          // A trigger's effect can pause on a genuine player choice (spec
-          // §6.6) — stop dispatching further queued triggers until it's
-          // answered, rather than racing ahead as if nothing were pending.
-          if (current.pendingPrompt !== null) return { state: current, events: allEvents };
-        }
-      }
+  for (;;) {
+    if (work.length === 0) {
+      const event = queue.shift();
+      if (!event) break;
+      work.push(...matchingTriggers(current, event));
+      continue;
     }
+    if (current.pendingPrompt !== null) {
+      const parked = [...work, ...queue.flatMap((event) => matchingTriggers(current, event))];
+      if (parked.length > 0) current = { ...current, pendingTriggers: parked };
+      return { state: current, events: allEvents };
+    }
+    if (++iterations > 1000) throw new Error("fireTriggers: exceeded iteration bound — likely a trigger cycle");
+    const result = resolveTrigger(current, work.shift()!);
+    if (!result) continue;
+    current = result.state;
+    allEvents.push(...result.events);
+    queue.push(...result.events);
   }
 
   return { state: current, events: allEvents };

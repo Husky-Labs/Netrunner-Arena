@@ -14,6 +14,7 @@ const pennyshaver: CardScript = {
   abilities: [
     {
       cost: { clicks: 1 },
+      text: "Place 1 credit here, then take all credits from here",
       effect: { kind: "sequence", effects: [{ kind: "loadCreditsToSelf", amount: 1 }, { kind: "takeAllCreditsFromSelf", side: "runner" }] },
     },
   ],

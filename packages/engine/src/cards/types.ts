@@ -57,6 +57,8 @@ export interface ActivatedAbility {
   cost: { clicks?: number; credits?: number; trashSelf?: boolean; removeSelfFromGame?: boolean };
   effect: Effect;
   once?: "turn";
+  /** What the ability does, for its button — e.g. "Gain 2 credits per hosted virus counter". */
+  text?: string;
 }
 
 /**

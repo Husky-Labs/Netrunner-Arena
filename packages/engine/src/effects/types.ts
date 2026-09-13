@@ -26,7 +26,34 @@ export type Condition =
   | { kind: "selfUsedBreakAbilityThisTurn" }
   /** Reads `EffectContext.eventAccessCount` — e.g. Zahya Sadeghi only spends her once-per-turn gain on a run that accessed something. */
   | { kind: "eventAccessCountAtLeast"; amount: number }
+  /** At least `amount` pieces of ice installed across all servers — e.g. Tāo Salonga needs two to swap. */
+  | { kind: "installedIceAtLeast"; amount: number }
   | { kind: "not"; condition: Condition };
+
+/** Where `chooseCards` finds the cards to choose from. */
+export type CardPool =
+  /** The Corp's hand, never including the card resolving the effect (Sprint and Hansei Review are still in HQ while they resolve). */
+  | { zone: "hq" }
+  /** Archives, faceup and facedown. */
+  | { zone: "archives" }
+  /** A search of R&D for non-agenda cards; one option per distinct card. */
+  | { zone: "rdNonAgenda" }
+  | { zone: "installedRunner"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
+  | { zone: "installedCorp"; excludeInstalledThisTurn?: boolean }
+  | { zone: "installedIce"; unrezzedOnly?: boolean; excludeId?: InstanceId };
+
+/** What `chooseCards` does to each card chosen. */
+export type CardAction =
+  /** To its owner's discard pile; a Corp card leaving HQ or R&D goes to Archives facedown. */
+  | { kind: "trash" }
+  | { kind: "moveToRD" }
+  /** `reveal` for a card found by searching R&D. */
+  | { kind: "moveToHQ"; reveal?: boolean }
+  | { kind: "advance"; amount: number }
+  | { kind: "rezIgnoringCost" }
+  /** The first half of "swap 2 pieces of ice": choose the second, then swap them. */
+  | { kind: "chooseIceToSwapWith" }
+  | { kind: "swapIceWith"; iceId: InstanceId };
 
 /**
  * Effects are data, not closures (spec §7.2) — the engine interprets them.
@@ -36,6 +63,8 @@ export type Condition =
  */
 export type Effect =
   | { kind: "endTheRun" }
+  /** The Runner jacks out mid-encounter, where the card allows it (Karunā): the run ends unsuccessfully. */
+  | { kind: "jackOut" }
   | { kind: "gainCredits"; side: Side; amount: number }
   | { kind: "loseCredits"; side: Side; amount: number }
   | { kind: "netDamage"; amount: number }
@@ -54,26 +83,8 @@ export type Effect =
   | { kind: "modifyMaxHandSize"; side: Side; amount: number }
   /** Permanently raises the Runner's available memory units — e.g. a console's printed "+1 mu" (applied once at install, since nothing in this card pool removes it afterward). */
   | { kind: "modifyMaxMemoryUnits"; amount: number }
-  /**
-   * Picks uniformly at random among eligible installed Runner cards and
-   * trashes one (no-op if none are eligible). A stopgap for "may trash 1
-   * installed X" text until real target-selection prompts exist for
-   * corp-side choices — see docs/RULES_QUESTIONS.md ("target selection is
-   * randomized, not chosen").
-   */
-  | { kind: "trashRandomInstalledRunnerCard"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
-  /** Same "random stand-in for a real choice" caveat as trashRandomInstalledRunnerCard. */
-  | { kind: "moveRandomCardArchivesToHQ" }
-  /** Places `amount` advancement counters on a random eligible installed Corp card — e.g. Seamless Launch ("1 installed card you did not install this turn"). Same random-target caveat. */
-  | { kind: "advanceRandomEligibleCard"; amount: number; excludeInstalledThisTurn?: boolean }
-  /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives facedown, since the Runner never saw the card. Never picks the source card itself (EffectContext.selfId). */
-  | { kind: "trashRandomFromHQ"; count: number }
-  /** Moves `count` random cards from HQ to R&D, then shuffles R&D (e.g. Sprint) — random selection stands in for the Corp's real choice of which cards. */
-  | { kind: "shuffleRandomFromHQIntoRD"; count: number }
-  /** Moves up to `count` random cards from Archives (face-up or face-down) to R&D, then shuffles R&D — e.g. Spin Doctor, Longevity Serum. */
-  | { kind: "shuffleRandomFromArchivesIntoRD"; count: number }
-  /** Rezzes a random unrezzed installed piece of ice at no credit cost — e.g. Send a Message: "you may rez 1 installed piece of ice, ignoring all costs." No-op if none is unrezzed. */
-  | { kind: "rezRandomUnrezzedIceIgnoringCost" }
+  /** Shuffles R&D — e.g. after Sprint or Longevity Serum puts cards into it, or after searching it. */
+  | { kind: "shuffleRD" }
   /** Reads the virus counter count off the *source* card (EffectContext.selfId) — e.g. Fermenter's "gain 2 credits for each hosted virus counter." */
   | { kind: "gainCreditsPerSelfVirusCounter"; side: Side; perCounter: number }
   /** Places `amount` virus counters on the source card itself (EffectContext.selfId). */
@@ -100,15 +111,42 @@ export type Effect =
    * A genuine player decision among qualitatively different outcomes (spec
    * §6.6's prompt system, generalized) — e.g. Wildcat Strike's "resolve 1 of
    * the following of the Corp's choice", or a subroutine like Ballista's
-   * "trash 1 installed program or end the run" where the two branches are
-   * different enough that randomizing (the `trashRandom*`-style stopgap
-   * used elsewhere) would misrepresent the decision. Sets a pendingPrompt
-   * and pauses; `resolve-prompt` with the chosen option's `id` resumes by
-   * resolving that option's `effect`. Reserve this for choices that matter
-   * strategically — keep using the random-target stopgaps for "which of
-   * several symmetric targets" (see docs/RULES_QUESTIONS.md).
+   * "trash 1 installed program or end the run". Sets a pendingPrompt and
+   * pauses; `resolve-prompt` with the chosen option's `id` resumes by
+   * resolving that option's `effect`. For choosing specific cards, use
+   * `chooseCards`.
    */
-  | { kind: "choice"; side: Side; options: readonly { id: string; label: string; effect: Effect }[] }
+  | {
+      kind: "choice";
+      side: Side;
+      options: readonly { id: string; label: string; effect: Effect }[];
+      /** Heads the prompt when "choose one" would say too little — e.g. "Jailbreak: choose a server to run". */
+      text?: string;
+    }
+  /**
+   * "Choose N cards from somewhere and do something to each" — Sprint's
+   * "shuffle 2 cards from HQ into R&D", Retribution's "trash 1 installed
+   * program or piece of hardware", Longevity Serum's "trash any number of
+   * cards from HQ". A "choose-card" prompt asks for one card at a time
+   * (each option's id is the card's instance id) until `count` are chosen
+   * or the pool runs out; `optional` adds a "done" option for "you may",
+   * "up to" and "any number". `afterwards` resolves once choosing is over,
+   * however it ended — e.g. shuffling R&D. `text` heads the prompt. An
+   * action that itself asks for a choice (`chooseIceToSwapWith`) should
+   * come with `count: 1`, since the choosing can't continue past it.
+   */
+  | {
+      kind: "chooseCards";
+      side: Side;
+      pool: CardPool;
+      action: CardAction;
+      count: number;
+      optional?: boolean;
+      text: string;
+      afterwards?: Effect;
+    }
+  /** Internal continuation of `chooseCards`: apply `action` to one chosen card, as chosen by `side`. */
+  | { kind: "applyCardAction"; cardId: InstanceId; action: CardAction; side: Side }
   /**
    * "You may install 1 [eligible type] card from your grip" with no click
    * cost (e.g. Pantograph) — the card's install cost is still paid. A real
@@ -169,17 +207,12 @@ export type Effect =
   /**
    * Anoetic Void: "you may pay X credits and trash Y cards from HQ. If you
    * do, end the run." A real Corp choice, offered only when both parts of
-   * the cost are affordable; which HQ cards are trashed is randomized (see
-   * docs/RULES_QUESTIONS.md).
+   * the cost are affordable; the Corp then chooses which HQ cards to trash.
    */
   | { kind: "corpMayPayAndTrashHQToEndRun"; credits: number; trashCount: number }
   /** Funhouse's subroutine: "Give the Runner 1 tag unless they pay X credits." Omits the "pay" option entirely if unaffordable — the tag then always applies. */
   | { kind: "giveTagUnlessRunnerPays"; tagAmount: number; credits: number }
-  /** Malapert Data Vault: "search R&D for 1 non-agenda card and reveal it (shuffle R&D after), add it to HQ." "May" always happens if eligible (see docs/RULES_QUESTIONS.md); which non-agenda card is found is randomized. */
-  | { kind: "searchRDForNonAgendaToHQ" }
   /** Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run" — reads `EffectContext.eventAccessCount`, populated from the triggering event (e.g. run-complete). */
   | { kind: "gainCreditsEqualToEventAccessCount"; side: Side }
-  /** Tāo Salonga: "you may swap 2 installed pieces of ice." Which 2 is randomized (see docs/RULES_QUESTIONS.md); no-op with fewer than 2 ice installed anywhere. */
-  | { kind: "swapRandomTwoInstalledIce" }
   /** Ansel 1.0: "The Runner cannot steal or trash Corp cards for the remainder of this run." No-op if no run is active. */
   | { kind: "preventStealAndTrashForRun" };

@@ -83,6 +83,24 @@ function redactCard(card: CardInstance, viewer: Side, revealed: boolean): Redact
 }
 
 /**
+ * The pending prompt as `viewer` may see it. An option naming a card is
+ * labeled with the card's title, which would give away a card the other
+ * player chooses from their own hidden hand or deck (Sprint, Hansei Review,
+ * Mutual Favor); for a viewer who can't see that card, the label is just
+ * "a card".
+ */
+function redactPrompt(state: GameState, viewer: Side): Prompt | null {
+  const prompt = state.pendingPrompt;
+  if (!prompt || prompt.player === viewer) return prompt;
+  const options = prompt.options.map((option) => {
+    if (typeof option !== "object" || option === null || !("id" in option) || !("label" in option)) return option;
+    const card = state.cards[(option as { id: string }).id as InstanceId];
+    return card && isHiddenFrom(card, viewer) ? { ...option, label: "a card" } : option;
+  });
+  return { ...prompt, options };
+}
+
+/**
  * Redacted view for `forPlayer` (spec §3.4). The AI is only ever given
  * `view(state, botSide)` — never the raw GameState — so it cannot cheat by
  * construction (spec §9.1).
@@ -102,7 +120,7 @@ export function view(state: GameState, forPlayer: Side): PlayerView {
     viewer: forPlayer,
     turn: state.turn,
     run: state.run,
-    pendingPrompt: state.pendingPrompt,
+    pendingPrompt: redactPrompt(state, forPlayer),
     winner: state.winner,
     corp: state.corp,
     runner: state.runner,

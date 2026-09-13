@@ -1,20 +1,28 @@
 import type { Effect } from "../effects/types.js";
-import { resolveEffect } from "../effects/resolve.js";
+import { resolveEffect, type EffectContext } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
-import { resolveAccessTrashDecision } from "../phases/breach.js";
+import { resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
+import { resumeSubroutines } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
+/** Prompts whose options are `{ id, label, effect }`: answering one resolves that option's effect. */
+const EFFECT_PROMPT_KINDS = new Set(["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"]);
+
 /**
- * Resolves the pending prompt. Three kinds exist:
+ * Resolves the pending prompt:
  * - "discard-to-hand-size" (CR §5.5.4c) — one card discarded per response;
  *   the phase machine (`advance`) re-issues the prompt if more discards are
  *   still needed, since hand size vs. max hand size is recomputed each time
  *   rather than tracked as a counter.
  * - "access-trash-decision" (CR §7.2.2, M4) — pay-to-trash during a breach.
- * - "effect-choice" (spec §6.6, generalized) — a genuine choice among
- *   qualitatively different `Effect`s (see effects/types.ts's `choice`).
+ * - "carnivore-grip-cost" — one grip card toward Carnivore's cost.
+ * - "effect-choice" / "choose-card" (spec §6.6, generalized) — an option's
+ *   effect (see effects/types.ts's `choice` and `chooseCards`). The
+ *   "-subroutine" variants were raised by a subroutine; once they're
+ *   answered with nothing further to ask, the ice's remaining subroutines
+ *   resolve (`resumeSubroutines`).
  */
 export function applyResolvePrompt(
   state: GameState,
@@ -42,28 +50,33 @@ export function applyResolvePrompt(
     return resolveAccessTrashDecision(state, cardId, optionId);
   }
 
-  if (prompt.kind === "effect-choice" || prompt.kind === "effect-choice-subroutine") {
+  if (prompt.kind === "carnivore-grip-cost") {
+    if (optionId === null || !prompt.options.includes(optionId)) {
+      return { state, events: [], error: { message: "Must choose a card from the grip" } };
+    }
+    return resolveCarnivoreGripCost(state, optionId as InstanceId);
+  }
+
+  if (EFFECT_PROMPT_KINDS.has(prompt.kind)) {
     const options = prompt.options as readonly { id: string; effect: Effect }[];
     const chosen = options.find((o) => o.id === optionId);
     if (!chosen) return { state, events: [], error: { message: "Must choose one of the offered options" } };
 
-    const context = prompt.source ? { selfId: prompt.source } : {};
+    const fromSubroutine = prompt.kind.endsWith("-subroutine");
+    const context: EffectContext = {
+      ...(prompt.source ? { selfId: prompt.source } : {}),
+      // A prompt this option raises in turn is still part of the subroutine.
+      ...(fromSubroutine ? { midSubroutineResolution: true } : {}),
+    };
     let next: GameState = { ...state, pendingPrompt: null };
     const result = resolveEffect(next, chosen.effect, context);
     next = result.state;
     const events = [...result.events];
 
-    // If this choice paused a subroutine's resolution (a distinct prompt
-    // kind — see effects/resolve.ts's EffectContext.midSubroutineResolution)
-    // and nothing else is pending, the encounter is over — transition to
-    // Movement the same way applyContinueEncounter's own tail does. This
-    // assumes the choice was the LAST subroutine needing resolution on
-    // this ice; a future card that chains more subroutines after a
-    // mid-resolution choice would need this to resume
-    // resolveUnbrokenSubroutines from the next index instead — not needed
-    // by any card scripted so far (see docs/RULES_QUESTIONS.md).
-    if (prompt.kind === "effect-choice-subroutine" && next.run?.phase === "encounter-ice" && next.pendingPrompt === null) {
-      next = { ...next, run: { ...next.run, phase: "movement", strengthBoosts: {} } };
+    if (fromSubroutine && next.pendingPrompt === null && next.winner === null) {
+      const resumed = resumeSubroutines(next);
+      next = resumed.state;
+      events.push(...resumed.events);
     }
 
     return { state: next, events };

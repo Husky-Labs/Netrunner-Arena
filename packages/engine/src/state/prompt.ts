@@ -8,15 +8,20 @@ import type { Side } from "./side.js";
  * response and continues resolution. No card script may ever `await`
  * anything — this is what keeps the engine serializable and replayable.
  *
- * This is the minimal shape needed to type GameState in M2. The
- * trigger-window / effect-queue machinery that populates and resolves
- * prompts lands with the turn and run machines (M3/M4).
+ * `kind` says how to read `options`: "discard-to-hand-size" and
+ * "carnivore-grip-cost" list card ids; "access-trash-decision" lists option
+ * names; "effect-choice" and "choose-card" (and their "-subroutine"
+ * variants, raised while an ice's subroutines are resolving) list
+ * `{ id, label, effect }`.
  */
 export interface Prompt {
   player: Side;
   kind: string;
   options: readonly unknown[];
   min: number;
+  /** For "carnivore-grip-cost", how many more cards are still owed. */
   max: number;
   source: InstanceId | null;
+  /** What's being asked, for the prompt's heading — e.g. "Sprint: choose a card from HQ to shuffle into R&D". */
+  text?: string;
 }

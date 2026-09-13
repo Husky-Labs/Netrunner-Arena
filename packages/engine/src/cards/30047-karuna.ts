@@ -5,20 +5,30 @@ import type { CardScript } from "./types.js";
  * Karunā (Sentry - AP). Printed text: "Subroutine Do 2 net damage. The
  * Runner may jack out. Subroutine Do 2 net damage."
  *
- * Simplification: the extra jack-out window *between this ice's own two
- * subroutines* (letting the Runner bail after only 2 damage instead of 4)
- * isn't modeled — it would need the engine's choice-pause mechanism to
- * resume resolving a LATER subroutine after an earlier one's choice, which
- * isn't built yet (see the note in actions/promptResolve.ts). Both
- * subroutines just resolve in sequence; the Runner's normal jack-out
- * during Movement afterward is unaffected. Under-offers a Runner option
- * rather than risk skipping the second subroutine — the conservative
- * direction per spec §0.5.
+ * After the first subroutine's damage the Runner chooses to jack out or stay;
+ * staying resolves the second subroutine (phases/run.ts resumes subroutines
+ * after a choice).
  */
 const karuna: CardScript = {
   code: asCardCode("30047"),
   subroutines: [
-    { text: "Do 2 net damage. The Runner may jack out.", effect: { kind: "netDamage", amount: 2 } },
+    {
+      text: "Do 2 net damage. The Runner may jack out.",
+      effect: {
+        kind: "sequence",
+        effects: [
+          { kind: "netDamage", amount: 2 },
+          {
+            kind: "choice",
+            side: "runner",
+            options: [
+              { id: "jack-out", label: "Jack out", effect: { kind: "jackOut" } },
+              { id: "stay", label: "Stay in the run", effect: { kind: "sequence", effects: [] } },
+            ],
+          },
+        ],
+      },
+    },
     { text: "Do 2 net damage.", effect: { kind: "netDamage", amount: 2 } },
   ],
 };

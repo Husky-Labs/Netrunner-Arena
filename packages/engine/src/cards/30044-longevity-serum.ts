@@ -1,18 +1,16 @@
 import { asCardCode } from "@netrunner/data";
 import type { CardScript } from "./types.js";
 
+/** A count no hand or Archives reaches: "any number" is really "until Done". */
+const ANY_NUMBER = 99;
+
 /**
  * Longevity Serum (Agenda). Printed text: "When you score this agenda,
  * trash any number of cards from HQ. Shuffle up to 3 cards from Archives
  * into R&D."
  *
- * "Trash any number of cards from HQ" is a real quantity-and-identity
- * choice with no clear "always beneficial" default (unlike the "may
- * [costless, beneficial]" pattern elsewhere) — trashing your own useful
- * cards is not obviously correct. Simplified to trashing 0, the most
- * conservative reading (never forces a choice the real Corp might not
- * want; see docs/RULES_QUESTIONS.md). The Archives-into-R&D shuffle is
- * fully implemented (random selection among Archives cards).
+ * The Corp chooses cards from HQ to trash until they're done, then up to 3
+ * cards from Archives (including any just trashed) to shuffle into R&D.
  */
 const longevitySerum: CardScript = {
   code: asCardCode("30044"),
@@ -21,7 +19,25 @@ const longevitySerum: CardScript = {
       window: "scored",
       side: "corp",
       matchEvent: { cardId: "$self" },
-      effect: { kind: "shuffleRandomFromArchivesIntoRD", count: 3 },
+      effect: {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "hq" },
+        action: { kind: "trash" },
+        count: ANY_NUMBER,
+        optional: true,
+        text: "Longevity Serum: trash any number of cards from HQ",
+        afterwards: {
+          kind: "chooseCards",
+          side: "corp",
+          pool: { zone: "archives" },
+          action: { kind: "moveToRD" },
+          count: 3,
+          optional: true,
+          text: "Longevity Serum: shuffle up to 3 cards from Archives into R&D",
+          afterwards: { kind: "shuffleRD" },
+        },
+      },
     },
   ],
 };
