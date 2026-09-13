@@ -1,8 +1,8 @@
 "use client";
 
-import { decidingSide, explainCardUnavailable, legalActions, view, type Side } from "@netrunner/engine";
+import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { actionsForCard, globalActions, legalCardIds, promptActions } from "../lib/actionMatch";
+import { actionsForCard, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { useGameStore } from "../lib/store";
 import { tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
@@ -43,6 +43,7 @@ export default function Page() {
   const humanSide = useGameStore((s) => s.humanSide);
   const difficulty = useGameStore((s) => s.difficulty);
   const seed = useGameStore((s) => s.seed);
+  const identities = useGameStore((s) => s.identities);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
   const selectCard = useGameStore((s) => s.selectCard);
@@ -92,12 +93,26 @@ export default function Page() {
   const metrics = tableMetrics(tableSize.width, tableSize.height);
   const controlsReserve = metrics.controlsWidth + 24;
 
+  // While a prompt asks you to choose cards (a discard, Sprint, Carnivore's
+  // cost), the cards you can choose glow wherever they are, and clicking one
+  // chooses it instead of opening its menu.
+  const choosableIds = showPrompt ? promptCardIds(humanView) : new Set<InstanceId>();
+  const choosing = choosableIds.size > 0;
+  const onTableCardClick = (id: InstanceId | null) => {
+    if (id && choosableIds.has(id)) {
+      useGameStore.getState().requestAction({ type: "resolve-prompt", optionId: id });
+      return;
+    }
+    selectCard(id);
+  };
+  const glowingIds = choosing ? choosableIds : legal;
+
   const zone = {
     view: humanView,
     selectedCardId,
-    onSelectCard: selectCard,
+    onSelectCard: onTableCardClick,
     highlightedCardIds: highlighted,
-    legalCardIds: legal,
+    legalCardIds: glowingIds,
   };
   const servers = (facing: "down" | "up") => (
     <ServerRow
@@ -188,9 +203,9 @@ export default function Page() {
             view={humanView}
             cardIds={humanSide === "corp" ? humanView.corp.hq : humanView.runner.grip}
             selectedCardId={selectedCardId}
-            onSelectCard={selectCard}
+            onSelectCard={onTableCardClick}
             highlightedCardIds={highlighted}
-            legalCardIds={legal}
+            legalCardIds={glowingIds}
             tone={humanSide}
             cardWidth={metrics.handCardWidth}
             visibleHeight={metrics.bottomBandHeight}
@@ -275,7 +290,7 @@ export default function Page() {
         <GameOverScreen
           state={gameState}
           log={log}
-          seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty}`}
+          seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty} corp=${identities.corp} runner=${identities.runner}`}
           onReview={() => setReviewingTable(true)}
         />
       )}

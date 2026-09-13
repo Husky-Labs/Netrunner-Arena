@@ -28,6 +28,33 @@ function eligibleSubroutines(state: GameState, iceId: InstanceId, subtypeFilter:
   return subs.map((_sub, index) => index).filter((i) => !broken.has(i));
 }
 
+/** Every way of picking `size` of `items`, keeping their order. */
+function combinations<T>(items: readonly T[], size: number): T[][] {
+  if (size === 0) return [[]];
+  const result: T[][] = [];
+  items.forEach((item, i) => {
+    for (const rest of combinations(items.slice(i + 1), size - 1)) result.push([item, ...rest]);
+  });
+  return result;
+}
+
+/**
+ * The choices of subroutines one use of a break ability could break: all the
+ * eligible ones when it can take them all, otherwise each way of picking
+ * `maxSubs` of them — so the Runner breaks Brân 1.0's "End the run" rather
+ * than whichever subroutine happens to come first. Empty when it can break
+ * nothing on the encountered ice.
+ */
+export function breakChoices(state: GameState, breakerId: InstanceId, abilityIndex: number): number[][] {
+  const iceId = currentEncounterIce(state);
+  const found = getBreakAbility(state, breakerId, abilityIndex);
+  if (!iceId || !found) return [];
+  const eligible = eligibleSubroutines(state, iceId, found.ability.subtypeFilter);
+  if (eligible.length === 0) return [];
+  if (eligible.length <= found.ability.maxSubs) return [eligible];
+  return combinations(eligible, found.ability.maxSubs);
+}
+
 function getBreakAbility(
   state: GameState,
   breakerId: InstanceId,
@@ -55,7 +82,12 @@ function getPumpAbility(
   return ability ? { breaker, ability } : null;
 }
 
-export function canBreakSubroutines(state: GameState, breakerId: InstanceId, abilityIndex: number): RuleViolation | null {
+export function canBreakSubroutines(
+  state: GameState,
+  breakerId: InstanceId,
+  abilityIndex: number,
+  subroutineIndices?: readonly number[]
+): RuleViolation | null {
   if (!state.run || state.run.phase !== "encounter-ice") return { message: "Not encountering ice" };
   const iceId = currentEncounterIce(state);
   if (!iceId) return { message: "No ice to break" };
@@ -77,22 +109,36 @@ export function canBreakSubroutines(state: GameState, breakerId: InstanceId, abi
   } else {
     if (state.runner.clicks < found.ability.cost.clicks) return { message: "Not enough clicks" };
   }
-  if (eligibleSubroutines(state, iceId, found.ability.subtypeFilter).length === 0) {
-    return { message: "No eligible subroutines to break" };
+  const eligible = eligibleSubroutines(state, iceId, found.ability.subtypeFilter);
+  if (eligible.length === 0) return { message: "No eligible subroutines to break" };
+  if (subroutineIndices) {
+    const unique = new Set(subroutineIndices);
+    if (
+      unique.size === 0 ||
+      unique.size !== subroutineIndices.length ||
+      unique.size > found.ability.maxSubs ||
+      subroutineIndices.some((i) => !eligible.includes(i))
+    ) {
+      return { message: "Those subroutines can't be broken with this ability" };
+    }
   }
   return null;
 }
 
+/** Breaks `subroutineIndices` when given (see `breakChoices`), otherwise the first eligible subroutines the ability can take. */
 export function applyBreakSubroutines(
   state: GameState,
   breakerId: InstanceId,
-  abilityIndex: number
+  abilityIndex: number,
+  subroutineIndices?: readonly number[]
 ): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
-  const violation = canBreakSubroutines(state, breakerId, abilityIndex);
+  const violation = canBreakSubroutines(state, breakerId, abilityIndex, subroutineIndices);
   if (violation) return { state, events: [], error: violation };
   const iceId = currentEncounterIce(state)!;
   const found = getBreakAbility(state, breakerId, abilityIndex)!;
-  const toBreak = eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
+  const toBreak = subroutineIndices
+    ? [...subroutineIndices]
+    : eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
   const existing = state.run!.brokenSubroutines[iceId] ?? [];
 
   let next: GameState;

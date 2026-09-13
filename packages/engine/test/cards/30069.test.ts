@@ -4,7 +4,7 @@ import { newGame } from "../../src/state/game.js";
 import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("30069 Send a Message", () => {
-  it("rezzes an unrezzed installed ice at no cost when scored", () => {
+  it("rezzes the unrezzed ice the Corp chooses at no cost when scored", () => {
     let state = newGame(testSetup());
     state = { ...state, corp: { ...state.corp, credits: 20 } };
     const ice = putInHand(state, "corp", "30073"); // Tithe
@@ -13,16 +13,20 @@ describe("30069 Send a Message", () => {
 
     const { state: prepared, cardId } = installAndPrepareToScore(installed.state, "30069");
     const creditsBefore = prepared.corp.credits;
-    const result = apply(prepared, { type: "score", cardId });
-    expect(result.error).toBeUndefined();
+    const scored = apply(prepared, { type: "score", cardId });
+    expect(scored.error).toBeUndefined();
+    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice.cardId, "done"]);
+
+    const result = apply(scored.state, { type: "resolve-prompt", optionId: ice.cardId });
     expect(result.state.cards[ice.cardId]!.rezzed).toBe(true);
     expect(result.state.corp.credits).toBe(creditsBefore); // ignoring all costs
   });
 
-  it("no-ops if nothing is unrezzed", () => {
+  it("doesn't ask if nothing is unrezzed", () => {
     const state = newGame(testSetup());
     const { state: prepared, cardId } = installAndPrepareToScore(state, "30069");
     const result = apply(prepared, { type: "score", cardId });
     expect(result.error).toBeUndefined();
+    expect(result.state.pendingPrompt).toBeNull();
   });
 });

@@ -43,6 +43,8 @@ interface CardViewProps {
   highlighted?: boolean;
   /** Steady glow — there's a legal action for this card right now. Distinct from `highlighted` (transient, "something just happened to this card"). */
   legal?: boolean;
+  /** A short note across the bottom of the card, e.g. what's hosted on it ("+ Botulus") or what it's hosted on ("on Diviner"). Also read out as part of its name. */
+  badge?: string | null;
 }
 
 /** Glyph and colors per token kind. The glyph means a token is never told apart by color alone. `︎` keeps ☣ and ⚡ as text rather than color emoji. */
@@ -98,7 +100,7 @@ function clearHover(id: InstanceId) {
  * reliably deliver mouse events to disabled buttons, and hover is how every
  * face-up card opens `HoverZoom`.
  */
-export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal }: CardViewProps) {
+export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge }: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const isFaceDown = card.code === null;
   const sizing = SIZES[size];
@@ -178,7 +180,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
     );
   }
   // Tokens are part of what the card is right now, so they're in its name ("Nico Campaign, 6 credits").
-  const label = [title, ...cardTokens(card.counters).map((t) => t.label)].join(", ");
+  const label = [title, ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
 
   // On a sideways card these sit on the unrotated wrapper so they stay readable.
   const badges = (
@@ -186,6 +188,14 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       <CardTokens counters={card.counters} />
       {!isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
         <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-[#9aa3b8]">unrezzed</span>
+      )}
+      {badge && (
+        <span
+          className="pointer-events-none absolute inset-x-1 bottom-1 z-10 truncate rounded bg-ink/90 px-1 text-center text-[9px] font-semibold leading-tight text-accent"
+          aria-hidden
+        >
+          {badge}
+        </span>
       )}
     </>
   );

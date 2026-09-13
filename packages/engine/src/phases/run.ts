@@ -41,6 +41,7 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     stoleAgendaDuringRun: false,
     accessCount: 0,
     cannotStealOrTrashThisRun: false,
+    subroutineResumeIndex: null,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -71,16 +72,15 @@ function approachServer(state: GameState): RunStep {
 }
 
 /**
- * Resolves every unbroken subroutine on `iceId`, in printed order, stopping
- * immediately if one ends the run OR sets a pendingPrompt (a genuine choice,
- * e.g. Ballista's "trash 1 installed program or end the run" — spec §6.6:
- * prompts are state, not callbacks, so this call simply returns with the
- * prompt pending; `applyResolvePrompt`'s "effect-choice" branch handles
- * transitioning the run onward once it's answered). Assumes such a choice
- * is the last subroutine that needs resolving on this ice this encounter —
- * see the note in promptResolve.ts.
+ * Resolves the unbroken subroutines on `iceId` from `fromIndex`, in printed
+ * order. Stops when one ends the run or the game, or asks a player
+ * something (spec §6.6: prompts are state, not callbacks) — in that case
+ * `subroutineResumeIndex` records where to pick up once it's answered
+ * (`resumeSubroutines`), so a choice partway down the ice (Karunā's "the
+ * Runner may jack out", Ansel 1.0's "trash 1 installed Runner card")
+ * doesn't skip the subroutines after it.
  */
-function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { state: GameState; events: GameEvent[] } {
+function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId, fromIndex = 0): { state: GameState; events: GameEvent[] } {
   const card = state.cards[iceId];
   if (!card) return { state, events: [] };
   const script = getCardScript(card.code);
@@ -88,15 +88,39 @@ function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { stat
   const broken = new Set(state.run?.brokenSubroutines[iceId] ?? []);
   let current = state;
   const events: GameEvent[] = [];
-  for (let i = 0; i < subroutines.length; i++) {
+  for (let i = fromIndex; i < subroutines.length; i++) {
     if (broken.has(i)) continue;
     events.push({ kind: "subroutine-resolved", iceId, index: i });
     const result = resolveEffect(current, subroutines[i]!.effect, { selfId: iceId, midSubroutineResolution: true });
     current = result.state;
     events.push(...result.events);
-    if (current.run?.phase === "run-ends" || current.pendingPrompt !== null) return { state: current, events };
+    if (current.winner !== null || current.run === null || current.run.phase === "run-ends") return { state: current, events };
+    if (current.pendingPrompt !== null) {
+      return { state: { ...current, run: { ...current.run, subroutineResumeIndex: i + 1 } }, events };
+    }
   }
   return { state: current, events };
+}
+
+/** Resolves subroutines from `fromIndex` and, if the run survives with nothing left to answer, moves on to Movement. */
+function finishEncounter(state: GameState, iceId: InstanceId, fromIndex: number): { state: GameState; events: GameEvent[] } {
+  const resolved = resolveUnbrokenSubroutines(state, iceId, fromIndex);
+  const after = resolved.state;
+  if (after.winner !== null || !after.run || after.run.phase !== "encounter-ice" || after.pendingPrompt !== null) return resolved;
+  return { state: { ...after, run: { ...after.run, phase: "movement", strengthBoosts: {} } }, events: resolved.events };
+}
+
+/** Picks subroutine resolution back up after a prompt raised by one of them has been answered. */
+export function resumeSubroutines(state: GameState): { state: GameState; events: GameEvent[] } {
+  const run = state.run;
+  if (!run || run.phase !== "encounter-ice" || state.pendingPrompt !== null) return { state, events: [] };
+  const iceId = currentIce(state);
+  const fromIndex = run.subroutineResumeIndex;
+  const cleared: GameState = { ...state, run: { ...run, subroutineResumeIndex: null } };
+  if (!iceId || fromIndex === null) {
+    return { state: { ...cleared, run: { ...cleared.run!, phase: "movement", strengthBoosts: {} } }, events: [] };
+  }
+  return finishEncounter(cleared, iceId, fromIndex);
 }
 
 /**
@@ -199,16 +223,14 @@ export function applyContinueEncounter(state: GameState): { state: GameState; ev
   if (!run || run.phase !== "encounter-ice") return { state, events: [] };
   const iceId = currentIce(state);
   if (!iceId) return { state, events: [] };
-  const resolved = resolveUnbrokenSubroutines(state, iceId);
-  if (resolved.state.run?.phase === "run-ends" || resolved.state.pendingPrompt !== null) return resolved;
-  const next: GameState = { ...resolved.state, run: { ...resolved.state.run!, phase: "movement", strengthBoosts: {} } };
-  return { state: next, events: resolved.events };
+  return finishEncounter(state, iceId, 0);
 }
 
 export function applyJackOut(state: GameState): { state: GameState; events: GameEvent[] } {
   if (!state.run || state.run.phase !== "movement") return { state, events: [] };
   // CR §6.6/§11.4: jack out is only available in Movement, and ends the run unsuccessfully.
-  return endRun(state, false);
+  const ended = endRun(state, false);
+  return { state: ended.state, events: [{ kind: "jacked-out" }, ...ended.events] };
 }
 
 export function applyContinueMovement(state: GameState): { state: GameState; events: GameEvent[] } {

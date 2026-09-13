@@ -6,6 +6,7 @@ import {
   type Action,
   type ApplyResult,
   type GameState,
+  type InstanceId,
   type PlayerView,
   type RedactedCard,
   type RngState,
@@ -156,7 +157,22 @@ function midRunBonus(state: GameState, action: Action, result: ApplyResult): num
   const after = result.state.run;
   if (!after || after.phase === "run-ends") return 0;
   if (action.type === "pump-strength" && !boostHelps(state, action)) return 0;
-  return 0.8 * expectedAgendas(view(state, "runner"), run.attackedServer) * AVERAGE_AGENDA_VALUE;
+  const stake = 0.8 * expectedAgendas(view(state, "runner"), run.attackedServer) * AVERAGE_AGENDA_VALUE;
+  // Among breaks, prefer the subroutines that actually do something (Brân 1.0's end-the-run over its no-op).
+  return action.type === "break-subroutines" ? stake + 2 * subroutinesThatDoSomething(result, action) : stake;
+}
+
+/** How many of the subroutines a break just broke have any effect at all. */
+function subroutinesThatDoSomething(result: ApplyResult, action: Extract<Action, { type: "break-subroutines" }>): number {
+  const broken = result.events.find((e) => e.kind === "subroutines-broken");
+  const iceId = broken?.iceId as InstanceId | undefined;
+  const code = iceId ? result.state.cards[iceId]?.code : undefined;
+  const subroutines = code ? (getCardScript(code)?.subroutines ?? []) : [];
+  const indices = (broken?.indices as number[] | undefined) ?? action.subroutineIndices ?? [];
+  return indices.filter((i) => {
+    const effect = subroutines[i]?.effect;
+    return effect && !(effect.kind === "sequence" && effect.effects.length === 0);
+  }).length;
 }
 
 export function chooseRunnerAction(

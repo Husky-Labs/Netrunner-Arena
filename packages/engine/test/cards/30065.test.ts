@@ -12,7 +12,7 @@ describe("30065 Retribution", () => {
     expect(result.error).toBeDefined();
   });
 
-  it("trashes the Runner's only installed program when tagged", () => {
+  it("trashes the installed program or hardware the Corp chooses when tagged", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state: withCard, cardId: programId } = putInHand(base, "runner", "30007"); // Fermenter
     let s = { ...withCard, runner: { ...withCard.runner, memoryUnits: { available: 4, used: 0 } } };
@@ -26,8 +26,11 @@ describe("30065 Retribution", () => {
     s = { ...s, runner: { ...s.runner, tags: 1 } };
     const { state: withRetribution, cardId } = putInHand(s, "corp", "30065");
     expect(withRetribution.runner.rig.programs).toContain(programId);
-    const result = apply(withRetribution, { type: "play", cardId });
-    expect(result.error).toBeUndefined();
+    const played = apply(withRetribution, { type: "play", cardId });
+    expect(played.error).toBeUndefined();
+    expect((played.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([programId]);
+
+    const result = apply(played.state, { type: "resolve-prompt", optionId: programId });
     expect(result.state.runner.rig.programs).not.toContain(programId);
     expect(result.state.runner.heap).toContain(programId);
   });

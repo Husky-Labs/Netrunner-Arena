@@ -1,5 +1,6 @@
 "use client";
 
+import { getCard, type CardCode } from "@netrunner/data";
 import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId, type Side } from "@netrunner/engine";
 import type { CSSProperties } from "react";
 import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, rigSize, serverRowSize, type ServerColumnShape } from "../lib/tableLayout";
@@ -115,10 +116,14 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
           {ids.map((id) => {
             const card = view.cards[id];
             if (!card) return null;
+            // A Trojan says which ice it's on (Botulus, Tranquilizer).
+            const host = card.hostedOn ? view.cards[card.hostedOn] : null;
+            const hostTitle = host ? (host.code ? getCard(host.code as CardCode).title : "unrezzed ice") : null;
             return (
               <CardView
                 key={id}
                 card={card}
+                badge={hostTitle ? `on ${hostTitle}` : null}
                 selected={selectedCardId === id}
                 highlighted={highlightedCardIds.has(id)}
                 legal={legalCardIds.has(id)}

@@ -179,9 +179,9 @@ export function apply(state: GameState, action: Action): ApplyResult {
       return finalize(result.state, result.events);
     }
     case "break-subroutines": {
-      const violation = canBreakSubroutines(state, action.breakerId, action.abilityIndex);
+      const violation = canBreakSubroutines(state, action.breakerId, action.abilityIndex, action.subroutineIndices);
       if (violation) return fail(state, violation);
-      const result = applyBreakSubroutines(state, action.breakerId, action.abilityIndex);
+      const result = applyBreakSubroutines(state, action.breakerId, action.abilityIndex, action.subroutineIndices);
       if (result.error) return fail(state, result.error);
       return finalize(result.state, result.events);
     }

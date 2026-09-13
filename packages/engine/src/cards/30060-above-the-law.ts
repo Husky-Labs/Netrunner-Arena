@@ -3,10 +3,8 @@ import type { CardScript } from "./types.js";
 
 /**
  * Above the Law (Agenda). Printed text: "When you score this agenda, you
- * may trash 1 installed resource." Always trashes one if any exist (see
- * docs/RULES_QUESTIONS.md — costless "you may" always happens); if the
- * Runner has more than one resource installed, which one is picked at
- * random rather than chosen (same doc — target selection is a known gap).
+ * may trash 1 installed resource." The Corp chooses the resource, or
+ * declines.
  */
 const aboveTheLaw: CardScript = {
   code: asCardCode("30060"),
@@ -15,7 +13,15 @@ const aboveTheLaw: CardScript = {
       window: "scored",
       side: "corp",
       matchEvent: { cardId: "$self" },
-      effect: { kind: "trashRandomInstalledRunnerCard", cardTypes: ["resource"] },
+      effect: {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "installedRunner", cardTypes: ["resource"] },
+        action: { kind: "trash" },
+        count: 1,
+        optional: true,
+        text: "Above the Law: you may trash 1 installed resource",
+      },
     },
   ],
 };

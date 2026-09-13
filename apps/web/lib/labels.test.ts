@@ -64,7 +64,7 @@ describe("trash decision labels", () => {
 
   it("names the Carnivore option instead of a generic Choose", () => {
     expect(describeAction(accessView("30037"), { type: "resolve-prompt", optionId: "trash-via-carnivore" })).toBe(
-      "Trash with Carnivore (2 random cards from your grip)"
+      "Trash with Carnivore (2 cards from your grip)"
     );
   });
 });
@@ -99,6 +99,27 @@ describe("log lines", () => {
   });
 
   it("names R&D instead of its id", () => {
-    expect(describeEvent(logView, { kind: "shuffled-into-rd", cardIds: [SPIN, SPIN] })).toBe("Corp shuffled 2 cards into R&D");
+    expect(describeEvent(logView, { kind: "moved-to-rd", cardId: SPIN })).toBe("moved to R&D — Spin Doctor");
+  });
+
+  it("labels a card choice with where the card is", () => {
+    const TITHE = "c-tithe" as InstanceId;
+    const choosing = {
+      cards: { [TITHE]: { id: TITHE, code: "30073", zone: { kind: "server-ice", serverId: "remote-0" } } },
+      corp: { servers: {} },
+      pendingPrompt: {
+        player: "corp",
+        kind: "choose-card",
+        options: [
+          { id: TITHE, label: "Tithe" },
+          { id: "done", label: "Done" },
+        ],
+        min: 1,
+        max: 1,
+        source: null,
+      },
+    } as unknown as PlayerView;
+    expect(describeAction(choosing, { type: "resolve-prompt", optionId: TITHE })).toBe("Tithe (Remote 1)");
+    expect(describeAction(choosing, { type: "resolve-prompt", optionId: "done" })).toBe("Done");
   });
 });

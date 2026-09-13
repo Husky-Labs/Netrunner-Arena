@@ -28,12 +28,21 @@ describe("30038 Ansel 1.0", () => {
     expect(result.error).toBeDefined();
   });
 
-  it("trashes an installed Runner card when its first subroutine resolves unbroken", () => {
+  it("lets the Corp choose the installed Runner card its first subroutine trashes, then resolves the rest", () => {
     const { state } = encounter();
-    const programsBefore = state.runner.rig.programs.length;
-    const result = apply(state, { type: "continue-encounter" });
-    expect(result.error).toBeUndefined();
-    expect(result.state.runner.rig.programs.length).toBe(programsBefore - 1);
+    const leechId = state.runner.rig.programs[0]!;
+    const continued = apply(state, { type: "continue-encounter" });
+    expect(continued.error).toBeUndefined();
+    expect(continued.state.pendingPrompt?.kind).toBe("choose-card-subroutine");
+    expect(continued.state.pendingPrompt?.player).toBe("corp");
+    expect((continued.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([leechId]);
+
+    const resolved = apply(continued.state, { type: "resolve-prompt", optionId: leechId });
+    expect(resolved.error).toBeUndefined();
+    expect(resolved.state.runner.heap).toContain(leechId);
+    // The third subroutine still resolved after the choice.
+    expect(resolved.state.run?.cannotStealOrTrashThisRun).toBe(true);
+    expect(resolved.state.run?.phase).toBe("movement");
   });
 
   it("prevents stealing or trashing Corp cards for the rest of the run when its third subroutine resolves", () => {

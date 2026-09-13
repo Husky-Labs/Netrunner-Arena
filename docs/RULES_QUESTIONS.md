@@ -51,11 +51,12 @@ Format per entry:
 - **Why conservative:** every M4 test ice has exactly one subroutine, so this
   never actually matters yet; auto-picking never breaks a *different* set
   than a human would when there's nothing to choose between.
-- **Status:** open — revisit in M5 when scripting any multi-subroutine ice
-  (e.g. Ansel 1.0, Brân 1.0) paired with a breaker that can't break all of
-  them at once; the `break-subroutines` action will need a
-  `subroutineIndices` parameter and `legalActions` will need to enumerate the
-  combinations (or expose it as a mid-action prompt).
+- **Status:** resolved (found in the 2026-09 QA pass: Brân 1.0's self-break
+  always broke its no-op install subroutine). `break-subroutines` now takes
+  `subroutineIndices`; when an ability can't take every eligible subroutine,
+  `breakChoices` in `breaker.ts` lists each combination and `legalActions`
+  offers one action per combination, labeled with the subroutines' text.
+  Without `subroutineIndices` the old lowest-index behavior still applies.
 
 ## Corp gets only two rez windows during a run (M4 scoping, widened after the 2026-09 QA pass)
 
@@ -128,28 +129,28 @@ Format per entry:
 - **Status:** open — wire it into `costs.ts`'s payment logic once an M5 card
   can actually give the Corp bad publicity.
 
-## "You may [beneficial, costless]" always happens; target selection among symmetric options is randomized (M5 scoping)
+## "You may [beneficial, costless]" always happens (M5 scoping); target selection is now a real choice
 
-- **Where:** `packages/engine/src/effects/resolve.ts` (`trashRandomInstalledRunnerCard`), various card scripts under `packages/engine/src/cards/`
+- **Where:** `packages/engine/src/effects/resolve.ts` (`chooseCards`), various card scripts under `packages/engine/src/cards/`
 - **Rule:** many cards read "you may [gain/draw/trash]" (a real optional
-  decision) or "trash 1 installed program" (the corp specifically chooses
+  decision) or "trash 1 installed program" (the Corp specifically chooses
   which one among the Runner's rig).
-- **What we implemented:** "you may X" with no cost/downside always resolves
-  X — no prompt. Choosing *which* card among multiple otherwise-symmetric
-  legal targets (e.g. Above the Law's "may trash 1 installed resource" when
-  the Runner has 2+ resources) picks uniformly at random via the seeded RNG,
-  not via player/AI choice.
-- **Why conservative-ish, not fully conservative:** this always reaches a
-  *legal* state (a valid choice was made), so it never produces an illegal
-  action — but it isn't a full implementation of player agency, and an AI
-  built on top of it (M6) would play these spots worse than a human. This is
-  a scope tradeoff (breadth of cards scripted vs. depth of the prompt
-  system) rather than a rules-ambiguity conservative reading.
-- **Status:** open — replace with real "choose N targets" prompts (a
-  generalization of the existing `discard-to-hand-size` /
-  `access-trash-decision` pattern) before relying on these cards in the AI
-  evaluation (M6) or exposing them in the UI (M7) as anything other than
-  "the engine picked for you."
+- **What we implemented:** choosing *which* cards is a real prompt since
+  2026-09-13. The `chooseCards` effect asks for one card at a time from a
+  pool (HQ, Archives, an R&D search, installed Runner or Corp cards, ice)
+  until enough are chosen, with a "done" option where the text says "may",
+  "up to" or "any number": Sprint, Hansei Review, Seamless Launch,
+  Retribution, Above the Law, Ballista, Ansel 1.0, Longevity Serum, Spin
+  Doctor, Malapert Data Vault, Send a Message, Anoetic Void, Haas-Bioroid,
+  Tāo Salonga, and Carnivore's grip cost. Modal "or" choices are real too
+  (NBN: Reality Plus, Predictive Planogram). In the UI the choosable cards
+  glow and clicking one chooses it. Option labels naming a card the other
+  player can't see are redacted to "a card" in their view.
+- **Still simplified:** "you may X" with no cost or downside still always
+  resolves X with no prompt where nothing needs choosing — Cookbook's virus
+  counter, Superconducting Hub's draw, Zahya Sadeghi's credits.
+- **Status:** resolved for target selection; the costless "may" shortcut
+  stays open.
 
 ## Generic "choice" effect for genuine qualitatively-different decisions (post-M6 follow-up)
 
@@ -195,19 +196,29 @@ Format per entry:
 - **Rule:** Karunā: "Subroutine Do 2 net damage. The Runner may jack out.
   Subroutine Do 2 net damage." — the Runner gets an extra jack-out window
   between the two subroutines, on top of the normal Movement-phase one.
-- **What we implemented:** both subroutines just resolve in sequence with
-  no extra jack-out window. Modeling the real window would need a `choice`
-  effect (side: runner, options "jack out" / "continue") embedded in the
-  first subroutine, but the engine's choice-pause mechanism only supports
-  the choice being the LAST thing needing resolution on that ice this
-  encounter (see the entry above on the generic `choice` effect) — a
-  choice followed by a second subroutine isn't supported yet.
-- **Why conservative:** under-offers a Runner option (they can still jack
-  out normally in Movement after both subroutines resolve) rather than
-  risk the second subroutine silently never resolving.
-- **Status:** open — needs `applyResolvePrompt` to resume
-  `resolveUnbrokenSubroutines` from the next index after a mid-chain choice
-  instead of assuming the choice was the last subroutine.
+- **What we implemented:** since 2026-09-13, a subroutine that asks
+  something records where it stopped (`RunState.subroutineResumeIndex`),
+  and once the prompt is answered `resumeSubroutines` (phases/run.ts)
+  resolves the rest of the ice's subroutines before moving on. Karunā's
+  first subroutine now does its damage, then offers the Runner "Jack out" or
+  "Stay in the run"; Ansel 1.0's Corp choice of which card to trash no
+  longer skips its third subroutine. Subroutine resolution also stops as
+  soon as the game ends (a flatline mid-ice).
+- **Status:** resolved.
+
+## Triggers that would ask something while another prompt is up (found in the 2026-09 fixes)
+
+- **Where:** `packages/engine/src/effects/triggers.ts` (`fireTriggers`), `GameState.pendingTriggers`
+- **Problem:** triggers fire after each action. When the action left a
+  prompt pending (a trash decision partway through a breach), a trigger that
+  asks its own question (Pantograph on a steal, Send a Message) replaced that
+  prompt, losing the first decision.
+- **What we implemented:** while a prompt is pending, triggers still to
+  resolve are parked on `GameState.pendingTriggers` (so `GAME_STATE_VERSION`
+  is now 2) and resolve, in order, as soon as it's answered. A parked
+  trigger is re-checked when it resolves (its card still active, its
+  once-per-turn unused, its condition true).
+- **Status:** resolved.
 
 ## Overclock's hosted credits simplified to plain credits
 
@@ -238,16 +249,10 @@ Format per entry:
   "correct" default — unlike "may [costless, beneficial]" (always do it)
   or "trash 1 of several symmetric targets" (random pick), there's no safe
   assumption about how many of the Corp's own hand cards they'd want gone.
-- **What we implemented:** always trash 0 — i.e. this half of the card's
-  text is a no-op; only the "shuffle up to 3 from Archives into R&D" half
-  is implemented.
-- **Why conservative:** never forces the Corp to give up a card they might
-  need, which is the risk of any nonzero default; under-delivers the
-  card's own value rather than over-acting on the player's behalf.
-- **Status:** open — would need a real "choose 0 to N cards from HQ"
-  multi-select prompt (a further generalization beyond the existing
-  `choice` effect, which only supports selecting exactly one option) to
-  implement properly.
+- **What we implemented:** since 2026-09-13, `chooseCards` with `optional`
+  asks for one HQ card at a time until the Corp chooses Done, then up to 3
+  Archives cards to shuffle into R&D the same way.
+- **Status:** resolved.
 
 ## AMAZE Amusements' "Persistent" (survives being trashed mid-access) not modeled
 

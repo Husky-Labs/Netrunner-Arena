@@ -2,13 +2,24 @@ import { ALL_CARDS, asCardCode, getCard, type CardCode } from "@netrunner/data";
 import type { GameSetup } from "@netrunner/engine";
 
 /**
- * The System Gateway tutorial identities (no ability, no influence limit) —
- * used as the default identity for both sides. A full deckbuilder (choosing
- * among all identities, validating influence/deck-size) is explicit v1
- * stretch scope (spec §11); see docs/UI_STATUS.md.
+ * The System Gateway tutorial identities (no ability) — the default for
+ * both sides. A full deckbuilder (validating influence/deck-size) is
+ * explicit v1 stretch scope (spec §11); see docs/UI_STATUS.md.
  */
 export const CORP_IDENTITY = asCardCode("30077");
 export const RUNNER_IDENTITY = asCardCode("30076");
+
+/** Which identity each side plays. */
+export interface IdentityChoice {
+  corp: CardCode;
+  runner: CardCode;
+}
+
+export const DEFAULT_IDENTITIES: IdentityChoice = { corp: CORP_IDENTITY, runner: RUNNER_IDENTITY };
+
+/** Every identity in the card pool, per side — what the home screen offers. */
+export const CORP_IDENTITIES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "corp" && c.typeCode === "identity").map((c) => c.code);
+export const RUNNER_IDENTITIES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" && c.typeCode === "identity").map((c) => c.code);
 
 const CORP_POOL: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "corp" && c.typeCode !== "identity").map((c) => c.code);
 const RUNNER_POOL: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" && c.typeCode !== "identity").map((c) => c.code);
@@ -35,10 +46,15 @@ export function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
   return deck;
 }
 
-export function defaultGameSetup(seed: number): GameSetup {
+/**
+ * The game for `seed` with the chosen identities. Both sides get the same
+ * default deck whichever identity they play; faction and influence aren't
+ * checked, since the pool is System Gateway's shared starter cards.
+ */
+export function defaultGameSetup(seed: number, identities: IdentityChoice = DEFAULT_IDENTITIES): GameSetup {
   return {
     seed,
-    corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_POOL, 40) },
-    runner: { identityCode: RUNNER_IDENTITY, deckCodes: buildDeck(RUNNER_POOL, 40) },
+    corp: { identityCode: identities.corp, deckCodes: buildDeck(CORP_POOL, 40) },
+    runner: { identityCode: identities.runner, deckCodes: buildDeck(RUNNER_POOL, 40) },
   };
 }

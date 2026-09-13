@@ -3,8 +3,8 @@ import type { CardScript } from "./types.js";
 
 /**
  * Sprint (Operation). Printed text: "Draw 3 cards. Shuffle 2 cards from HQ
- * into R&D." Which cards get shuffled back is a real Corp choice; this
- * picks randomly (see docs/RULES_QUESTIONS.md).
+ * into R&D." The Corp chooses the 2 cards (Sprint itself, still in HQ while
+ * it resolves, isn't one of the options).
  */
 const sprint: CardScript = {
   code: asCardCode("30041"),
@@ -12,7 +12,15 @@ const sprint: CardScript = {
     kind: "sequence",
     effects: [
       { kind: "drawCards", side: "corp", amount: 3 },
-      { kind: "shuffleRandomFromHQIntoRD", count: 2 },
+      {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "hq" },
+        action: { kind: "moveToRD" },
+        count: 2,
+        text: "Sprint: choose a card from HQ to shuffle into R&D",
+        afterwards: { kind: "shuffleRD" },
+      },
     ],
   },
 };

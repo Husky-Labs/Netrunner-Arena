@@ -86,6 +86,10 @@ helpers) now calls instead of reimplementing.
 - **No deckbuilder; one fixed default deck per side** (`lib/deck.ts`, the
   same round-robin fill used by the engine/AI test suites and the sim
   harness) — a real deckbuilder is explicit v1 stretch scope (spec §11).
+  Both sides' identities can be chosen on the home screen (every identity in
+  the pool, with its ability shown); the deck is the same whichever identity
+  plays it, and faction and influence aren't checked. Rematch keeps the
+  identities.
   Only 42/77 cards are scripted (see docs/CARD_STATUS.md); unscripted cards
   simply have no effect when drawn/played, which is a known, documented
   consequence of the "AI + UI now, circle back to cards later" decision,
@@ -326,8 +330,11 @@ across the card's art (`CardTokens`, with the list and labels from
 - A pill pops (`token-pop`) when its count changes.
 - The card's accessible name includes its tokens ("Leech, 1 virus counter").
 
-Not covered: hosted cards (e.g. Botulus on a piece of ice) aren't drawn on
-the board at all yet, so their counters don't show; and the score area is a
+Hosted cards: a Trojan (Botulus, Tranquilizer) stays in the Runner's rig with
+its own tokens, and a badge on each end names the other ("on Diviner" on the
+program, "+ Botulus" on the ice; `CardView`'s `badge` prop).
+
+Not covered: the score area is a
 list of names by the avatar, so agenda counters on scored agendas still
 have nowhere to appear.
 

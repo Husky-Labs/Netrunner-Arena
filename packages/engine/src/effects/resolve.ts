@@ -4,7 +4,7 @@ import { gainCredits } from "../actions/costs.js";
 import { breaksConsoleLimit, hasMemoryFor, installCost, payRunnerInstallCredits } from "../actions/installRules.js";
 import type { GameEvent } from "../actions/types.js";
 import { getCardScript } from "../cards/registry.js";
-import { ownerOfZone, type Counters } from "../state/card.js";
+import { ownerOfZone, type Counters, type ZoneRef } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { Prompt } from "../state/prompt.js";
@@ -13,7 +13,7 @@ import type { RunState } from "../state/run.js";
 import { getServer, moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
 import { evaluateCondition, type EffectContext } from "./conditions.js";
-import type { Effect } from "./types.js";
+import type { CardPool, Effect } from "./types.js";
 
 export { evaluateCondition };
 export type { EffectContext };
@@ -32,6 +32,77 @@ function selfCounters(state: GameState, context: EffectContext): Counters | null
 function shuffleStack(state: GameState): GameState {
   const shuffled = shuffle(state.runner.stack, state.rng);
   return { ...state, rng: shuffled.state, runner: { ...state.runner, stack: shuffled.result } };
+}
+
+/** The cards a `chooseCards` pool offers right now. */
+function cardPool(state: GameState, pool: CardPool, context: EffectContext): InstanceId[] {
+  switch (pool.zone) {
+    case "hq":
+      return state.corp.hq.filter((id) => id !== context.selfId);
+    case "archives":
+      return [...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
+    case "rdNonAgenda": {
+      // Copies of the same card are interchangeable: offer each once.
+      const seen = new Set<string>();
+      return state.corp.rd.filter((id) => {
+        const code = state.cards[id]!.code;
+        if (getCard(code).typeCode === "agenda" || seen.has(code)) return false;
+        seen.add(code);
+        return true;
+      });
+    }
+    case "installedRunner": {
+      const rig = state.runner.rig;
+      const types = pool.cardTypes ?? (["program", "hardware", "resource"] as const);
+      return types.flatMap((t) => (t === "program" ? rig.programs : t === "hardware" ? rig.hardware : rig.resources));
+    }
+    case "installedCorp": {
+      const installed = Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]);
+      return pool.excludeInstalledThisTurn ? installed.filter((id) => !state.cards[id]?.flags.installedThisTurn) : installed;
+    }
+    case "installedIce":
+      return Object.values(state.corp.servers)
+        .flatMap((s) => s.ice)
+        .filter((id) => id !== pool.excludeId && (!pool.unrezzedOnly || !state.cards[id]!.rezzed));
+  }
+}
+
+function iceLocation(state: GameState, iceId: InstanceId): { serverId: ServerId; index: number } | null {
+  for (const [serverId, server] of Object.entries(state.corp.servers)) {
+    const index = server.ice.indexOf(iceId);
+    if (index !== -1) return { serverId: serverId as ServerId, index };
+  }
+  return null;
+}
+
+/** Swaps two installed pieces of ice, each taking the other's place (same server or not). */
+function swapIce(state: GameState, a: InstanceId, b: InstanceId): GameState {
+  const first = iceLocation(state, a);
+  const second = iceLocation(state, b);
+  if (!first || !second) return state;
+  const servers = { ...state.corp.servers };
+  if (first.serverId === second.serverId) {
+    const ice = [...servers[first.serverId]!.ice];
+    ice[first.index] = b;
+    ice[second.index] = a;
+    servers[first.serverId] = { ...servers[first.serverId]!, ice };
+  } else {
+    const iceA = [...servers[first.serverId]!.ice];
+    const iceB = [...servers[second.serverId]!.ice];
+    iceA[first.index] = b;
+    iceB[second.index] = a;
+    servers[first.serverId] = { ...servers[first.serverId]!, ice: iceA };
+    servers[second.serverId] = { ...servers[second.serverId]!, ice: iceB };
+  }
+  return {
+    ...state,
+    corp: { ...state.corp, servers },
+    cards: {
+      ...state.cards,
+      [a]: { ...state.cards[a]!, zone: { kind: "server-ice", serverId: second.serverId } },
+      [b]: { ...state.cards[b]!, zone: { kind: "server-ice", serverId: first.serverId } },
+    },
+  };
 }
 
 /** Ends the run immediately from any phase (spec §6.4) — an interrupt, not a return value. */
@@ -102,6 +173,7 @@ function startRunFromEffect(
     stoleAgendaDuringRun: false,
     accessCount: 0,
     cannotStealOrTrashThisRun: false,
+    subroutineResumeIndex: null,
   };
   const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
   return { state: next, events: [{ kind: "run-initiated", serverId }] };
@@ -133,6 +205,10 @@ export function resolveEffect(
     }
     case "endTheRun":
       return endRun(state, false);
+    case "jackOut": {
+      const ended = endRun(state, false);
+      return { state: ended.state, events: [{ kind: "jacked-out" }, ...ended.events] };
+    }
     case "gainCredits":
       return {
         state: gainCredits(state, effect.side, effect.amount),
@@ -215,89 +291,80 @@ export function resolveEffect(
       };
       return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount }] };
     }
-    case "trashRandomInstalledRunnerCard": {
-      const rig = state.runner.rig;
-      const types = effect.cardTypes ?? (["program", "hardware", "resource"] as const);
-      const pool = types.flatMap((t) => (t === "program" ? rig.programs : t === "hardware" ? rig.hardware : rig.resources));
-      if (pool.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, pool.length);
-      const cardId = pool[draw.value]!;
-      const next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "heap" });
-      return { state: next, events: [{ kind: "trashed", side: "runner", cardId, by: "corp" }] };
+    case "shuffleRD": {
+      const shuffled = shuffle(state.corp.rd, state.rng);
+      return { state: { ...state, rng: shuffled.state, corp: { ...state.corp, rd: shuffled.result } }, events: [{ kind: "rd-shuffled" }] };
     }
-    case "advanceRandomEligibleCard": {
-      const installed = Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]);
-      const pool = effect.excludeInstalledThisTurn ? installed.filter((id) => !state.cards[id]?.flags.installedThisTurn) : installed;
-      if (pool.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, pool.length);
-      const cardId = pool[draw.value]!;
-      const next = updateCard({ ...state, rng: draw.state }, cardId, (c) => ({ ...c, counters: { ...c.counters, advancement: c.counters.advancement + effect.amount } }));
-      return { state: next, events: [{ kind: "advanced", cardId, previousAdvancementCount: state.cards[cardId]!.counters.advancement }] };
+    case "chooseCards": {
+      const pool = effect.count > 0 ? cardPool(state, effect.pool, context) : [];
+      if (pool.length === 0) return effect.afterwards ? resolveEffect(state, effect.afterwards, context) : { state, events: [] };
+      const rest: Effect = { ...effect, count: effect.count - 1 };
+      const options: { id: string; label: string; effect: Effect }[] = pool.map((id) => ({
+        id,
+        label: getCard(state.cards[id]!.code).title,
+        effect: { kind: "sequence", effects: [{ kind: "applyCardAction", cardId: id, action: effect.action, side: effect.side }, rest] },
+      }));
+      if (effect.optional) options.push({ id: "done", label: "Done", effect: effect.afterwards ?? { kind: "sequence", effects: [] } });
+      const prompt: Prompt = {
+        player: effect.side,
+        kind: context.midSubroutineResolution ? "choose-card-subroutine" : "choose-card",
+        options,
+        min: 1,
+        max: 1,
+        source: context.selfId ?? null,
+        text: effect.optional || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
+      };
+      return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }
-    case "moveRandomCardArchivesToHQ": {
-      const pool = [...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
-      if (pool.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, pool.length);
-      const cardId = pool[draw.value]!;
-      const next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "hq" });
-      return { state: next, events: [{ kind: "moved-to-hq", cardId }] };
-    }
-    case "trashRandomFromHQ": {
-      let current = state;
-      const events: GameEvent[] = [];
-      for (let i = 0; i < effect.count; i++) {
-        // Never the card resolving this: Hansei Review is still in HQ while it resolves.
-        const hq = current.corp.hq.filter((id) => id !== context.selfId);
-        if (hq.length === 0) break;
-        const draw = nextInt(current.rng, hq.length);
-        current = { ...current, rng: draw.state };
-        const cardId = hq[draw.value]!;
-        // Facedown: a card leaving HQ this way is never shown to the Runner.
-        current = moveCard(current, cardId, { kind: "archives", faceup: false });
-        events.push({ kind: "trashed", side: "corp", cardId, by: "corp" });
+    case "applyCardAction": {
+      const card = state.cards[effect.cardId];
+      if (!card) return { state, events: [] };
+      const action = effect.action;
+      switch (action.kind) {
+        case "trash": {
+          const owner = ownerOfZone(card.zone);
+          // A card the Runner never saw stays unseen in Archives.
+          const unseen = card.zone.kind === "hq" || card.zone.kind === "rd";
+          const discard: ZoneRef = owner === "corp" ? { kind: "archives", faceup: !unseen } : { kind: "heap" };
+          return {
+            state: moveCard(state, effect.cardId, discard),
+            events: [{ kind: "trashed", side: owner, cardId: effect.cardId, by: effect.side }],
+          };
+        }
+        case "moveToRD":
+          return { state: moveCard(state, effect.cardId, { kind: "rd" }), events: [{ kind: "moved-to-rd", cardId: effect.cardId }] };
+        case "moveToHQ": {
+          const events: GameEvent[] = action.reveal ? [{ kind: "revealed", cardId: effect.cardId, code: card.code }] : [];
+          events.push({ kind: "moved-to-hq", cardId: effect.cardId });
+          return { state: moveCard(state, effect.cardId, { kind: "hq" }), events };
+        }
+        case "advance": {
+          const next = updateCard(state, effect.cardId, (c) => ({
+            ...c,
+            counters: { ...c.counters, advancement: c.counters.advancement + action.amount },
+          }));
+          return { state: next, events: [{ kind: "advanced", cardId: effect.cardId, previousAdvancementCount: card.counters.advancement }] };
+        }
+        case "rezIgnoringCost":
+          return { state: updateCard(state, effect.cardId, (c) => ({ ...c, rezzed: true })), events: [{ kind: "rezzed", cardId: effect.cardId }] };
+        case "chooseIceToSwapWith":
+          return resolveEffect(
+            state,
+            {
+              kind: "chooseCards",
+              side: effect.side,
+              pool: { zone: "installedIce", excludeId: effect.cardId },
+              action: { kind: "swapIceWith", iceId: effect.cardId },
+              count: 1,
+              optional: true,
+              text: "Choose the ice to swap it with",
+            },
+            context
+          );
+        case "swapIceWith":
+          return { state: swapIce(state, action.iceId, effect.cardId), events: [{ kind: "ice-swapped", cardIds: [action.iceId, effect.cardId] }] };
       }
-      return { state: current, events };
-    }
-    case "shuffleRandomFromArchivesIntoRD": {
-      let current = state;
-      const moved: InstanceId[] = [];
-      for (let i = 0; i < effect.count; i++) {
-        const pool = [...current.corp.archivesFaceUp, ...current.corp.archivesFaceDown];
-        if (pool.length === 0) break;
-        const draw = nextInt(current.rng, pool.length);
-        current = { ...current, rng: draw.state };
-        const cardId = pool[draw.value]!;
-        current = moveCard(current, cardId, { kind: "rd" });
-        moved.push(cardId);
-      }
-      const shuffled = shuffle(current.corp.rd, current.rng);
-      current = { ...current, rng: shuffled.state, corp: { ...current.corp, rd: shuffled.result } };
-      return { state: current, events: [{ kind: "shuffled-into-rd", cardIds: moved }] };
-    }
-    case "rezRandomUnrezzedIceIgnoringCost": {
-      const allIce = Object.values(state.corp.servers).flatMap((s) => s.ice);
-      const eligible = allIce.filter((id) => !state.cards[id]!.rezzed);
-      if (eligible.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, eligible.length);
-      const cardId = eligible[draw.value]!;
-      const next = updateCard({ ...state, rng: draw.state }, cardId, (c) => ({ ...c, rezzed: true }));
-      return { state: next, events: [{ kind: "rezzed", cardId }] };
-    }
-    case "shuffleRandomFromHQIntoRD": {
-      let current = state;
-      const moved: InstanceId[] = [];
-      for (let i = 0; i < effect.count; i++) {
-        const hq = current.corp.hq;
-        if (hq.length === 0) break;
-        const draw = nextInt(current.rng, hq.length);
-        current = { ...current, rng: draw.state };
-        const cardId = hq[draw.value]!;
-        current = moveCard(current, cardId, { kind: "rd" });
-        moved.push(cardId);
-      }
-      const shuffled = shuffle(current.corp.rd, current.rng);
-      current = { ...current, rng: shuffled.state, corp: { ...current.corp, rd: shuffled.result } };
-      return { state: current, events: [{ kind: "shuffled-into-rd", cardIds: moved }] };
+      break;
     }
     case "sequence": {
       let current = state;
@@ -488,7 +555,7 @@ export function resolveEffect(
           ...(effect.rezCostModifier !== undefined ? { rezCostModifier: effect.rezCostModifier } : {}),
         },
       }));
-      return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
+      return resolveEffect(state, { kind: "choice", side: "runner", options, text: "Choose a server to run" }, context);
     }
     case "endRunUnlessRunnerPaysClicksOrCredits": {
       const options: { id: string; label: string; effect: Effect }[] = [];
@@ -515,8 +582,15 @@ export function resolveEffect(
             kind: "sequence",
             effects: [
               { kind: "loseCredits", side: "corp", amount: effect.credits },
-              { kind: "trashRandomFromHQ", count: effect.trashCount },
-              { kind: "endTheRun" },
+              {
+                kind: "chooseCards",
+                side: "corp",
+                pool: { zone: "hq" },
+                action: { kind: "trash" },
+                count: effect.trashCount,
+                text: "Choose a card in HQ to trash",
+                afterwards: { kind: "endTheRun" },
+              },
             ],
           },
         });
@@ -532,57 +606,9 @@ export function resolveEffect(
       options.push({ id: "take-tag", label: `Take ${effect.tagAmount} tag`, effect: { kind: "giveTag", amount: effect.tagAmount } });
       return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
     }
-    case "searchRDForNonAgendaToHQ": {
-      const eligible = state.corp.rd.filter((id) => getCard(state.cards[id]!.code).typeCode !== "agenda");
-      if (eligible.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, eligible.length);
-      const cardId = eligible[draw.value]!;
-      let next = moveCard({ ...state, rng: draw.state }, cardId, { kind: "hq" });
-      const shuffled = shuffle(next.corp.rd, next.rng);
-      next = { ...next, rng: shuffled.state, corp: { ...next.corp, rd: shuffled.result } };
-      return { state: next, events: [{ kind: "revealed", cardId }, { kind: "moved-to-hq", cardId }] };
-    }
     case "gainCreditsEqualToEventAccessCount": {
       const amount = context.eventAccessCount ?? 0;
       return { state: gainCredits(state, effect.side, amount), events: [{ kind: "gained-credits", side: effect.side, amount }] };
-    }
-    case "swapRandomTwoInstalledIce": {
-      const allIce: { id: InstanceId; serverId: ServerId; index: number }[] = [];
-      for (const [serverId, server] of Object.entries(state.corp.servers)) {
-        server.ice.forEach((id, index) => allIce.push({ id, serverId: serverId as ServerId, index }));
-      }
-      if (allIce.length < 2) return { state, events: [] };
-      const draw1 = nextInt(state.rng, allIce.length);
-      const first = allIce[draw1.value]!;
-      const remaining = allIce.filter((_, i) => i !== draw1.value);
-      const draw2 = nextInt(draw1.state, remaining.length);
-      const second = remaining[draw2.value]!;
-
-      const servers = { ...state.corp.servers };
-      if (first.serverId === second.serverId) {
-        const arr = [...servers[first.serverId]!.ice];
-        arr[first.index] = second.id;
-        arr[second.index] = first.id;
-        servers[first.serverId] = { ...servers[first.serverId]!, ice: arr };
-      } else {
-        const arrA = [...servers[first.serverId]!.ice];
-        const arrB = [...servers[second.serverId]!.ice];
-        arrA[first.index] = second.id;
-        arrB[second.index] = first.id;
-        servers[first.serverId] = { ...servers[first.serverId]!, ice: arrA };
-        servers[second.serverId] = { ...servers[second.serverId]!, ice: arrB };
-      }
-      const next: GameState = {
-        ...state,
-        rng: draw2.state,
-        corp: { ...state.corp, servers },
-        cards: {
-          ...state.cards,
-          [first.id]: { ...state.cards[first.id]!, zone: { kind: "server-ice", serverId: second.serverId } },
-          [second.id]: { ...state.cards[second.id]!, zone: { kind: "server-ice", serverId: first.serverId } },
-        },
-      };
-      return { state: next, events: [{ kind: "ice-swapped", cardIds: [first.id, second.id] }] };
     }
     case "preventStealAndTrashForRun": {
       if (!state.run) return { state, events: [] };
@@ -598,6 +624,7 @@ export function resolveEffect(
         min: 1,
         max: 1,
         source: context.selfId ?? null,
+        ...(effect.text ? { text: effect.text } : {}),
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }
@@ -611,4 +638,5 @@ export function resolveEffect(
       return { state: next, events: [{ kind: "trashed", side: owner, cardId: context.selfId, by: owner }] };
     }
   }
+  return { state, events: [] };
 }

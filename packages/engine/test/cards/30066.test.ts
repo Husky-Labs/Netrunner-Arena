@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
-import type { ServerId } from "../../src/state/ids.js";
+import type { InstanceId, ServerId } from "../../src/state/ids.js";
 
 function installIntoRemote(state: ReturnType<typeof newGame>, code: string, remoteId: ServerId | null) {
   const placed = putInHand(state, "corp", code);
@@ -22,7 +22,7 @@ function prepareToScore(state: ReturnType<typeof newGame>, cardId: ReturnType<ty
 }
 
 describe("30066 Malapert Data Vault", () => {
-  it("searches R&D for a non-agenda card and adds it to HQ when an agenda is scored from its own server", () => {
+  it("lets the Corp search R&D for a non-agenda card to add to HQ when an agenda is scored from its own server", () => {
     let state = newGame(testSetup());
     state = { ...state, corp: { ...state.corp, credits: 20 } };
     const upgrade = installIntoRemote(state, "30066", null);
@@ -32,15 +32,25 @@ describe("30066 Malapert Data Vault", () => {
 
     const hqBefore = prepared.corp.hq.length;
     const rdBefore = prepared.corp.rd.length;
-    const result = apply(prepared, { type: "score", cardId: agenda.cardId });
-    expect(result.error).toBeUndefined();
+    const scored = apply(prepared, { type: "score", cardId: agenda.cardId });
+    expect(scored.error).toBeUndefined();
+    const options = (scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id);
+    expect(options[options.length - 1]).toBe("done");
+    const found = options.slice(0, -1) as InstanceId[];
+    expect(found.every((id) => getCard(scored.state.cards[id]!.code).typeCode !== "agenda")).toBe(true);
+    expect(new Set(found.map((id) => scored.state.cards[id]!.code)).size).toBe(found.length); // one per distinct card
+
+    const result = apply(scored.state, { type: "resolve-prompt", optionId: found[0]! });
+    expect(result.state.corp.hq).toContain(found[0]);
     expect(result.state.corp.hq.length).toBe(hqBefore + 1);
     expect(result.state.corp.rd.length).toBe(rdBefore - 1);
+    expect(result.events).toContainEqual(expect.objectContaining({ kind: "revealed", cardId: found[0] }));
   });
 
   it("does not trigger for an agenda scored from a different server", () => {
     let state = newGame(testSetup());
-    state = { ...state, corp: { ...state.corp, credits: 20 } };
+    // Spare clicks, so scoring doesn't end the turn and ask for a discard.
+    state = { ...state, corp: { ...state.corp, credits: 20, clicks: 10 } };
     const upgrade = installIntoRemote(state, "30066", null);
     const agenda = installIntoRemote(upgrade.state, "30067", null); // its own separate remote
     const prepared = prepareToScore(agenda.state, agenda.cardId);
@@ -49,6 +59,7 @@ describe("30066 Malapert Data Vault", () => {
     const rdBefore = prepared.corp.rd.length;
     const result = apply(prepared, { type: "score", cardId: agenda.cardId });
     expect(result.error).toBeUndefined();
+    expect(result.state.pendingPrompt).toBeNull();
     expect(result.state.corp.hq.length).toBe(hqBefore);
     expect(result.state.corp.rd.length).toBe(rdBefore);
   });

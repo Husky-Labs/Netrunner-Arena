@@ -6,14 +6,26 @@ import type { CardScript } from "./types.js";
  * maximum hand size. Whenever you score an agenda, you may add 1 card from
  * Archives to HQ." `onInstall` is resolved once at game setup for
  * identities (see state/game.ts's `newGame`) since they're never installed
- * via the normal install action. The "may add 1 card" always adds one if
- * Archives is non-empty, and picks randomly when there's a choice (see
- * docs/RULES_QUESTIONS.md).
+ * via the normal install action. The Corp chooses the card, or declines.
  */
 const haasBioroidPrecisionDesign: CardScript = {
   code: asCardCode("30035"),
   onInstall: { kind: "modifyMaxHandSize", side: "corp", amount: 1 },
-  triggers: [{ window: "scored", side: "corp", effect: { kind: "moveRandomCardArchivesToHQ" } }],
+  triggers: [
+    {
+      window: "scored",
+      side: "corp",
+      effect: {
+        kind: "chooseCards",
+        side: "corp",
+        pool: { zone: "archives" },
+        action: { kind: "moveToHQ" },
+        count: 1,
+        optional: true,
+        text: "Haas-Bioroid: you may add 1 card from Archives to HQ",
+      },
+    },
+  ],
 };
 
 export default haasBioroidPrecisionDesign;

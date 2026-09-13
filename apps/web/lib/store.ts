@@ -23,7 +23,7 @@ import {
 } from "@netrunner/engine";
 import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
-import { defaultGameSetup } from "./deck";
+import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { describeAction, eventCardIds } from "./labels";
 import { runBeatDurationMs, runBeatsFromEvents, type RunBeat } from "./runBeats";
 
@@ -62,6 +62,8 @@ interface GameStore {
   humanSide: Side;
   difficulty: Difficulty;
   seed: number;
+  /** The identities in the current (or last) game — what Rematch and the home screen start from. */
+  identities: IdentityChoice;
   gameState: GameState | null;
   log: LogEntry[];
   selectedCardId: InstanceId | null;
@@ -91,8 +93,9 @@ interface GameStore {
   /** Run outcomes waiting to be shown by `RunResult`, oldest first; the head is on screen. While any are queued the AI's paced playback waits, so its next move never lands on top of a result the player hasn't seen. */
   runBeats: QueuedRunBeat[];
 
-  startGame(humanSide: Side, difficulty: Difficulty, seed: number): void;
-  /** Starts the game just played over again: same side, difficulty and seed. */
+  /** Starts a game. `identities` defaults to the last game's. */
+  startGame(humanSide: Side, difficulty: Difficulty, seed: number, identities?: IdentityChoice): void;
+  /** Starts the game just played over again: same side, difficulty, seed and identities. */
   rematch(): void;
   requestAction(action: Action): void;
   confirmPendingRun(): void;
@@ -253,9 +256,10 @@ function toLogEntries(before: GameState, events: readonly GameEvent[]): LogEntry
  * moves credits), so without this the human never learns what was chosen.
  */
 function aiChoiceEvent(before: GameState, action: Action): GameEvent | null {
-  const prompt = before.pendingPrompt;
-  if (action.type !== "resolve-prompt" || !prompt) return null;
-  if (prompt.kind !== "effect-choice" && prompt.kind !== "effect-choice-subroutine") return null;
+  if (action.type !== "resolve-prompt" || !before.pendingPrompt) return null;
+  // The labels as the other side (the human) sees them: a card the AI chose from its own hidden hand stays "a card".
+  const prompt = view(before, before.pendingPrompt.player === "corp" ? "runner" : "corp").pendingPrompt!;
+  if (!["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"].includes(prompt.kind)) return null;
   const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
   if (!option) return null;
   return { kind: "chose", side: prompt.player, label: option.label, ...(prompt.source ? { cardId: prompt.source } : {}) };
@@ -266,6 +270,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   humanSide: "runner",
   difficulty: "normal",
   seed: 1,
+  identities: DEFAULT_IDENTITIES,
   gameState: null,
   log: [],
   selectedCardId: null,
@@ -285,10 +290,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   revealedSubroutineIndices: [],
   runBeats: [],
 
-  startGame(humanSide, difficulty, seed) {
+  startGame(humanSide, difficulty, seed, identities = get().identities) {
     clearPlaybackTimer();
     clearRunBeatTimer();
-    const setup = defaultGameSetup(seed);
+    const setup = defaultGameSetup(seed, identities);
     const initial = newGame(setup);
     const botRngs: BotRngs = { corp: seedRng(seed * 2 + 1), runner: seedRng(seed * 2 + 2) };
 
@@ -297,6 +302,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       humanSide,
       difficulty,
       seed,
+      identities,
       gameState: initial,
       log: [],
       selectedCardId: null,
@@ -323,8 +329,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   rematch() {
-    const { humanSide, difficulty, seed } = get();
-    get().startGame(humanSide, difficulty, seed);
+    const { humanSide, difficulty, seed, identities } = get();
+    get().startGame(humanSide, difficulty, seed, identities);
   },
 
   requestAction(action) {

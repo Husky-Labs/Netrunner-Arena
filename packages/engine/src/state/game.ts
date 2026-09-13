@@ -1,4 +1,5 @@
 import { getCard, type CardCode } from "@netrunner/data";
+import type { GameEvent } from "../actions/types.js";
 import { getCardScript } from "../cards/registry.js";
 import { resolveEffect } from "../effects/resolve.js";
 import { advance, type TurnPhase } from "../phases/turn.js";
@@ -13,6 +14,15 @@ import { seedRng, shuffle, type RngState } from "../util/rng.js";
 
 export type { Side };
 
+/** A card's triggered ability that matched an event but hasn't resolved yet (see `GameState.pendingTriggers`). */
+export interface PendingTrigger {
+  event: GameEvent;
+  cardId: InstanceId;
+  owner: Side;
+  /** Index into the card script's `triggers`. */
+  triggerIndex: number;
+}
+
 export interface GameState {
   /** Bumped whenever the shape of GameState changes; serialize()/deserialize() are versioned. */
   version: number;
@@ -25,10 +35,18 @@ export interface GameState {
   cards: Record<InstanceId, CardInstance>;
   run: RunState | null;
   pendingPrompt: Prompt | null;
+  /**
+   * Triggers waiting behind `pendingPrompt`: they resolve, in order, once it's
+   * answered (effects/triggers.ts's `fireTriggers`), so a second prompt never
+   * replaces a first one still being decided — e.g. Pantograph's install
+   * choice after a steal while a later card in the same breach is waiting on
+   * a trash decision.
+   */
+  pendingTriggers: PendingTrigger[];
   winner: Side | "draw" | null;
 }
 
-export const GAME_STATE_VERSION = 1;
+export const GAME_STATE_VERSION = 2;
 
 export interface GameSetup {
   seed: number;
@@ -170,6 +188,7 @@ export function newGame(setup: GameSetup): GameState {
     cards,
     run: null,
     pendingPrompt: null,
+    pendingTriggers: [],
     winner: null,
   };
 
