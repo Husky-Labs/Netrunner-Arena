@@ -23,7 +23,13 @@ export interface AccessedCard {
  * accessed in one go, or the run's final result.
  */
 export type RunBeat =
-  | { kind: "access"; serverId: ServerId; cards: AccessedCard[] }
+  | {
+      kind: "access";
+      serverId: ServerId;
+      /** Whether the human was the Runner, whose own accesses wait for them to move on. */
+      byHuman: boolean;
+      cards: AccessedCard[];
+    }
   | {
       kind: "result";
       serverId: ServerId;
@@ -67,7 +73,7 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
 
   const inGroup = (id: unknown) => group.find((card) => card.cardId === id);
   const flush = () => {
-    if (group.length > 0 && serverId !== null) beats.push({ kind: "access", serverId, cards: group });
+    if (group.length > 0 && serverId !== null) beats.push({ kind: "access", serverId, byHuman: humanSide === "runner", cards: group });
     group = [];
   };
 
@@ -142,9 +148,14 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
   return beats;
 }
 
-/** How long a beat stays up unless dismissed. More cards take longer to read. */
-export function runBeatDurationMs(beat: RunBeat): number {
+/**
+ * How long a beat stays up unless dismissed, or null for one that waits for
+ * the human: the cards they accessed on their own run. The AI's accesses
+ * time out so its turn doesn't stall, and more cards take longer to read.
+ */
+export function runBeatDurationMs(beat: RunBeat): number | null {
   if (beat.kind === "result") return 1600;
+  if (beat.byHuman) return null;
   return Math.min(1500 + 500 * (beat.cards.length - 1), 3500);
 }
 

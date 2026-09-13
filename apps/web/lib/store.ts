@@ -109,8 +109,12 @@ interface GameStore {
   /** Resolves the current ice's unbroken subroutines, same as `requestAction({type:"continue-encounter"})`, but reveals them one at a time instead of jumping straight to the fully-resolved state. */
   continueEncounter(): void;
   skipSubroutineReveal(): void;
-  /** Takes down the run outcome on screen before its timer does. */
+  /** Takes down the run outcome on screen before its timer does, or the one waiting for the human. */
   advanceRunBeat(): void;
+  /** Holds the AI's accessed cards on screen while the pointer is over them. `id` is the beat's, so a late call for a beat already gone does nothing. */
+  pauseRunBeat(id: number): void;
+  /** Lets a paused beat carry on with the time it had left. */
+  resumeRunBeat(id: number): void;
   /** The persistent "End Turn" action: there's no voluntary-pass action in Netrunner (CR §5.4.2 — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. */
   endTurn(): void;
 
@@ -131,11 +135,18 @@ function clearPlaybackTimer(): void {
 /** Separate from `playbackTimerId`: a run outcome can still be on screen while the human starts a subroutine reveal, which uses that one. */
 let runBeatTimerId: ReturnType<typeof setTimeout> | null = null;
 
+/** When the running beat timer fires, to work out what's left if it's paused. */
+let runBeatEndsAt = 0;
+
+/** The beat whose timer the pointer is holding, and how long it had left. */
+let pausedRunBeat: { id: number; remainingMs: number } | null = null;
+
 function clearRunBeatTimer(): void {
   if (runBeatTimerId !== null) {
     clearTimeout(runBeatTimerId);
     runBeatTimerId = null;
   }
+  pausedRunBeat = null;
 }
 
 /**
@@ -468,6 +479,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
     showNextRunBeat(set, get);
   },
 
+  pauseRunBeat(id) {
+    const head = get().runBeats[0];
+    // Result banners keep their pace, and the human's own accesses have no timer to pause.
+    if (head?.id !== id || head.kind !== "access" || runBeatTimerId === null) return;
+    clearTimeout(runBeatTimerId);
+    runBeatTimerId = null;
+    pausedRunBeat = { id, remainingMs: Math.max(0, runBeatEndsAt - Date.now()) };
+  },
+
+  resumeRunBeat(id) {
+    if (pausedRunBeat?.id !== id) return;
+    const { remainingMs } = pausedRunBeat;
+    pausedRunBeat = null;
+    startRunBeatTimer(set, get, remainingMs);
+  },
+
   endTurn() {
     const { gameState, humanSide, difficulty } = get();
     if (!gameState) return;
@@ -606,6 +633,9 @@ function commitHumanResult(
     turnStartSnapshot: turnChanged ? serialize(result.state) : turnStartSnapshot,
     logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
   });
+  // Acting moves on from the human's own accessed cards, which otherwise wait for them.
+  const waiting = get().runBeats[0];
+  if (waiting && runBeatDurationMs(waiting) === null) showNextRunBeat(set, get);
   enqueueRunBeats(
     set,
     get,
@@ -669,11 +699,17 @@ function enqueueRunBeats(set: (partial: Partial<GameStore>) => void, get: () => 
   if (queued.length === 0) scheduleRunBeatAdvance(set, get);
 }
 
-/** Not skipped under prefers-reduced-motion, unlike the other pacing here: `RunResult` drops the motion, but the outcome is information the player needs time to read. */
+/** Not skipped under prefers-reduced-motion, unlike the other pacing here: `RunResult` drops the motion, but the outcome is information the player needs time to read. A beat with no duration (the human's own accesses) gets no timer and waits to be dismissed. */
 function scheduleRunBeatAdvance(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
   clearRunBeatTimer();
   const head = get().runBeats[0];
-  if (head) runBeatTimerId = setTimeout(() => showNextRunBeat(set, get), runBeatDurationMs(head));
+  const duration = head ? runBeatDurationMs(head) : null;
+  if (duration !== null) startRunBeatTimer(set, get, duration);
+}
+
+function startRunBeatTimer(set: (partial: Partial<GameStore>) => void, get: () => GameStore, ms: number): void {
+  runBeatEndsAt = Date.now() + ms;
+  runBeatTimerId = setTimeout(() => showNextRunBeat(set, get), ms);
 }
 
 /** Takes down the outcome on screen and shows the next one, or, with none left, lets the AI's paused playback carry on. */
