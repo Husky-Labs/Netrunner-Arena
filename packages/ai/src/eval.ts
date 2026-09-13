@@ -112,6 +112,7 @@ function runnerFeatures(view: PlayerView): number {
   let score = 0;
   score += view.runner.agendaPoints * WEIGHTS.agendaPointSelf;
   score += view.corp.agendaPoints * WEIGHTS.agendaPointOpponent;
+  // The credit pool only: a run's own credits (`RunState.runCredits`, Overclock's) are gone when it ends, so they aren't lasting value.
   score += diminishingCredits(view.runner.credits);
   score += view.runner.tags * WEIGHTS.tagged;
   score += view.runner.grip.length * WEIGHTS.runnerGripSafety;

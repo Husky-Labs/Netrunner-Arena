@@ -426,6 +426,23 @@ wall of text with no way to tell cards apart at a glance.
   `cardPickerOptions` itself (`lib/actionMatch.test.ts`) covers the
   threshold, the "done" exclusion, and the on-table fallback.
 
+## Credits for this run (Overclock, issue #5)
+
+Overclock's 5 credits can only be spent during the run it starts, and they
+aren't in the Runner's credit pool.
+
+- **`PlayerAvatar`:** while the run has credits of its own, a "+5c this run"
+  pill sits beside the Runner's credit badge (hover: spendable only during
+  this run, lost when it ends). The badge itself still shows only the pool,
+  and the pill goes away with the run.
+- **`AccessPanel`:** the trash-cost line counts them: "Trash cost 2c · you
+  have 0c + 5c for this run" (`runnerCreditsLabel` in `lib/labels.ts`).
+- **Run panel:** a blocked breaker's reason counts them the same way
+  ("Breaking costs 2c and you have 0c + 1c for this run.").
+- **Buttons** price the cost rather than what you have ("Pay 2c to trash",
+  "Break 1 subroutine · 1c", "Pay 4 credits"), so they read the same when
+  only the run's credits cover it. `labels.test.ts` covers this.
+
 ## Verification performed
 
 `pnpm typecheck && pnpm lint && pnpm test` green across the whole monorepo

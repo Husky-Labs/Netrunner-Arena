@@ -29,6 +29,14 @@ export interface RunState {
   rezCostModifier: number;
   /** CR §11.4.1b "fills their bad publicity fund" — tracked but not yet spendable; see docs/RULES_QUESTIONS.md. */
   badPublicityFund: number;
+  /**
+   * Credits the Runner can spend only on costs during this run — Overclock:
+   * "You can spend hosted credits during that run." Costs spend these before
+   * the credit pool (actions/costs.ts's `payRunnerCredits`). They aren't in
+   * `runner.credits`, so conditions and "lose credits" never see them, and
+   * whatever is left goes away with the run.
+   */
+  runCredits: number;
   breach: BreachState | null;
   /**
    * A one-shot effect to resolve the moment this run becomes successful,

@@ -1,5 +1,6 @@
 import { asCardCode, getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
+import { canPayRunnerCredits, payRunnerCredits } from "../actions/costs.js";
 import type { GameEvent } from "../actions/types.js";
 import { resolveEffect } from "../effects/resolve.js";
 import { recordPersistentTriggers } from "../effects/triggers.js";
@@ -208,7 +209,7 @@ function accessCardEffects(
   // deducts the cost with no affordability check of its own, matching every
   // other paid action in this codebase: the gate belongs on the option, not
   // the resolver).
-  if (trashAllowed && trashCost !== null && trashCost !== undefined && state.runner.credits >= trashCost) options.push("trash");
+  if (trashAllowed && trashCost !== null && trashCost !== undefined && canPayRunnerCredits(state, trashCost)) options.push("trash");
   if (trashAllowed && findUsableCarnivore(state)) options.push("trash-via-carnivore");
   if (options.length > 0) {
     options.push("skip");
@@ -284,7 +285,7 @@ export function resolveAccessTrashDecision(
     const card = next.cards[cardId]!;
     const def = getCard(card.code);
     const trashCost = "trashCost" in def ? (def.trashCost ?? 0) : 0;
-    next = { ...next, runner: { ...next.runner, credits: next.runner.credits - trashCost } };
+    next = payRunnerCredits(next, trashCost);
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
     next = recordPersistentTriggers(next, cardId, "corp");
     events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });

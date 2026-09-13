@@ -6,6 +6,7 @@ import { evaluateCondition } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { countInstalledIcebreakers, currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
+import { canPayRunnerCredits, payRunnerCredits } from "./costs.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
 /** Applies a BreakAbility's costDiscount (e.g. Marjanah) if its condition holds; a no-op for a virusCounters cost. */
@@ -103,7 +104,7 @@ export function canBreakSubroutines(
   }
 
   if ("credits" in found.ability.cost) {
-    if (state.runner.credits < effectiveCreditCost(state, found.ability)) return { message: "Cannot afford" };
+    if (!canPayRunnerCredits(state, effectiveCreditCost(state, found.ability))) return { message: "Cannot afford" };
   } else if ("virusCounters" in found.ability.cost) {
     if (found.breaker.counters.virus < found.ability.cost.virusCounters) return { message: "Not enough hosted virus counters" };
   } else {
@@ -143,7 +144,7 @@ export function applyBreakSubroutines(
 
   let next: GameState;
   if ("credits" in found.ability.cost) {
-    next = { ...state, runner: { ...state.runner, credits: state.runner.credits - effectiveCreditCost(state, found.ability) } };
+    next = payRunnerCredits(state, effectiveCreditCost(state, found.ability));
   } else if ("virusCounters" in found.ability.cost) {
     next = {
       ...state,
@@ -174,7 +175,7 @@ export function canPumpStrength(state: GameState, breakerId: InstanceId, ability
     if (found.breaker.hostedOn !== iceId) return { message: "Must be hosted on the ice being encountered" };
   }
   if ("credits" in found.ability.cost) {
-    if (state.runner.credits < found.ability.cost.credits) return { message: "Cannot afford" };
+    if (!canPayRunnerCredits(state, found.ability.cost.credits)) return { message: "Cannot afford" };
   } else if (found.breaker.counters.virus < found.ability.cost.virusCounters) {
     return { message: "Not enough hosted virus counters" };
   }
@@ -200,7 +201,7 @@ export function applyPumpStrength(
 
   let next: GameState =
     "credits" in found.ability.cost
-      ? { ...state, runner: { ...state.runner, credits: state.runner.credits - found.ability.cost.credits } }
+      ? payRunnerCredits(state, found.ability.cost.credits)
       : {
           ...state,
           cards: {

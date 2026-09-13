@@ -48,6 +48,8 @@ export function PlayerAvatar({ view, side, creditAction }: { view: PlayerView; s
   const ring = side === "corp" ? "border-corp-red/70" : "border-runner-blue/70";
   const nameColor = side === "corp" ? "text-corp-red" : "text-runner-blue";
   const clicksMax = Math.max(BASE_CLICKS[side], player.clicks);
+  // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
+  const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
 
   const badgeBase = `rounded-full border-2 bg-ink px-2 py-0.5 text-sm font-bold leading-none ${nameColor}`;
   const credits = creditAction ? (
@@ -86,7 +88,18 @@ export function PlayerAvatar({ view, side, creditAction }: { view: PlayerView; s
         ) : (
           <div className={`h-full w-full rounded-full border-2 ${ring} bg-panel`} />
         )}
-        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2">{credits}</div>
+        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2">
+          {credits}
+          {runCredits > 0 && (
+            <span
+              aria-label={`Credits for this run: ${runCredits}`}
+              title="Spendable only during this run, lost when it ends"
+              className="absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[10px] font-semibold leading-none text-runner-blue"
+            >
+              +{runCredits}c this run
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1">
         <span className="truncate text-xs">
