@@ -422,8 +422,10 @@ cards: Record<CardCode, number>, source }` and must pass deckbuilding validation
 ## 9. The AI opponent
 
 ### 9.1 Shape
-A **rules-based heuristic policy**, not a search. Given a redacted `PlayerView` and the
-`legalActions` list, it scores each action and returns the best one.
+A **heuristic bot**: a weighted evaluator plus tactical policies, with shallow search (e.g.
+looking at the opponent's likely replies) allowed where it measurably helps. Given a
+redacted `PlayerView` and the `legalActions` list, it scores each action and returns the
+best one.
 
 ```ts
 interface Bot {
@@ -721,9 +723,8 @@ checked against the code on 2026-09-13.
   (`packages/engine/test/state/invariants.property.test.ts`) and timing conformance tests
   (`packages/engine/test/phases/timingConformance.test.ts`) exist.
 
-### Open decision
+### Decisions
 
-- **§9.1 says the bot is "a rules-based heuristic policy, not a search"**, but §9.4's Normal
-  already uses 1-ply lookahead, and the most promising fix for the Corp AI (issue #2,
-  `docs/AI_STATUS.md`) is a 2-ply search. Decide whether "not a search" still holds before
-  that work starts.
+- **Search is allowed (2026-09-13).** §9.1 originally said "not a search". It now allows
+  shallow search where it measurably helps, as long as the bot still sees only its own
+  redacted view, chooses only from `legalActions`, and stays within §9.1's time limits.

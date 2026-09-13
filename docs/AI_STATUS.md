@@ -51,7 +51,7 @@ Don't retry these blind.
 
 The Corp loses mostly to steals and wins mostly by flatline. It installs and advances but rarely scores: the Runner's pressure on remotes finds agendas first, and a 1-ply evaluator can't see that coming. The most promising levers:
 
-- a 2-ply look at the Runner's best reply before committing an install (spec §9.1 says the bot is "not a search", so decide that first; see the spec's §16);
+- a 2-ply look at the Runner's best reply before committing an install (search is allowed, spec §9.1);
 - an explicit "servers worth protecting" pass that ices a remote before an agenda goes in.
 
 ## Not built
