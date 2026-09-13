@@ -50,7 +50,7 @@ export interface GameState {
   winner: Side | "draw" | null;
 }
 
-export const GAME_STATE_VERSION = 2;
+export const GAME_STATE_VERSION = 3;
 
 export interface GameSetup {
   seed: number;

@@ -3,7 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { accessedTrashCost, describeAction } from "../lib/labels";
+import { accessedTrashCost, describeAction, runnerCreditsLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -48,7 +48,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Acti
             {trashCost !== null && (
               <span className="text-xs text-[#c3c9d6]">
                 Trash cost <span className="font-semibold text-accent">{trashCost}c</span> · you have{" "}
-                <span className="font-semibold">{view.runner.credits}c</span>
+                <span className="font-semibold">{runnerCreditsLabel(view)}</span>
               </span>
             )}
             <div className="flex flex-wrap justify-center gap-2">

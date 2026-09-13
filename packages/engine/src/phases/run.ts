@@ -35,6 +35,7 @@ export function startRun(state: GameState, serverId: ServerId): { state: GameSta
     accessCountModifier: 0,
     rezCostModifier: 0,
     badPublicityFund: state.corp.badPublicity,
+    runCredits: 0,
     breach: null,
     onSuccessEffect: null,
     onSuccessSelfId: null,
@@ -192,6 +193,7 @@ export function runRunPhaseStep(state: GameState): RunStep | null {
     case "run-ends": {
       const next: GameState = {
         ...state,
+        // Any credits left on the run (Overclock's) go with it.
         run: null,
         runner: run.successful ? { ...state.runner, madeSuccessfulRunThisTurn: true } : state.runner,
       };
