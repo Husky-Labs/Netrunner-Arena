@@ -15,10 +15,41 @@ function titleOf(view: PlayerView, cardId: InstanceId): string {
   return getCard(card.code as CardCode).title;
 }
 
+const ORDINALS = ["outermost", "2nd from outside", "3rd from outside"];
+
+/**
+ * A piece of ice as a Trojan host: its title when the viewer can see it, and
+ * always the server it protects plus its position, since unrezzed ice all
+ * reads "a card" and a server can stack several. Position counts from the
+ * outside in, the order a run meets them.
+ */
+function hostIceLabel(view: PlayerView, iceId: InstanceId): string {
+  const card = view.cards[iceId];
+  const name = card?.code ? getCard(card.code as CardCode).title : "unrezzed ice";
+  for (const [serverId, server] of Object.entries(view.corp.servers) as [ServerId, { ice: InstanceId[] }][]) {
+    const index = server.ice.indexOf(iceId);
+    if (index === -1) continue;
+    const fromOutside = server.ice.length - 1 - index;
+    const position = server.ice.length === 1 ? "" : `, ${ORDINALS[fromOutside] ?? `${fromOutside + 1}th from outside`}`;
+    return `${name} (${serverLabel(serverId)}${position})`;
+  }
+  return name;
+}
+
 function costLabel(cost: { credits: number } | { virusCounters: number } | { clicks: number }): string {
   if ("credits" in cost) return `${cost.credits}c`;
   if ("virusCounters" in cost) return `${cost.virusCounters} virus counter${cost.virusCounters === 1 ? "" : "s"}`;
   return `${cost.clicks} [click]`;
+}
+
+/** The trash cost of the card under an access-trash-decision prompt, when the viewer can see it and it has one. */
+export function accessedTrashCost(view: PlayerView): number | null {
+  const prompt = view.pendingPrompt;
+  if (prompt?.kind !== "access-trash-decision" || !prompt.source) return null;
+  const code = view.cards[prompt.source]?.code;
+  if (!code) return null;
+  const def = getCard(code as CardCode);
+  return "trashCost" in def && typeof def.trashCost === "number" ? def.trashCost : null;
 }
 
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
@@ -30,10 +61,10 @@ export function describeAction(view: PlayerView, action: Action): string {
       return "Draw 1 card";
     case "click-install": {
       const title = titleOf(view, action.cardId);
+      if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}`;
       if (!action.destination) return `Install ${title}`;
       const dest = "newRemote" in action.destination ? "a new remote server" : serverLabel(action.destination.serverId);
-      const hostSuffix = action.hostTarget ? ` (hosted on ${titleOf(view, action.hostTarget)})` : "";
-      return `Install ${title} in ${dest}${hostSuffix}`;
+      return `Install ${title} in ${dest}`;
     }
     case "use-ability": {
       const title = titleOf(view, action.cardId);
@@ -86,7 +117,11 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "continue-movement":
       return "Continue to the server";
     case "resolve-prompt": {
-      if (action.optionId === "trash") return "Pay to trash";
+      if (action.optionId === "trash") {
+        const cost = accessedTrashCost(view);
+        return cost !== null ? `Pay ${cost}c to trash` : "Pay to trash";
+      }
+      if (action.optionId === "trash-via-carnivore") return "Trash with Carnivore (2 random cards from your grip)";
       if (action.optionId === "skip") return "Do not trash";
       if (action.optionId === null) return "Decline";
       const card = view.cards[action.optionId as InstanceId];
@@ -111,15 +146,40 @@ export function describeAction(view: PlayerView, action: Action): string {
   }
 }
 
+/**
+ * A break or boost button inside a breaker's own row in the run panel, where
+ * the breaker's name is already shown ("+1 strength · 1c", "Break 1
+ * subroutine · 2c"). `breakCreditCosts` are the engine's discounted costs
+ * from `encounterBreakers`, so Marjanah reads 1c after a successful run.
+ */
+export function describeBreakerAction(view: PlayerView, action: Action, breakCreditCosts: readonly (number | null)[]): string {
+  if (action.type !== "pump-strength" && action.type !== "break-subroutines") return describeAction(view, action);
+  const code = view.cards[action.breakerId]?.code;
+  const script = code ? getCardScript(code as CardCode) : undefined;
+  if (action.type === "pump-strength") {
+    const ability = script?.pumpAbilities?.[action.abilityIndex];
+    if (!ability) return describeAction(view, action);
+    const target = ability.target === "encounteredIce" ? "ice strength" : "strength";
+    return `${ability.strengthBoost >= 0 ? "+" : ""}${ability.strengthBoost} ${target} · ${costLabel(ability.cost)}`;
+  }
+  const ability = script?.breakAbilities?.[action.abilityIndex];
+  if (!ability) return describeAction(view, action);
+  const credits = breakCreditCosts[action.abilityIndex];
+  const cost = credits !== null && credits !== undefined ? `${credits}c` : costLabel(ability.cost);
+  return `Break ${ability.maxSubs === 1 ? "1 subroutine" : `up to ${ability.maxSubs} subroutines`} · ${cost}`;
+}
+
 function sideLabel(side: unknown): string {
   return side === "corp" ? "Corp" : side === "runner" ? "Runner" : String(side);
 }
 
-function cardTitleForEvent(view: PlayerView, id: unknown): string | null {
+/** `code` is the identity an event itself carries, e.g. `accessed` naming a card that has since gone back into hiding. */
+function cardTitleForEvent(view: PlayerView, id: unknown, code: unknown): string | null {
   if (typeof id !== "string") return null;
   const card = view.cards[id as InstanceId];
   if (!card) return null;
-  return card.code ? getCard(card.code as CardCode).title : "a facedown card";
+  const known = card.code ?? (typeof code === "string" ? code : null);
+  return known ? getCard(known as CardCode).title : "a facedown card";
 }
 
 /** Every card instance one GameEvent is "about" — for highlighting whatever just changed, not just describing it in the log. */
@@ -142,11 +202,14 @@ export function describeEvent(view: PlayerView, event: GameEvent): string {
   if (typeof event.side === "string") bits.push(sideLabel(event.side));
   if (typeof event.by === "string") bits.push(`by ${sideLabel(event.by)}`);
   const cardId = event.cardId ?? event.targetId ?? event.iceId ?? event.breakerId;
-  const title = cardTitleForEvent(view, cardId);
+  const title = cardTitleForEvent(view, cardId, event.code);
   if (title) bits.push(title);
   if (typeof event.amount === "number") bits.push(`x${event.amount}`);
+  if (typeof event.successful === "boolean") bits.push(event.successful ? "successful" : "unsuccessful");
   if (typeof event.serverId === "string") bits.push(`on ${serverLabel(event.serverId as ServerId)}`);
   if (typeof event.agendaPoints === "number") bits.push(`(${event.agendaPoints} agenda point${event.agendaPoints === 1 ? "" : "s"})`);
+  if (typeof event.accessCount === "number") bits.push(`· ${event.accessCount} card${event.accessCount === 1 ? "" : "s"} accessed`);
+  if (event.stoleAgenda === true) bits.push("· agenda stolen");
   if (typeof event.index === "number" && event.kind === "subroutine-resolved") bits.push(`sub #${event.index + 1}`);
   return bits.length > 0 ? `${words} — ${bits.join(" ")}` : words;
 }

@@ -245,6 +245,92 @@ and still overflowed vertically. Where things went:
   and a "You are Runner · Normal AI" caption. The e2e spec opens History
   through it.
 
+## Run results
+
+A run used to end with nothing on screen saying whether it worked or what
+was accessed. The log couldn't say either: `describeEvent` dropped
+`run-complete`'s `successful`/`accessCount`/`stoleAgenda`, and an accessed
+R&D or HQ card is hidden from the Runner again by the time the UI renders,
+so it read "accessed — a facedown card".
+
+- **Engine:** the `accessed` event now carries the card's `code`
+  (`phases/breach.ts`). Accessing reveals the card to the Runner, and the
+  Corp's own view already shows it, so nothing leaks.
+- **Log:** `describeEvent` renders `successful`, `accessCount` and
+  `stoleAgenda`, and falls back to an event's own `code` for a card the view
+  hides ("run complete — successful on R&D · 1 card accessed").
+- **Beats** (`lib/runBeats.ts`, unit-tested): `runBeatsFromEvents` turns one
+  committed batch of events into on-screen moments.
+  - Each batch of accessed cards gets an outcome: stolen (with points), trashed, can't be stolen, stays put, or (AI Runner only) still deciding.
+  - A run's end becomes a result: successful, failed (naming the ice whose subroutine ended it), or jacked out.
+  - A card awaiting the human's own trash decision is left to `AccessPanel`. The trash then arrives as its own beat.
+- **Store:** `runBeats` is a queue fed from both `commitHumanResult` and
+  `revealAiStep`, with its own timer. The AI's paced playback waits while
+  it's non-empty, so the next AI move never lands on top of an unseen result.
+  `skipAiPlayback` skips the beats too. Beats keep their timing under
+  `prefers-reduced-motion` (only the motion is dropped), since the outcome is
+  information.
+- **`components/RunResult.tsx`:** accessed cards fly out of the server, get
+  a stamp, and fly to where they ended up (score area, Archives, or back to
+  the server). Then a banner shows the result. Click the beat, press Escape,
+  or use Dismiss to move on. Only the beat catches clicks. `AiReveal` hides
+  while a beat is up.
+
+- **Trash decision:** `AccessPanel` used to show a card back, because the
+  card being accessed still sits in a zone hidden from the Runner (R&D, HQ,
+  an unrezzed remote). `view()` now reveals the source of a pending
+  `access-trash-decision` prompt to the Runner, which also means the AI Runner
+  can see what it's deciding on. The panel shows the trash cost against your
+  credits, the button reads "Pay 2c to trash", and the Carnivore option has a
+  real label instead of "Choose".
+
+## Breakers in the run panel
+
+Using an icebreaker used to mean finding it on the board and clicking it,
+which nothing on screen suggested, and a breaker that couldn't act showed
+nothing at all.
+
+- **Engine:** `encounterBreakers(state)` (`actions/explain.ts`, tested in
+  `test/actions/encounterBreakers.test.ts`) lists every card that could be
+  used against the ice being encountered. For each one it gives the card's
+  strength, whether it breaks this kind of ice, its break costs after
+  discounts, and why it can't break right now ("Strength 1, needs 4.
+  Boosting costs 1c and you have 0c.", "Breaking costs 2c and you have 1c.",
+  "Only breaks Code Gate ice."). Like `explainCardUnavailable`, it re-runs
+  the `can*` checks and never decides what's legal.
+- **`EncounterView`:** a "Your breakers" list under the subroutines. Each row
+  shows strength against the ice's, its boost and break buttons (short labels
+  from `describeBreakerAction`, e.g. "+1 strength · 1c"), and any reason it's
+  blocked. A breaker for the wrong ice type is dimmed with no buttons, so
+  credits don't get wasted boosting it. Hovering a row shows the card large;
+  clicking its name outlines it on the board. This replaces the old "select
+  the breaker first" box.
+- **`HoverZoom`** moves to the right edge while the run panel is up, instead
+  of covering it.
+
+## Tokens on cards
+
+`CardView` used to show only advancement, as a small "adv N" label, and
+only on face-up cards, so the Runner never saw advancement on a face-down
+card in a remote. Now every counter the engine tracks (advancement, agenda,
+power, virus, credit) is drawn as a colored pill with a glyph and a count
+across the card's art (`CardTokens`, with the list and labels from
+`lib/tokens.ts`).
+
+- Tokens are public, so they show on face-down cards too.
+- Pills are sized from the card's own width (each card is a size container),
+  so they read on the smallest board card and scale up in the zoom preview.
+  On sideways ice they sit on the unrotated wrapper.
+- A pill pops (`token-pop`) when its count changes.
+- The card's accessible name includes its tokens ("Leech, 1 virus counter").
+
+Not covered: hosted cards (e.g. Botulus on a piece of ice) aren't drawn on
+the board at all yet, so their counters don't show; and there's no score
+area, so agenda counters on scored agendas have nowhere to appear.
+
+Not yet done: animated stat changes (credits, tags, damage) on the avatars,
+and moving `Toasts`/`AiReveal` onto the same queue.
+
 ## Verification performed
 
 `pnpm typecheck && pnpm lint && pnpm test` green across the whole monorepo

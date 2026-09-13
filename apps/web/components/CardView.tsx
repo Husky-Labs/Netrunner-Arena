@@ -1,9 +1,10 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import type { InstanceId, RedactedCard } from "@netrunner/engine";
+import type { Counters, InstanceId, RedactedCard } from "@netrunner/engine";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useGameStore } from "../lib/store";
+import { cardTokens, type TokenKind } from "../lib/tokens";
 import { CardText } from "./CardText";
 
 /**
@@ -44,6 +45,41 @@ interface CardViewProps {
   legal?: boolean;
 }
 
+/** Glyph and colors per token kind. The glyph means a token is never told apart by color alone. `︎` keeps ☣ and ⚡ as text rather than color emoji. */
+const TOKEN_STYLE: Record<TokenKind, { glyph: string; className: string }> = {
+  advancement: { glyph: "◆", className: "bg-gradient-to-b from-[#f2c14e] to-[#b07d12] text-ink ring-[#fff3c4]/70" },
+  agenda: { glyph: "★", className: "bg-gradient-to-b from-[#6b8cff] to-[#2f4db8] text-white ring-white/60" },
+  power: { glyph: "⚡︎", className: "bg-gradient-to-b from-[#b69cff] to-[#6b46d6] text-white ring-white/60" },
+  virus: { glyph: "☣︎", className: "bg-gradient-to-b from-[#5ee08a] to-[#17803d] text-ink ring-[#d9ffe6]/70" },
+  credit: { glyph: "¢", className: "bg-gradient-to-b from-[#ffe27a] to-[#c99a06] text-ink ring-[#fff6cc]/70" },
+};
+
+/**
+ * Tokens on a card, drawn the way they'd sit on a physical card: a row of
+ * pills across the art, sized from the card's own width (each card is a size
+ * container) so they stay readable from the smallest board card to the zoom
+ * preview. Tokens are public, so they show on face-down cards too; an
+ * advanced card in a remote is exactly what the Runner needs to see.
+ */
+function CardTokens({ counters }: { counters: Counters }) {
+  const tokens = cardTokens(counters);
+  if (tokens.length === 0) return null;
+  return (
+    <span className="pointer-events-none absolute inset-x-0 top-[38%] z-10 flex flex-wrap justify-center gap-[3cqw] px-[4cqw]" aria-hidden>
+      {tokens.map((token) => (
+        <span
+          key={`${token.kind}-${token.count}`}
+          title={token.label}
+          className={`token-pop flex items-center gap-[1.5cqw] rounded-full px-[5cqw] py-[1.5cqw] text-[clamp(9px,13cqw,20px)] font-black leading-none shadow-[0_2px_6px_rgba(0,0,0,0.7)] ring-1 ${TOKEN_STYLE[token.kind].className}`}
+        >
+          <span className="text-[0.8em]">{TOKEN_STYLE[token.kind].glyph}</span>
+          {token.count}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function clearHover(id: InstanceId) {
   const store = useGameStore.getState();
   if (store.hoveredCardId === id) store.setHoveredCard(null);
@@ -67,8 +103,10 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
   const isFaceDown = card.code === null;
   const sizing = SIZES[size];
   const aspect = sizing.fixedAspect || isFaceDown ? "aspect-[300/419]" : "";
+  // Lets `TargetReticle` find a card's spot on the table. Only board cards: the same card can also be drawn large in an overlay.
+  const tableCardId = size === "board" ? card.id : undefined;
 
-  const base = `relative flex flex-shrink-0 flex-col overflow-hidden rounded-md border text-left transition-colors focus-ring card-enter ${sizing.width} ${aspect} ${
+  const base = `relative flex flex-shrink-0 flex-col overflow-hidden rounded-md border text-left transition-colors focus-ring card-enter [container-type:inline-size] ${sizing.width} ${aspect} ${
     selected
       ? "border-accent ring-2 ring-accent"
       : highlighted
@@ -98,9 +136,9 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       : {};
 
   let face: ReactNode;
-  let label: string;
+  let title: string;
   if (isFaceDown) {
-    label = "Face-down card";
+    title = "Face-down card";
     face = (
       <div className="flex h-full w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[8px] tracking-widest text-[#7a8296]">
         NETRUNNER
@@ -108,7 +146,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
     );
   } else {
     const def = getCard(card.code as CardCode);
-    label = def.title;
+    title = def.title;
     face = !imageFailed ? (
       <img
         src={`https://card-images.netrunnerdb.com/v2/${sizing.image}/${def.code}.jpg`}
@@ -139,16 +177,14 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       </div>
     );
   }
+  // Tokens are part of what the card is right now, so they're in its name ("Nico Campaign, 6 credits").
+  const label = [title, ...cardTokens(card.counters).map((t) => t.label)].join(", ");
 
   // On a sideways card these sit on the unrotated wrapper so they stay readable.
-  const badges = !isFaceDown && (
+  const badges = (
     <>
-      {card.counters.advancement > 0 && (
-        <span className="pointer-events-none absolute right-1 top-1 z-10 rounded bg-ink/85 px-1 text-[10px] font-bold leading-tight text-accent">
-          adv {card.counters.advancement}
-        </span>
-      )}
-      {card.rezzed === false && card.zone.kind.startsWith("server") && (
+      <CardTokens counters={card.counters} />
+      {!isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
         <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-[#9aa3b8]">unrezzed</span>
       )}
     </>
@@ -162,6 +198,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       aria-disabled={onClick ? undefined : true}
       tabIndex={onClick ? undefined : -1}
       aria-label={label}
+      data-table-card-id={rotated ? undefined : tableCardId}
       {...hoverHandlers}
     >
       {face}
@@ -172,7 +209,8 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
   if (!rotated) return button;
   return (
     <div
-      className={`relative flex-shrink-0 ${className ?? ""}`}
+      data-table-card-id={tableCardId}
+      className={`relative flex-shrink-0 [container-type:inline-size] ${className ?? ""}`}
       style={{ width: "calc(var(--card-w, 7rem) * 1.3967)", height: "var(--card-w, 7rem)" }}
     >
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90">{button}</div>

@@ -140,7 +140,12 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
   const card = state.cards[cardId];
   if (!card) return { state, events: [] };
   const def = getCard(card.code);
-  const events: GameEvent[] = [{ kind: "accessed", cardId }];
+  // The card's identity rides on the event. Accessing reveals it to the
+  // Runner, but once access ends it can land back somewhere `view()` hides
+  // from the Runner (top of R&D, HQ), and then nothing left in the Runner's
+  // view says what they saw. It tells the Corp nothing its own view doesn't
+  // already show.
+  const events: GameEvent[] = [{ kind: "accessed", cardId, code: card.code }];
   const withCount = state.run ? { ...state, run: { ...state.run, accessCount: state.run.accessCount + 1 } } : state;
 
   // Traps fire on access regardless of rez/facedown status — accessing

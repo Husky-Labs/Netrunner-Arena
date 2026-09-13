@@ -2,6 +2,7 @@
 
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
+import { useEffect } from "react";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
@@ -18,6 +19,11 @@ function statLine(def: CardDef): string {
   if ("advancementCost" in def) stats.push(`Adv ${def.advancementCost}`);
   if ("agendaPoints" in def) stats.push(`${def.agendaPoints} AP`);
   return stats.length > 0 ? `${kind} — ${stats.join(", ")}` : kind;
+}
+
+/** A card elsewhere on the table that `action` lands on — marked there while its button is hovered, since a label like "unrezzed ice (HQ, 2nd from outside)" is slow to map onto the table. */
+function actionTarget(action: Action): InstanceId | null {
+  return action.type === "click-install" ? (action.hostTarget ?? null) : null;
 }
 
 /**
@@ -63,6 +69,9 @@ export function ActionMenu({
 }) {
   const card = view.cards[cardId];
   const def = card?.code ? getCard(card.code as CardCode) : null;
+  const setTargetPreview = useGameStore((s) => s.setTargetPreview);
+  // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
+  useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
   return (
     <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
@@ -84,19 +93,32 @@ export function ActionMenu({
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {actions.map((action, i) => (
-            <button
-              key={i}
-              type="button"
-              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
-              onClick={() => {
-                useGameStore.getState().requestAction(action);
-                onClose();
-              }}
-            >
-              {describeAction(view, action)}
-            </button>
-          ))}
+          {actions.map((action, i) => {
+            const target = actionTarget(action);
+            const preview = target
+              ? {
+                  onMouseEnter: () => setTargetPreview(target),
+                  onMouseLeave: () => setTargetPreview(null),
+                  onFocus: () => setTargetPreview(target),
+                  onBlur: () => setTargetPreview(null),
+                }
+              : {};
+            return (
+              <button
+                key={i}
+                type="button"
+                className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
+                onClick={() => {
+                  setTargetPreview(null);
+                  useGameStore.getState().requestAction(action);
+                  onClose();
+                }}
+                {...preview}
+              >
+                {describeAction(view, action)}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

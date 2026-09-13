@@ -1,0 +1,177 @@
+import type { CardCode } from "@netrunner/data";
+import type { Action, GameEvent, InstanceId, PlayerView, ServerId, Side } from "@netrunner/engine";
+import { serverLabel } from "./labels";
+
+/** What became of one card the Runner accessed. */
+export type AccessOutcome =
+  | { kind: "stolen"; agendaPoints: number }
+  | { kind: "trashed" }
+  | { kind: "steal-prevented" }
+  // Nothing to do with it, so it stays where it was.
+  | { kind: "left" }
+  // The AI Runner hasn't yet decided whether to pay to trash it.
+  | { kind: "deciding" };
+
+export interface AccessedCard {
+  cardId: InstanceId;
+  code: CardCode | null;
+  outcome: AccessOutcome;
+}
+
+/**
+ * One on-screen moment of a run's outcome, shown by `RunResult`: the cards
+ * accessed in one go, or the run's final result.
+ */
+export type RunBeat =
+  | { kind: "access"; serverId: ServerId; cards: AccessedCard[] }
+  | {
+      kind: "result";
+      serverId: ServerId;
+      /** Whether the human was the Runner, for "Your run" vs "Runner's run". */
+      byHuman: boolean;
+      outcome: "successful" | "failed" | "jacked-out";
+      accessCount: number;
+      stoleAgenda: boolean;
+      /** The ice whose subroutine ended a failed run, when that's what ended it. */
+      endedBy: InstanceId | null;
+    };
+
+interface BeatInput {
+  /** Every event one committed action (or AI step) produced, in order. */
+  events: readonly GameEvent[];
+  /** The action that produced them — the only way to tell a jack-out from any other failed run. */
+  action: Action | null;
+  /** The human's view after the events. */
+  viewAfter: PlayerView;
+  humanSide: Side;
+  /** The server under attack before the action, if a run was already underway. */
+  attackedServer: ServerId | null;
+}
+
+/**
+ * The run-outcome moments in one batch of events. Card identities come from
+ * the `accessed` events themselves, not the view: by now an accessed R&D or
+ * HQ card is hidden from the Runner again.
+ *
+ * A card awaiting the human's own trash decision is left out, since
+ * `AccessPanel` is already showing it. When that decision resolves, the
+ * trash arrives in a later batch with no `accessed` event and becomes its
+ * own beat.
+ */
+export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attackedServer }: BeatInput): RunBeat[] {
+  const beats: RunBeat[] = [];
+  let serverId = attackedServer;
+  let group: AccessedCard[] = [];
+  let lastSubroutineIce: InstanceId | null = null;
+  let endedBy: InstanceId | null = null;
+
+  const inGroup = (id: unknown) => group.find((card) => card.cardId === id);
+  const flush = () => {
+    if (group.length > 0 && serverId !== null) beats.push({ kind: "access", serverId, cards: group });
+    group = [];
+  };
+
+  for (const event of events) {
+    switch (event.kind) {
+      case "run-initiated":
+      case "breach-begins":
+        if (typeof event.serverId === "string") serverId = event.serverId as ServerId;
+        break;
+      case "subroutine-resolved":
+        if (typeof event.iceId === "string") lastSubroutineIce = event.iceId as InstanceId;
+        break;
+      case "run-ends":
+        endedBy = event.successful === false ? lastSubroutineIce : null;
+        break;
+      case "accessed":
+        group.push({
+          cardId: event.cardId as InstanceId,
+          code: typeof event.code === "string" ? (event.code as CardCode) : null,
+          outcome: { kind: "left" },
+        });
+        break;
+      case "stolen": {
+        const card = inGroup(event.cardId);
+        if (card) card.outcome = { kind: "stolen", agendaPoints: typeof event.agendaPoints === "number" ? event.agendaPoints : 0 };
+        break;
+      }
+      case "steal-prevented": {
+        const card = inGroup(event.cardId);
+        if (card) card.outcome = { kind: "steal-prevented" };
+        break;
+      }
+      case "trashed": {
+        if (event.side !== "corp" || event.by !== "runner") break;
+        const cardId = event.cardId as InstanceId;
+        const card = inGroup(cardId);
+        if (card) card.outcome = { kind: "trashed" };
+        else group.push({ cardId, code: viewAfter.cards[cardId]?.code ?? null, outcome: { kind: "trashed" } });
+        break;
+      }
+      case "run-complete": {
+        if (typeof event.serverId === "string") serverId = event.serverId as ServerId;
+        flush();
+        if (serverId === null) break;
+        const successful = event.successful === true;
+        const jackedOut = !successful && action?.type === "jack-out";
+        beats.push({
+          kind: "result",
+          serverId,
+          byHuman: humanSide === "runner",
+          outcome: successful ? "successful" : jackedOut ? "jacked-out" : "failed",
+          accessCount: typeof event.accessCount === "number" ? event.accessCount : 0,
+          stoleAgenda: event.stoleAgenda === true,
+          endedBy: successful || jackedOut ? null : endedBy,
+        });
+        break;
+      }
+    }
+  }
+
+  const prompt = viewAfter.pendingPrompt;
+  if (prompt?.kind === "access-trash-decision" && prompt.source) {
+    if (prompt.player === humanSide) {
+      group = group.filter((card) => card.cardId !== prompt.source);
+    } else {
+      const card = inGroup(prompt.source);
+      if (card) card.outcome = { kind: "deciding" };
+    }
+  }
+  flush();
+  return beats;
+}
+
+/** How long a beat stays up unless dismissed. More cards take longer to read. */
+export function runBeatDurationMs(beat: RunBeat): number {
+  if (beat.kind === "result") return 1600;
+  return Math.min(1500 + 500 * (beat.cards.length - 1), 3500);
+}
+
+/** The stamp across an accessed card (null for a card nothing happened to) and the caption under it. */
+export function accessOutcomeText(outcome: AccessOutcome, serverId: ServerId): { stamp: string | null; caption: string } {
+  switch (outcome.kind) {
+    case "stolen":
+      return { stamp: "Stolen", caption: `+${outcome.agendaPoints} agenda point${outcome.agendaPoints === 1 ? "" : "s"}` };
+    case "trashed":
+      return { stamp: "Trashed", caption: "Sent to Archives" };
+    case "steal-prevented":
+      return { stamp: "Not stolen", caption: "Can't be stolen this run" };
+    case "deciding":
+      return { stamp: null, caption: "Runner deciding whether to trash" };
+    case "left":
+      if (serverId === "hq") return { stamp: null, caption: "Goes back to HQ" };
+      return { stamp: null, caption: `Stays in ${serverLabel(serverId)}` };
+  }
+}
+
+export function runResultText(beat: Extract<RunBeat, { kind: "result" }>, endedByTitle: string | null): { headline: string; detail: string } {
+  const parts = [`${beat.byHuman ? "Your run" : "Runner's run"} on ${serverLabel(beat.serverId)}`];
+  if (beat.outcome === "successful") {
+    parts.push(beat.accessCount === 0 ? "no cards accessed" : `${beat.accessCount} card${beat.accessCount === 1 ? "" : "s"} accessed`);
+    if (beat.stoleAgenda) parts.push("agenda stolen");
+  } else if (beat.outcome === "failed" && endedByTitle) {
+    parts.push(`ended by ${endedByTitle}`);
+  }
+  const headline = beat.outcome === "successful" ? "Run successful" : beat.outcome === "failed" ? "Run failed" : "Jacked out";
+  return { headline, detail: parts.join(" · ") };
+}

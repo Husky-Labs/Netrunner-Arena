@@ -8,6 +8,7 @@ import { tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
 import { ActionMenu } from "../components/ActionMenu";
+import { TargetReticle } from "../components/TargetReticle";
 import { AiReveal } from "../components/AiReveal";
 import { HandPeek, RigArea, ServerRow } from "../components/Board";
 import { EncounterStage } from "../components/EncounterStage";
@@ -20,6 +21,7 @@ import { RunnerPiles } from "../components/Piles";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
+import { RunResult } from "../components/RunResult";
 import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
 import { TurnControls } from "../components/TurnControls";
@@ -48,6 +50,7 @@ export default function Page() {
   const rewindToTurnStart = useGameStore((s) => s.rewindToTurnStart);
   const goHome = useGameStore((s) => s.goHome);
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
+  const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -200,7 +203,8 @@ export default function Page() {
       <RunPathOverlay attackedServer={humanView.run?.attackedServer ?? null} />
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
-      <HoverZoom view={humanView} />
+      <RunResult view={humanView} />
+      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
@@ -210,9 +214,12 @@ export default function Page() {
           backdrop is purely visual (`pointer-events-none`), so clicking a
           different card switches straight to its menu; only the panel itself
           is interactive. See ActionMenu's own comment for the placements that
-          were tried and abandoned. */}
+          were tried and abandoned. The dim lifts while one of its buttons is
+          previewing its target, so the reticle's card shows at full brightness. */}
       {!showPrompt && !showEncounter && selectedCardId && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex items-start justify-center bg-black/40 p-4 pt-10">
+        <div
+          className={`pointer-events-none fixed inset-0 z-20 flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
+        >
           <div className="pointer-events-auto">
             <ActionMenu
               view={humanView}
@@ -224,6 +231,7 @@ export default function Page() {
           </div>
         </div>
       )}
+      <TargetReticle />
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}

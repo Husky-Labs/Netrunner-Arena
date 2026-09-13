@@ -18,6 +18,8 @@ const REVEAL_MS = 1500;
  */
 export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSide: Side }) {
   const reveal = useGameStore((s) => s.aiReveal);
+  // A run outcome takes the middle of the table while it's up.
+  const runResultShowing = useGameStore((s) => s.runBeats.length > 0);
   const reduceMotion = useReducedMotion();
   const [shownSeq, setShownSeq] = useState<number | null>(null);
 
@@ -31,7 +33,7 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
     return () => clearTimeout(timer);
   }, [reveal]);
 
-  const card = reveal && shownSeq === reveal.seq ? view.cards[reveal.cardId] : undefined;
+  const card = reveal && shownSeq === reveal.seq && !runResultShowing ? view.cards[reveal.cardId] : undefined;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[35] flex items-center justify-center">

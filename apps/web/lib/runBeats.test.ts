@@ -1,0 +1,152 @@
+import type { CardCode } from "@netrunner/data";
+import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
+import { describe, expect, it } from "vitest";
+import { accessOutcomeText, runBeatsFromEvents, runResultText, type RunBeat } from "./runBeats";
+
+const A = "c-a" as InstanceId;
+const B = "c-b" as InstanceId;
+const ICE = "c-ice" as InstanceId;
+const RD = "rd" as ServerId;
+
+function viewWith(partial: Partial<PlayerView> = {}): PlayerView {
+  return { cards: {}, pendingPrompt: null, ...partial } as unknown as PlayerView;
+}
+
+const runOnRd: GameEvent[] = [
+  { kind: "run-initiated", serverId: "rd" },
+  { kind: "run-approached-server", serverId: "rd" },
+  { kind: "approached-server" },
+  { kind: "breach-begins", serverId: "rd" },
+];
+
+function complete(extra: Partial<GameEvent> = {}): GameEvent {
+  return { kind: "run-complete", successful: true, serverId: "rd", stoleAgenda: false, accessCount: 1, ...extra };
+}
+
+const runAction = { type: "run", serverId: RD } as Action;
+
+describe("runBeatsFromEvents", () => {
+  it("shows an accessed card nothing happened to, then a successful result", () => {
+    const beats = runBeatsFromEvents({
+      events: [...runOnRd, { kind: "accessed", cardId: A, code: "30075" }, { kind: "breach-complete", serverId: "rd" }, complete()],
+      action: runAction,
+      viewAfter: viewWith(),
+      humanSide: "runner",
+      attackedServer: null,
+    });
+    expect(beats).toEqual([
+      { kind: "access", serverId: "rd", cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] },
+      { kind: "result", serverId: "rd", byHuman: true, outcome: "successful", accessCount: 1, stoleAgenda: false, endedBy: null },
+    ]);
+  });
+
+  it("marks a stolen agenda with its points", () => {
+    const beats = runBeatsFromEvents({
+      events: [...runOnRd, { kind: "accessed", cardId: A, code: "30001" }, { kind: "stolen", cardId: A, agendaPoints: 2 }, complete({ stoleAgenda: true })],
+      action: runAction,
+      viewAfter: viewWith(),
+      humanSide: "corp",
+      attackedServer: null,
+    });
+    expect(beats[0]).toMatchObject({ cards: [{ cardId: A, outcome: { kind: "stolen", agendaPoints: 2 } }] });
+    expect(beats[1]).toMatchObject({ kind: "result", byHuman: false, stoleAgenda: true });
+  });
+
+  it("leaves out the card the human is deciding whether to trash, which AccessPanel shows", () => {
+    const beats = runBeatsFromEvents({
+      events: [...runOnRd, { kind: "accessed", cardId: A, code: "30075" }, { kind: "accessed", cardId: B, code: "30055" }],
+      action: runAction,
+      viewAfter: viewWith({ pendingPrompt: { player: "runner", kind: "access-trash-decision", options: [], min: 1, max: 1, source: B } }),
+      humanSide: "runner",
+      attackedServer: null,
+    });
+    expect(beats).toEqual([{ kind: "access", serverId: "rd", cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] }]);
+  });
+
+  it("shows the AI Runner's pending trash decision as deciding", () => {
+    const beats = runBeatsFromEvents({
+      events: [...runOnRd, { kind: "accessed", cardId: B, code: "30055" }],
+      action: runAction,
+      viewAfter: viewWith({ pendingPrompt: { player: "runner", kind: "access-trash-decision", options: [], min: 1, max: 1, source: B } }),
+      humanSide: "corp",
+      attackedServer: null,
+    });
+    expect(beats).toEqual([{ kind: "access", serverId: "rd", cards: [{ cardId: B, code: "30055", outcome: { kind: "deciding" } }] }]);
+  });
+
+  it("turns a resolved trash decision into its own beat, reading the card from the view", () => {
+    const beats = runBeatsFromEvents({
+      events: [{ kind: "trashed", side: "corp", cardId: B, by: "runner" }, { kind: "breach-complete", serverId: "rd" }, complete()],
+      action: { type: "resolve-prompt", optionId: "trash" } as Action,
+      viewAfter: viewWith({ cards: { [B]: { code: "30055" as CardCode } } as unknown as PlayerView["cards"] }),
+      humanSide: "runner",
+      attackedServer: RD,
+    });
+    expect(beats[0]).toEqual({ kind: "access", serverId: "rd", cards: [{ cardId: B, code: "30055", outcome: { kind: "trashed" } }] });
+    expect(beats[1]).toMatchObject({ kind: "result", outcome: "successful" });
+  });
+
+  it("names the ice whose subroutine ended the run", () => {
+    const beats = runBeatsFromEvents({
+      events: [
+        { kind: "subroutine-resolved", iceId: ICE, index: 0 },
+        { kind: "run-ends", successful: false },
+        complete({ successful: false, serverId: "archives", accessCount: 0 }),
+      ],
+      action: { type: "continue-encounter" },
+      viewAfter: viewWith(),
+      humanSide: "runner",
+      attackedServer: "archives" as ServerId,
+    });
+    expect(beats).toEqual([
+      { kind: "result", serverId: "archives", byHuman: true, outcome: "failed", accessCount: 0, stoleAgenda: false, endedBy: ICE },
+    ]);
+  });
+
+  it("tells a jack-out apart from a failed run", () => {
+    const beats = runBeatsFromEvents({
+      events: [{ kind: "run-ends", successful: false }, complete({ successful: false, accessCount: 0 })],
+      action: { type: "jack-out" },
+      viewAfter: viewWith(),
+      humanSide: "runner",
+      attackedServer: RD,
+    });
+    expect(beats).toEqual([
+      { kind: "result", serverId: "rd", byHuman: true, outcome: "jacked-out", accessCount: 0, stoleAgenda: false, endedBy: null },
+    ]);
+  });
+
+  it("produces nothing for events outside a run", () => {
+    const events: GameEvent[] = [{ kind: "click-credit", side: "runner" }, { kind: "trashed", side: "corp", cardId: A, by: "runner" }];
+    expect(runBeatsFromEvents({ events, action: null, viewAfter: viewWith(), humanSide: "runner", attackedServer: null })).toEqual([]);
+  });
+});
+
+describe("run result text", () => {
+  const result = (extra: Partial<Extract<RunBeat, { kind: "result" }>>): Extract<RunBeat, { kind: "result" }> => ({
+    kind: "result",
+    serverId: RD,
+    byHuman: true,
+    outcome: "successful",
+    accessCount: 2,
+    stoleAgenda: true,
+    endedBy: null,
+    ...extra,
+  });
+
+  it("summarizes a successful run", () => {
+    expect(runResultText(result({}), null)).toEqual({ headline: "Run successful", detail: "Your run on R&D · 2 cards accessed · agenda stolen" });
+  });
+
+  it("says what ended a failed run", () => {
+    expect(runResultText(result({ outcome: "failed", byHuman: false, serverId: "archives" as ServerId }), "Ping")).toEqual({
+      headline: "Run failed",
+      detail: "Runner's run on Archives · ended by Ping",
+    });
+  });
+
+  it("says where an untouched card ends up", () => {
+    expect(accessOutcomeText({ kind: "left" }, "hq" as ServerId).caption).toBe("Goes back to HQ");
+    expect(accessOutcomeText({ kind: "left" }, RD).caption).toBe("Stays in R&D");
+  });
+});

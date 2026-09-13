@@ -1,15 +1,115 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
+import type { BreakAbility, PumpAbility } from "../cards/types.js";
+import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 import { canUseAbility } from "./ability.js";
+import { canBreakSubroutines, canPumpStrength, effectiveCreditCost } from "./breaker.js";
 import { canInstallCorp, canInstallRunner, installCost } from "./install.js";
 import { canPlay } from "./play.js";
 import { canRez, rezCostOf } from "./rezScore.js";
 
 function creditsShortfall(required: number, available: number): string {
   return `Only ${available} of ${required} required credit${required === 1 ? "" : "s"} available.`;
+}
+
+/** A card the Runner could use against the ice being encountered, as the run panel lists it. */
+export interface EncounterBreaker {
+  breakerId: InstanceId;
+  /** Current strength, this encounter's boosts included. Null for a Bioroid ice's own click-to-break ability, which has no strength gate. */
+  strength: number | null;
+  /** False when none of its break abilities can touch this ice (wrong subtype, or a trojan hosted elsewhere), so boosting it would be wasted. True for a card that only changes strength (e.g. Leech). */
+  worksOnThisIce: boolean;
+  /** Why it can't break a subroutine now in a way a boost won't fix. Null when it can break, or when boosting is the next step. */
+  blockedReason: string | null;
+  /** Each break ability's credit cost after discounts (e.g. Marjanah after a successful run), by ability index; null for a non-credit cost. */
+  breakCreditCosts: (number | null)[];
+}
+
+export interface EncounterBreakers {
+  iceId: InstanceId;
+  iceStrength: number;
+  unbrokenSubroutines: number;
+  breakers: EncounterBreaker[];
+}
+
+function boostCostText(state: GameState, pump: PumpAbility | undefined): string {
+  if (!pump) return "It can't boost.";
+  if ("credits" in pump.cost) return `Boosting costs ${pump.cost.credits}c and you have ${state.runner.credits}c.`;
+  return `Boosting needs ${pump.cost.virusCounters} hosted virus counter${pump.cost.virusCounters === 1 ? "" : "s"}.`;
+}
+
+/**
+ * Every card the Runner could use against the ice being encountered, with
+ * enough to explain the choice: its strength against the ice's, whether it
+ * breaks this kind of ice at all, and why it can't break right now. Like
+ * `explainCardUnavailable`, this never decides what's legal; it re-runs the
+ * same `can*` checks `legalActions` uses and turns the answer into words.
+ * Everything it reads is public during an encounter (the ice is rezzed).
+ * Null outside an encounter.
+ */
+export function encounterBreakers(state: GameState): EncounterBreakers | null {
+  if (state.run?.phase !== "encounter-ice") return null;
+  const iceId = currentEncounterIce(state);
+  if (!iceId) return null;
+  const iceCard = state.cards[iceId]!;
+  const iceSubtypes = getCard(iceCard.code).subtypes;
+  const broken = new Set(state.run.brokenSubroutines[iceId] ?? []);
+  const unbrokenSubroutines = (getCardScript(iceCard.code)?.subroutines ?? []).filter((_, i) => !broken.has(i)).length;
+  const iceStrength = effectiveStrength(state, iceId);
+
+  const breakers: EncounterBreaker[] = [];
+  for (const breakerId of [...state.runner.rig.programs, iceId]) {
+    const script = getCardScript(state.cards[breakerId]!.code);
+    const isIce = breakerId === iceId;
+    const breaks = (script?.breakAbilities ?? []).map((ability, index) => ({ ability, index }));
+    const pumps = isIce ? [] : (script?.pumpAbilities ?? []);
+    if (isIce ? !breaks.some(({ ability }) => ability.selfBreak) : breaks.length === 0 && pumps.length === 0) continue;
+
+    const fits = (ability: BreakAbility) =>
+      (!ability.subtypeFilter || ability.subtypeFilter.some((t) => iceSubtypes.includes(t))) &&
+      (!ability.requiresHostedOnCurrentIce || state.cards[breakerId]!.hostedOn === iceId);
+    const fitting = breaks.filter(({ ability }) => fits(ability));
+    const worksOnThisIce = breaks.length === 0 || fitting.length > 0;
+    const canBoost = pumps.some((_, i) => !canPumpStrength(state, breakerId, i));
+    const strength = isIce ? null : effectiveBreakerStrength(state, breakerId);
+
+    let blockedReason: string | null = null;
+    if (!worksOnThisIce) {
+      const filter = breaks.find(({ ability }) => ability.subtypeFilter)?.ability.subtypeFilter;
+      blockedReason = filter ? `Only breaks ${filter.join(" or ")} ice.` : "Only breaks the ice it's hosted on.";
+    } else if (unbrokenSubroutines === 0) {
+      blockedReason = "Every subroutine is already broken.";
+    } else if (fitting.length === 0) {
+      if (!canBoost) blockedReason = boostCostText(state, pumps[0]);
+    } else if (fitting.every(({ index }) => canBreakSubroutines(state, breakerId, index))) {
+      const { ability, index } = fitting[0]!;
+      const message = canBreakSubroutines(state, breakerId, index)!.message;
+      if (message === "Icebreaker strength is too low to interface with this ice") {
+        if (!canBoost) blockedReason = `Strength ${strength}, needs ${iceStrength}. ${boostCostText(state, pumps[0])}`;
+      } else if (message === "Cannot afford") {
+        blockedReason = `Breaking costs ${effectiveCreditCost(state, ability)}c and you have ${state.runner.credits}c.`;
+      } else if (message === "Not enough hosted virus counters") {
+        blockedReason = "Not enough hosted virus counters to break.";
+      } else if (message === "Not enough clicks") {
+        blockedReason = "No clicks left to break with.";
+      } else {
+        blockedReason = message;
+      }
+    }
+
+    breakers.push({
+      breakerId,
+      strength,
+      worksOnThisIce,
+      blockedReason,
+      breakCreditCosts: breaks.map(({ ability }) => ("credits" in ability.cost ? effectiveCreditCost(state, ability) : null)),
+    });
+  }
+
+  return { iceId, iceStrength, unbrokenSubroutines, breakers };
 }
 
 /**

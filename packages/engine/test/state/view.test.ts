@@ -82,6 +82,21 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
     expect(hqCodesB).toEqual(hqCodesB.map(() => null));
   });
 
+  it("reveals the card the Runner is deciding whether to trash, and only that card", () => {
+    const base = newGame(testSetup());
+    const [accessedId, otherId] = base.corp.rd;
+    const state: GameState = {
+      ...base,
+      pendingPrompt: { player: "runner", kind: "access-trash-decision", options: ["trash", "skip"], min: 1, max: 1, source: accessedId! },
+    };
+    const runnerView = view(state, "runner");
+    expect(runnerView.cards[accessedId!]!.code).toBe(state.cards[accessedId!]!.code);
+    expect(runnerView.cards[otherId!]!.code).toBeNull();
+    // Any other prompt sourced from a hidden card reveals nothing.
+    const otherPrompt: GameState = { ...state, pendingPrompt: { ...state.pendingPrompt!, kind: "effect-choice" } };
+    expect(view(otherPrompt, "runner").cards[accessedId!]!.code).toBeNull();
+  });
+
   it("keeps advancement counters visible even on a hidden card (they're public tokens)", () => {
     let state = installTestIce(newGame(testSetup()), "30038", false);
     const iceId = state.corp.servers["hq"]!.ice[0]!;

@@ -69,10 +69,10 @@ export function isHiddenFrom(card: CardInstance, viewer: Side): boolean {
   }
 }
 
-function redactCard(card: CardInstance, viewer: Side): RedactedCard {
+function redactCard(card: CardInstance, viewer: Side, revealed: boolean): RedactedCard {
   return {
     id: card.id,
-    code: isHiddenFrom(card, viewer) ? null : card.code,
+    code: !revealed && isHiddenFrom(card, viewer) ? null : card.code,
     zone: card.zone,
     facedown: card.facedown,
     rezzed: card.rezzed,
@@ -88,9 +88,15 @@ function redactCard(card: CardInstance, viewer: Side): RedactedCard {
  * construction (spec §9.1).
  */
 export function view(state: GameState, forPlayer: Side): PlayerView {
+  // A card the Runner is deciding whether to trash is mid-access, and
+  // accessing reveals it to the Runner wherever it sits — the top of R&D, HQ,
+  // an unrezzed remote. Without this the Runner (human or bot) would be
+  // choosing whether to pay for a card they can't see.
+  const beingAccessed =
+    forPlayer === "runner" && state.pendingPrompt?.kind === "access-trash-decision" ? state.pendingPrompt.source : null;
   const cards: Record<InstanceId, RedactedCard> = {};
   for (const id of Object.keys(state.cards) as InstanceId[]) {
-    cards[id] = redactCard(state.cards[id]!, forPlayer);
+    cards[id] = redactCard(state.cards[id]!, forPlayer, id === beingAccessed);
   }
   return {
     viewer: forPlayer,

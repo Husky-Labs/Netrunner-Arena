@@ -9,7 +9,7 @@ import { countInstalledIcebreakers, currentEncounterIce, effectiveBreakerStrengt
 import type { GameEvent, RuleViolation } from "./types.js";
 
 /** Applies a BreakAbility's costDiscount (e.g. Marjanah) if its condition holds; a no-op for a virusCounters cost. */
-function effectiveCreditCost(state: GameState, ability: BreakAbility): number {
+export function effectiveCreditCost(state: GameState, ability: BreakAbility): number {
   if (!("credits" in ability.cost)) return 0;
   if (ability.costDiscount && evaluateCondition(state, ability.costDiscount.condition)) {
     return Math.max(0, ability.cost.credits - ability.costDiscount.amount);

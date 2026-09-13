@@ -3,7 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { describeAction } from "../lib/labels";
+import { accessedTrashCost, describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -22,6 +22,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Acti
   const prompt = view.pendingPrompt;
   const card = prompt?.source ? view.cards[prompt.source] : null;
   const def = card?.code ? getCard(card.code as CardCode) : null;
+  const trashCost = accessedTrashCost(view);
 
   return (
     <AnimatePresence>
@@ -44,6 +45,12 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Acti
             <span className="text-xs font-semibold uppercase tracking-wide text-accent">Accessed</span>
             <CardView card={card} size="large" zoomable={false} />
             {def && <span className="text-sm font-semibold">{def.title}</span>}
+            {trashCost !== null && (
+              <span className="text-xs text-[#c3c9d6]">
+                Trash cost <span className="font-semibold text-accent">{trashCost}c</span> · you have{" "}
+                <span className="font-semibold">{view.runner.credits}c</span>
+              </span>
+            )}
             <div className="flex flex-wrap justify-center gap-2">
               {actions.map((action, i) => (
                 <button

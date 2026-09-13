@@ -1,10 +1,10 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import { getCardScript, type Action, type InstanceId, type PlayerView } from "@netrunner/engine";
+import { encounterBreakers, getCardScript, type Action, type EncounterBreaker, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { actionsForCard } from "../lib/actionMatch";
-import { describeAction } from "../lib/labels";
+import { describeBreakerAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 import { CardView } from "./CardView";
@@ -16,18 +16,88 @@ function currentIce(view: PlayerView): InstanceId | null {
   return server?.ice[run.approachIndex] ?? null;
 }
 
+function clearHover(id: InstanceId) {
+  const store = useGameStore.getState();
+  if (store.hoveredCardId === id) store.setHoveredCard(null);
+}
+
+/**
+ * One breaker in the run panel: its strength against the ice's, its break
+ * and boost buttons, and when it can't break, why. A breaker that doesn't
+ * break this kind of ice is dimmed with no buttons, since boosting it would
+ * only waste credits. Hovering the row shows the card large; clicking its
+ * name outlines it on the board.
+ */
+function BreakerRow({
+  view,
+  breaker,
+  iceStrength,
+  actions,
+  selected,
+  onToggleSelect,
+}: {
+  view: PlayerView;
+  breaker: EncounterBreaker;
+  iceStrength: number;
+  actions: Action[];
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
+  const card = view.cards[breaker.breakerId];
+  const title = card?.code ? getCard(card.code as CardCode).title : "Icebreaker";
+  const rowActions = breaker.worksOnThisIce ? actionsForCard(actions, breaker.breakerId) : [];
+  const strengthMet = breaker.strength === null || breaker.strength >= iceStrength;
+
+  return (
+    <div
+      className={`flex flex-col gap-1.5 rounded border p-2 ${selected ? "border-runner-blue" : "border-line"} ${
+        breaker.worksOnThisIce ? "bg-ink/60" : "bg-ink/30 opacity-60"
+      }`}
+      onMouseEnter={() => useGameStore.getState().setHoveredCard(breaker.breakerId)}
+      onMouseLeave={() => clearHover(breaker.breakerId)}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <button type="button" className="focus-ring text-left text-xs font-semibold text-runner-blue hover:underline" onClick={onToggleSelect}>
+          {title}
+        </button>
+        {breaker.strength !== null && breaker.worksOnThisIce && (
+          <span className={`flex-shrink-0 text-[11px] ${strengthMet ? "text-success" : "text-accent"}`}>
+            Strength {breaker.strength} · needs {iceStrength}
+          </span>
+        )}
+      </div>
+      {rowActions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {rowActions.map((action, i) => (
+            <button
+              key={i}
+              type="button"
+              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-runner-blue"
+              onClick={() => useGameStore.getState().requestAction(action)}
+            >
+              {describeBreakerAction(view, action, breaker.breakCreditCosts)}
+            </button>
+          ))}
+        </div>
+      )}
+      {breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
+    </div>
+  );
+}
+
 /**
  * The `"approach-ice"`/`"encounter-ice"` view within `EncounterStage`: the
  * current ice enlarged on the left (a fade/scale transition on ice change —
  * CR calls this "approaching" the next piece of ice, so it reads as
  * advancing along the server rather than a jump-cut), and on the right its
- * subroutines plus, when the selected card is one the human can currently
- * act on (an icebreaker's pump/break abilities, or the ice to rez), that
- * card's actions inline. The generic ActionMenu is suppressed while a run
- * owns the decision (`!showEncounter` in page.tsx). Which installed
- * icebreakers are *capable* of acting on this ice shows on the board itself
- * (`RigArea`'s `legalCardIds` glow), not duplicated here. Continue/Jack out
- * live on the big turn button (`TurnControls`).
+ * subroutines plus, for the Runner, every breaker that could act on it, each
+ * with its own buttons. Nothing has to be found and clicked on the board
+ * first, and a breaker that can't act says why (`encounterBreakers`).
+ * Continue/Jack out live on the big turn button (`TurnControls`).
+ *
+ * `encounterBreakers` reads the full `GameState`, not the view. That's safe:
+ * it only runs mid-encounter, when the ice is rezzed and everything it reads
+ * (strengths, subtypes, the Runner's own credits and programs) is public.
  */
 export function EncounterView({
   view,
@@ -41,6 +111,7 @@ export function EncounterView({
   onSelectCard: (id: InstanceId | null) => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const gameState = useGameStore((s) => s.gameState);
   const resolvingIceId = useGameStore((s) => s.resolvingIceId);
   const revealedSubroutineIndices = useGameStore((s) => s.revealedSubroutineIndices);
   const skipSubroutineReveal = useGameStore((s) => s.skipSubroutineReveal);
@@ -54,10 +125,9 @@ export function EncounterView({
   const broken = new Set(iceId ? (run.brokenSubroutines[iceId] ?? []) : []);
   const isResolving = iceId !== null && resolvingIceId === iceId;
   const justRevealed = new Set(isResolving ? revealedSubroutineIndices : []);
-
-  const selectedCard = selectedCardId ? view.cards[selectedCardId] : null;
-  const selectedCardActions = selectedCardId ? actionsForCard(actions, selectedCardId) : [];
-  const selectedCardDef = selectedCard?.code ? getCard(selectedCard.code as CardCode) : null;
+  const status = view.viewer === "runner" && gameState ? encounterBreakers(gameState) : null;
+  // Breakers that work on this ice first.
+  const breakers = status ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce)) : [];
 
   return (
     <div className="flex h-full min-h-0 gap-4">
@@ -82,7 +152,10 @@ export function EncounterView({
 
         {iceCard?.code && script?.subroutines && script.subroutines.length > 0 && (
           <div className="flex flex-col gap-1">
-            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">{getCard(iceCard.code as CardCode).title}'s subroutines</span>
+            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">
+              {getCard(iceCard.code as CardCode).title}'s subroutines
+              {status && <span className="normal-case tracking-normal"> · strength {status.iceStrength}</span>}
+            </span>
             <ul className="flex flex-col gap-1">
               {script.subroutines.map((sub, i) => {
                 const isBroken = broken.has(i);
@@ -104,21 +177,26 @@ export function EncounterView({
           </div>
         )}
 
-        {selectedCard && selectedCardActions.length > 0 && !isResolving && (
-          <div className="flex flex-col gap-1 rounded border border-runner-blue/40 bg-ink/60 p-2">
-            <span className="text-xs font-semibold text-runner-blue">Use {selectedCardDef?.title ?? "this card"}</span>
-            <div className="flex flex-wrap gap-2">
-              {selectedCardActions.map((action, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-runner-blue"
-                  onClick={() => useGameStore.getState().requestAction(action)}
-                >
-                  {describeAction(view, action)}
-                </button>
-              ))}
-            </div>
+        {status && !isResolving && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">Your breakers</span>
+            {status.unbrokenSubroutines === 0 ? (
+              <span className="text-xs text-success">Every subroutine is broken. Continue to get past this ice.</span>
+            ) : breakers.length === 0 ? (
+              <span className="text-xs text-[#9aa3b8]">You have no icebreakers installed. Continue lets the subroutines resolve.</span>
+            ) : (
+              breakers.map((breaker) => (
+                <BreakerRow
+                  key={breaker.breakerId}
+                  view={view}
+                  breaker={breaker}
+                  iceStrength={status.iceStrength}
+                  actions={actions}
+                  selected={selectedCardId === breaker.breakerId}
+                  onToggleSelect={() => onSelectCard(selectedCardId === breaker.breakerId ? null : breaker.breakerId)}
+                />
+              ))
+            )}
           </div>
         )}
 
@@ -133,15 +211,6 @@ export function EncounterView({
               Resolving subroutines…
             </span>
             <span className="flex-shrink-0 text-corp-red">Skip ▸</span>
-          </button>
-        )}
-
-        {/* Selecting a board card during an encounter is handled entirely by
-            this view (see the "Use X" block above) — deselect without
-            leaving the run. */}
-        {selectedCardId && (
-          <button type="button" className="focus-ring self-start text-[10px] text-[#7a8296] hover:text-accent" onClick={() => onSelectCard(null)}>
-            Deselect
           </button>
         )}
       </div>

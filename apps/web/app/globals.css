@@ -54,6 +54,40 @@ body {
   animation: card-highlight 1.1s ease-out;
 }
 
+/* `TargetReticle`'s frame over the card a hovered card-menu button would
+   land on (a Trojan's host ice). It pulses for as long as the button is
+   hovered, so it reads as "this one", not as something that just changed. */
+@keyframes card-target {
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(224, 167, 46, 1),
+      0 0 22px 6px rgba(224, 167, 46, 0.7);
+  }
+}
+.card-target {
+  box-shadow:
+    0 0 0 3px rgba(224, 167, 46, 0.9),
+    0 0 14px 3px rgba(224, 167, 46, 0.45);
+  animation: card-target 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-target {
+    animation: none;
+  }
+}
+
+/* A token on a card pops when its count changes: `CardTokens` keys each
+   token by its count, so a new count remounts it and replays this. */
+@keyframes token-pop {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.token-pop {
+  animation: token-pop 250ms ease-out;
+}
+
 /* The "opponent is doing X" banner's text is remounted (via a React `key`)
    every time the described action changes, so this replays on every AI
    step — a small readable cue that something new just happened, instead of
