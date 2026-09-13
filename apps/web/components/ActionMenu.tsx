@@ -3,9 +3,10 @@
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { useEffect } from "react";
-import { describeAction } from "../lib/labels";
+import { cardActionLabel, describeAction, priceLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
+import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
 
 /** "ICE - Barrier - Sentry", "Program - Icebreaker - Decoder", plus cost/strength/etc — the line that answers "what even is this card?" at a glance. */
@@ -54,8 +55,11 @@ function creditCost(state: GameState | null, action: Action): number | null {
  * whichever legal actions are "about" the currently-selected card — see
  * lib/actionMatch.ts. Shows the full card image plus its type/subtype/stat
  * line so it's never ambiguous what kind of card is selected, even before
- * reading the text. The actions come first, above the card, so a long list
- * (ice has five places to go) is never pushed out of sight by the image.
+ * reading the text. The actions sit in a footer that never scrolls: the
+ * header, image and text scroll above it, so neither the image nor a long
+ * list (ice has five or more places to go) pushes them out of sight. One
+ * action is a big button; several are equal, smaller ones, since picking
+ * where to install is a real choice with no obvious default.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -96,56 +100,60 @@ export function ActionMenu({
   // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
   useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
+  const buttons = actions.map((action) => {
+    const target = actionTarget(action);
+    const credits = creditCost(gameState, action);
+    const { title, detail } = cardActionLabel(view, action, credits);
+    return {
+      title,
+      detail,
+      ariaLabel: `${describeAction(view, action)}${credits === null ? "" : ` · ${priceLabel(credits)}`}`,
+      onClick: () => {
+        setTargetPreview(null);
+        useGameStore.getState().requestAction(action);
+        onClose();
+      },
+      ...(target && {
+        onMouseEnter: () => setTargetPreview(target),
+        onMouseLeave: () => setTargetPreview(null),
+        onFocus: () => setTargetPreview(target),
+        onBlur: () => setTargetPreview(null),
+      }),
+    };
+  });
+
   return (
-    <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col">
-          <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
-          {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
+    <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col overflow-hidden rounded-lg border border-accent/60 bg-panel shadow-lg">
+      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
+            {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
+          </div>
+          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+            Close
+          </button>
         </div>
-        <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
-          Close
-        </button>
+        {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
+        {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
       </div>
-      {actions.length === 0 ? (
-        <div className="flex flex-col gap-0.5">
+      {buttons.length === 0 ? (
+        <div className="flex flex-shrink-0 flex-col gap-0.5 border-t border-line p-3">
           <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
           {noActionsReason && <span className="text-xs text-red-400">{noActionsReason}</span>}
         </div>
+      ) : buttons.length === 1 ? (
+        <div className="flex-shrink-0 border-t border-line p-3">
+          <BigButton tone="accent" className="w-full" {...buttons[0]!} />
+        </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((action, i) => {
-            const target = actionTarget(action);
-            const preview = target
-              ? {
-                  onMouseEnter: () => setTargetPreview(target),
-                  onMouseLeave: () => setTargetPreview(null),
-                  onFocus: () => setTargetPreview(target),
-                  onBlur: () => setTargetPreview(null),
-                }
-              : {};
-            const cost = creditCost(gameState, action);
-            return (
-              <button
-                key={i}
-                type="button"
-                className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
-                onClick={() => {
-                  setTargetPreview(null);
-                  useGameStore.getState().requestAction(action);
-                  onClose();
-                }}
-                {...preview}
-              >
-                {describeAction(view, action)}
-                {cost !== null && <span className="text-[#9aa3b8]"> · {cost === 0 ? "free" : `${cost}c`}</span>}
-              </button>
-            );
-          })}
+        // Scrolls only once the buttons alone would fill the menu, leaving some of the card above them.
+        <div className="flex max-h-[40vh] flex-shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-line p-3">
+          {buttons.map((button, i) => (
+            <ChoiceButton key={i} {...button} />
+          ))}
         </div>
       )}
-      {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
-      {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
     </div>
   );
 }

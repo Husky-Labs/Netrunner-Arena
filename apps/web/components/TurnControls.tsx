@@ -72,8 +72,7 @@ export function TurnControls({
         {canEndTurn &&
           (confirmingEndTurn ? (
             <BigButton
-              side={humanSide}
-              warning
+              tone="accent"
               title="Confirm end turn"
               detail={`spends ${clicks} click${clicks === 1 ? "" : "s"} on credits`}
               onClick={() => {
@@ -82,7 +81,7 @@ export function TurnControls({
               }}
             />
           ) : (
-            <BigButton side={humanSide} title="End Turn" detail="click again to confirm" onClick={() => setConfirmingEndTurn(true)} />
+            <BigButton tone={humanSide} title="End Turn" detail="click again to confirm" onClick={() => setConfirmingEndTurn(true)} />
           ))}
         <span className="text-center text-[10px] text-[#7a8296]">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining

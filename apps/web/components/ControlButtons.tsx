@@ -1,7 +1,7 @@
 "use client";
 
 import type { Side } from "@netrunner/engine";
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 /** The buttons `TurnControls` and `EncounterStage`'s run controls are made of. They size to their content; a column that wants them full width stretches them. */
 export function SmallButton({ children, onClick, danger = false }: { children: ReactNode; onClick: () => void; danger?: boolean }) {
@@ -18,37 +18,69 @@ export function SmallButton({ children, onClick, danger = false }: { children: R
   );
 }
 
+/** Hover and focus handlers passed through to the button, so `ActionMenu` can mark the card an action lands on. */
+type PreviewHandlers = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onMouseEnter" | "onMouseLeave" | "onFocus" | "onBlur">;
+
+const BIG_BUTTON_TONES: Record<Side | "accent", string> = {
+  accent: "border-accent bg-accent/20 text-accent shadow-[0_0_18px_rgba(255,200,87,0.35)] hover:bg-accent/30",
+  corp: "border-corp-red bg-corp-red/15 text-corp-red shadow-[0_0_18px_rgba(255,59,56,0.35)] hover:bg-corp-red/25",
+  runner: "border-runner-blue bg-runner-blue/15 text-runner-blue shadow-[0_0_18px_rgba(0,209,255,0.35)] hover:bg-runner-blue/25",
+};
+
+/** The one obvious next thing. `tone` is the acting side's color, or the accent yellow for a card's own action and for confirming End Turn. */
 export function BigButton({
-  side,
+  tone,
   title,
   detail,
   ariaLabel,
   onClick,
-  warning = false,
   className = "",
+  ...handlers
 }: {
-  side: Side;
+  tone: Side | "accent";
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
   onClick: () => void;
-  warning?: boolean;
   className?: string;
-}) {
-  const tone = warning
-    ? "border-accent bg-accent/20 text-accent shadow-[0_0_18px_rgba(255,200,87,0.35)] hover:bg-accent/30"
-    : side === "corp"
-      ? "border-corp-red bg-corp-red/15 text-corp-red shadow-[0_0_18px_rgba(255,59,56,0.35)] hover:bg-corp-red/25"
-      : "border-runner-blue bg-runner-blue/15 text-runner-blue shadow-[0_0_18px_rgba(0,209,255,0.35)] hover:bg-runner-blue/25";
+} & PreviewHandlers) {
   return (
     <button
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
-      className={`focus-ring flex flex-col items-center rounded-full border-2 px-4 py-2.5 font-bold uppercase tracking-wider backdrop-blur-sm transition-colors ${tone} ${className}`}
+      className={`focus-ring flex flex-col items-center rounded-full border-2 px-4 py-2.5 font-bold uppercase tracking-wider backdrop-blur-sm transition-colors ${BIG_BUTTON_TONES[tone]} ${className}`}
+      {...handlers}
     >
       <span className="text-sm leading-none">{title}</span>
       {detail && <span className="mt-1 text-[9px] font-normal normal-case leading-none tracking-normal opacity-80">{detail}</span>}
+    </button>
+  );
+}
+
+/** One of several equal choices, full width and smaller than `BigButton`, in its accent tone. Title and detail share a row so a long list (every place an ice can go) stays short. */
+export function ChoiceButton({
+  title,
+  detail,
+  ariaLabel,
+  onClick,
+  ...handlers
+}: {
+  title: string;
+  detail?: string | undefined;
+  ariaLabel?: string | undefined;
+  onClick: () => void;
+} & PreviewHandlers) {
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      onClick={onClick}
+      className="focus-ring flex w-full flex-shrink-0 items-baseline justify-between gap-3 rounded-md border border-accent bg-accent/15 px-3 py-1.5 text-left text-accent transition-colors hover:bg-accent/30"
+      {...handlers}
+    >
+      <span className="text-xs font-bold uppercase tracking-wider">{title}</span>
+      {detail && <span className="text-right text-[11px] opacity-80">{detail}</span>}
     </button>
   );
 }

@@ -128,13 +128,50 @@ export function runnerCreditsLabel(view: PlayerView): string {
 }
 
 /** What rezzing a card the viewer can see costs, including the run's rez-cost modifier on ice (Tread Lightly). */
-function rezCostLabel(view: PlayerView, cardId: InstanceId): string | null {
+function rezCost(view: PlayerView, cardId: InstanceId): number | null {
   const code = view.cards[cardId]?.code;
   if (!code) return null;
   const def = getCard(code as CardCode);
   if (!("cost" in def)) return null;
   const modifier = def.typeCode === "ice" ? (view.run?.rezCostModifier ?? 0) : 0;
-  return `${Math.max(0, (def.cost ?? 0) + modifier)}c`;
+  return Math.max(0, (def.cost ?? 0) + modifier);
+}
+
+type CardAbility = NonNullable<NonNullable<ReturnType<typeof getCardScript>>["abilities"]>[number];
+
+function abilityOf(view: PlayerView, cardId: InstanceId, abilityIndex: number): CardAbility | undefined {
+  const code = view.cards[cardId]?.code;
+  return code ? getCardScript(code as CardCode)?.abilities?.[abilityIndex] : undefined;
+}
+
+/** "1 click, trash this" — empty for an ability that costs nothing. */
+function abilityCostLabel(ability: CardAbility): string {
+  const parts: string[] = [];
+  if (ability.cost.clicks) parts.push(clicksLabel(ability.cost.clicks));
+  if (ability.cost.credits) parts.push(`${ability.cost.credits}c`);
+  if (ability.cost.trashSelf) parts.push("trash this");
+  if (ability.cost.removeSelfFromGame) parts.push("remove this from the game");
+  return parts.join(", ");
+}
+
+/** A credit price for the end of a button: "2c", or "free". */
+export function priceLabel(credits: number): string {
+  return credits === 0 ? "free" : `${credits}c`;
+}
+
+/**
+ * Where an install puts the card: "on HQ" for ice, which protects a server,
+ * "in Remote 1" for a card in a server's root, "on Tithe (HQ, outermost)" for
+ * a card hosted on ice. Null when the card has nowhere to choose.
+ */
+function installPlace(view: PlayerView, action: Extract<Action, { type: "click-install" }>): string | null {
+  if (action.hostTarget) return `on ${hostIceLabel(view, action.hostTarget)}`;
+  if (!action.destination) return null;
+  const code = view.cards[action.cardId]?.code;
+  const preposition = code && getCard(code as CardCode).typeCode === "ice" ? "on" : "in";
+  if ("newRemote" in action.destination) return `${preposition} a new remote`;
+  const replaced = replacedByInstall(view, action.cardId, action.destination.serverId);
+  return `${preposition} ${serverLabel(action.destination.serverId)}${replaced ? `, trashing ${titleOf(view, replaced)}` : ""}`;
 }
 
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
@@ -154,14 +191,8 @@ export function describeAction(view: PlayerView, action: Action): string {
     }
     case "use-ability": {
       const title = titleOf(view, action.cardId);
-      const code = view.cards[action.cardId]?.code;
-      const ability = code ? getCardScript(code as CardCode)?.abilities?.[action.abilityIndex] : undefined;
-      const parts: string[] = [];
-      if (ability?.cost.clicks) parts.push(clicksLabel(ability.cost.clicks));
-      if (ability?.cost.credits) parts.push(`${ability.cost.credits}c`);
-      if (ability?.cost.trashSelf) parts.push("trash this");
-      if (ability?.cost.removeSelfFromGame) parts.push("remove this from the game");
-      const costs = parts.length ? ` (${parts.join(", ")})` : "";
+      const ability = abilityOf(view, action.cardId, action.abilityIndex);
+      const costs = ability && abilityCostLabel(ability) ? ` (${abilityCostLabel(ability)})` : "";
       return ability?.text ? `${title}: ${ability.text}${costs}` : `Use ${title}${costs}`;
     }
     case "click-advance":
@@ -175,8 +206,8 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "play":
       return `Play ${titleOf(view, action.cardId)}`;
     case "rez": {
-      const cost = rezCostLabel(view, action.cardId);
-      return `Rez ${titleOf(view, action.cardId)}${cost ? ` (${cost})` : ""}`;
+      const cost = rezCost(view, action.cardId);
+      return `Rez ${titleOf(view, action.cardId)}${cost !== null ? ` (${cost}c)` : ""}`;
     }
     case "score":
       return `Score ${titleOf(view, action.cardId)}`;
@@ -240,6 +271,40 @@ export function describeAction(view: PlayerView, action: Action): string {
       }
       return "Choose";
     }
+  }
+}
+
+/**
+ * A card menu button's short title and detail line: "Install" and "on HQ ·
+ * 2c". The menu's header already names the card, so neither repeats it;
+ * `describeAction`'s full wording stays the accessible name. `credits` is
+ * what an install or play charges, priced by the caller from full state
+ * (a Corp install cost isn't the printed cost), or null to leave it off.
+ */
+export function cardActionLabel(view: PlayerView, action: Action, credits: number | null): { title: string; detail: string | undefined } {
+  const label = (title: string, ...details: (string | null | undefined)[]) => ({ title, detail: details.filter(Boolean).join(" · ") || undefined });
+  const price = credits === null ? null : priceLabel(credits);
+  switch (action.type) {
+    case "click-install":
+      return label("Install", installPlace(view, action), price);
+    case "play":
+      return label("Play", price);
+    case "rez": {
+      const cost = rezCost(view, action.cardId);
+      return label("Rez", cost === null ? null : priceLabel(cost));
+    }
+    case "click-advance":
+      return label("Advance");
+    case "score":
+      return label("Score");
+    case "use-ability": {
+      const ability = abilityOf(view, action.cardId, action.abilityIndex);
+      return label("Use", ability?.text, ability && abilityCostLabel(ability));
+    }
+    case "click-trash-resource":
+      return label("Trash", "tag response");
+    default:
+      return label(describeAction(view, action));
   }
 }
 

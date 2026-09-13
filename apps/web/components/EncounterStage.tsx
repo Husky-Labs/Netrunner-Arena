@@ -95,7 +95,7 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
       {primary && (
         <BigButton
           className="ml-auto min-w-[11rem]"
-          side={view.viewer}
+          tone={view.viewer}
           ariaLabel={describeAction(view, primary)}
           title={short?.title ?? describeAction(view, primary)}
           detail={short?.detail}
