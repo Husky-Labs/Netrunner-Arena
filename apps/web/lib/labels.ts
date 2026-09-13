@@ -1,5 +1,16 @@
 import { getCard, type CardCode } from "@netrunner/data";
-import { getCardScript, isRemoteId, type Action, type GameEvent, type InstanceId, type PlayerView, type ServerId } from "@netrunner/engine";
+import {
+  evaluateCondition,
+  getCardScript,
+  isRemoteId,
+  type Action,
+  type BreakAbility,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PlayerView,
+  type ServerId,
+} from "@netrunner/engine";
 
 export function serverLabel(serverId: ServerId): string {
   if (serverId === "hq") return "HQ";
@@ -36,10 +47,25 @@ function hostIceLabel(view: PlayerView, iceId: InstanceId): string {
   return name;
 }
 
+function clicksLabel(clicks: number): string {
+  return `${clicks} click${clicks === 1 ? "" : "s"}`;
+}
+
 function costLabel(cost: { credits: number } | { virusCounters: number } | { clicks: number }): string {
   if ("credits" in cost) return `${cost.credits}c`;
   if ("virusCounters" in cost) return `${cost.virusCounters} virus counter${cost.virusCounters === 1 ? "" : "s"}`;
-  return `${cost.clicks} [click]`;
+  return clicksLabel(cost.clicks);
+}
+
+/**
+ * A break ability's cost with any discount applied (Marjanah is 1c cheaper
+ * after a successful run). Discount conditions only read public facts, so
+ * the viewer's own `PlayerView` is enough to evaluate them.
+ */
+function breakCostLabel(view: PlayerView, ability: BreakAbility): string {
+  if (!("credits" in ability.cost) || !ability.costDiscount) return costLabel(ability.cost);
+  const discounted = evaluateCondition(view as unknown as GameState, ability.costDiscount.condition);
+  return `${discounted ? Math.max(0, ability.cost.credits - ability.costDiscount.amount) : ability.cost.credits}c`;
 }
 
 /** The trash cost of the card under an access-trash-decision prompt, when the viewer can see it and it has one. */
@@ -52,11 +78,21 @@ export function accessedTrashCost(view: PlayerView): number | null {
   return "trashCost" in def && typeof def.trashCost === "number" ? def.trashCost : null;
 }
 
+/** What rezzing a card the viewer can see costs, including the run's rez-cost modifier on ice (Tread Lightly). */
+function rezCostLabel(view: PlayerView, cardId: InstanceId): string | null {
+  const code = view.cards[cardId]?.code;
+  if (!code) return null;
+  const def = getCard(code as CardCode);
+  if (!("cost" in def)) return null;
+  const modifier = def.typeCode === "ice" ? (view.run?.rezCostModifier ?? 0) : 0;
+  return `${Math.max(0, (def.cost ?? 0) + modifier)}c`;
+}
+
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
 export function describeAction(view: PlayerView, action: Action): string {
   switch (action.type) {
     case "click-credit":
-      return "Gain 1 [credit]";
+      return "Gain 1 credit";
     case "click-draw":
       return "Draw 1 card";
     case "click-install": {
@@ -71,7 +107,7 @@ export function describeAction(view: PlayerView, action: Action): string {
       const code = view.cards[action.cardId]?.code;
       const ability = code ? getCardScript(code as CardCode)?.abilities?.[action.abilityIndex] : undefined;
       const parts: string[] = [];
-      if (ability?.cost.clicks) parts.push(`${ability.cost.clicks} [click]`);
+      if (ability?.cost.clicks) parts.push(clicksLabel(ability.cost.clicks));
       if (ability?.cost.credits) parts.push(`${ability.cost.credits}c`);
       if (ability?.cost.trashSelf) parts.push("trash this");
       return `Use ${title}${parts.length ? ` (${parts.join(", ")})` : ""}`;
@@ -83,24 +119,26 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "click-remove-tag":
       return "Remove 1 tag";
     case "click-purge":
-      return "Purge virus counters";
+      return "Purge virus counters (all 3 clicks)";
     case "play":
       return `Play ${titleOf(view, action.cardId)}`;
-    case "rez":
-      return `Rez ${titleOf(view, action.cardId)}`;
+    case "rez": {
+      const cost = rezCostLabel(view, action.cardId);
+      return `Rez ${titleOf(view, action.cardId)}${cost ? ` (${cost})` : ""}`;
+    }
     case "score":
       return `Score ${titleOf(view, action.cardId)}`;
     case "run":
       return `Run on ${serverLabel(action.serverId)}`;
     case "no-rez":
-      return "Do not rez";
+      return view.run?.phase === "approach-server" ? "Let the Runner in" : "Do not rez";
     case "break-subroutines": {
       const title = titleOf(view, action.breakerId);
       const code = view.cards[action.breakerId]?.code;
       const ability = code ? getCardScript(code as CardCode)?.breakAbilities?.[action.abilityIndex] : undefined;
-      const subs = ability ? `up to ${ability.maxSubs} sub${ability.maxSubs === 1 ? "" : "s"}` : "subroutines";
-      const cost = ability ? costLabel(ability.cost) : "";
-      return `Break ${subs} with ${title} (${cost})`;
+      if (!ability) return `Break subroutines with ${title}`;
+      const subs = ability.maxSubs === 1 ? "1 subroutine" : `up to ${ability.maxSubs} subroutines`;
+      return `Break ${subs} with ${title} (${breakCostLabel(view, ability)})`;
     }
     case "pump-strength": {
       const title = titleOf(view, action.breakerId);
@@ -115,7 +153,8 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "jack-out":
       return "Jack out";
     case "continue-movement":
-      return "Continue to the server";
+      // In Movement, `approachIndex` is still the ice just passed; anything inside it is still ahead.
+      return view.run && view.run.approachIndex > 0 ? "Continue to the next ice" : "Continue to the server";
     case "resolve-prompt": {
       if (action.optionId === "trash") {
         const cost = accessedTrashCost(view);
@@ -124,15 +163,17 @@ export function describeAction(view: PlayerView, action: Action): string {
       if (action.optionId === "trash-via-carnivore") return "Trash with Carnivore (2 random cards from your grip)";
       if (action.optionId === "skip") return "Do not trash";
       if (action.optionId === null) return "Decline";
-      const card = view.cards[action.optionId as InstanceId];
-      if (card?.code) return `Discard ${getCard(card.code as CardCode).title}`;
+      const prompt = view.pendingPrompt;
+      if (prompt?.kind === "discard-to-hand-size") {
+        const card = view.cards[action.optionId as InstanceId];
+        if (card?.code) return `Discard ${getCard(card.code as CardCode).title}`;
+      }
       // "effect-choice" / "effect-choice-subroutine" prompts (e.g. Tread
       // Lightly's "which server to run") carry a human-readable `label` per
       // option straight from the card script — `legalActions` drops it when
       // building the Action (it only keeps `optionId`), so recover it here
       // from the untouched prompt on the view instead of falling back to a
       // generic "Choose" for every option.
-      const prompt = view.pendingPrompt;
       if (prompt && (prompt.kind === "effect-choice" || prompt.kind === "effect-choice-subroutine")) {
         const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
         if (option) {
@@ -189,20 +230,47 @@ export function eventCardIds(event: GameEvent): InstanceId[] {
   return ids.filter((id): id is InstanceId => typeof id === "string");
 }
 
+/** Event kinds whose hyphenated name reads badly as words. */
+const EVENT_WORDS: Record<string, string> = {
+  "approached-server": "approached the server",
+  "moved-to-hq": "moved to HQ",
+  "added-to-grip": "added to the grip",
+  "archives-revealed": "Archives turned faceup",
+};
+
 /**
  * Human-readable log line for one GameEvent. GameEvent is intentionally a
  * loose `{ kind: string; [key: string]: unknown }` bag (spec §7.2's effect
  * vocabulary emits dozens of kinds) — rather than a bespoke template per
  * kind, this renders the kind as words plus whichever of its own fields are
  * useful, which stays correct as new event kinds are added by card scripts.
+ * A few common kinds that read badly that way get their own sentence.
  */
 export function describeEvent(view: PlayerView, event: GameEvent): string {
-  const words = event.kind.replace(/-/g, " ");
+  const cardId = event.cardId ?? event.targetId ?? event.iceId ?? event.breakerId;
+  const title = cardTitleForEvent(view, cardId, event.code);
+
+  switch (event.kind) {
+    case "trashed":
+      return `${sideLabel(typeof event.by === "string" ? event.by : event.side)} trashed ${title ?? "a card"}`;
+    case "damage-trashed":
+      return `Damage trashed ${title ?? "a card"} from the grip`;
+    case "flatlined":
+      return "Runner flatlined";
+    case "shuffled-into-rd": {
+      const count = Array.isArray(event.cardIds) ? event.cardIds.length : 0;
+      return `Corp shuffled ${count} card${count === 1 ? "" : "s"} into R&D`;
+    }
+    case "chose": {
+      const source = title ? ` (${title})` : "";
+      return `${sideLabel(event.side)} chose: ${String(event.label)}${source}`;
+    }
+  }
+
+  const words = EVENT_WORDS[event.kind] ?? event.kind.replace(/-/g, " ").replace(/\brd\b/g, "R&D").replace(/\bhq\b/g, "HQ");
   const bits: string[] = [];
   if (typeof event.side === "string") bits.push(sideLabel(event.side));
   if (typeof event.by === "string") bits.push(`by ${sideLabel(event.by)}`);
-  const cardId = event.cardId ?? event.targetId ?? event.iceId ?? event.breakerId;
-  const title = cardTitleForEvent(view, cardId, event.code);
   if (title) bits.push(title);
   if (typeof event.amount === "number") bits.push(`x${event.amount}`);
   if (typeof event.successful === "boolean") bits.push(event.successful ? "successful" : "unsuccessful");

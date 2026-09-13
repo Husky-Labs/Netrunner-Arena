@@ -2,8 +2,8 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import type { PlayerView, ServerId } from "@netrunner/engine";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
+import { useEffect, useState, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
 import { accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
@@ -108,9 +108,10 @@ function AccessBeatView({ view, beat, reduceMotion }: { view: PlayerView; beat: 
         Accessed from {serverLabel(beat.serverId)}
       </motion.span>
       <div className="flex flex-wrap items-start justify-center gap-6 [perspective:1200px]">
-        {beat.cards.map((card) => (
+        {beat.cards.map((card, index) => (
+          // Keyed by position too: an access can reach the same card twice.
           <AccessedCardView
-            key={card.cardId}
+            key={`${card.cardId}-${index}`}
             view={view}
             card={card}
             serverId={beat.serverId}
@@ -166,12 +167,46 @@ function ResultBannerView({ view, beat, reduceMotion }: { view: PlayerView; beat
 }
 
 /**
+ * One beat on screen. Only the accessed cards and the Dismiss button take
+ * clicks: the result banner spans the table's width, so it lets clicks
+ * through to the servers under it, and so does everything while the beat
+ * fades out, so a Run button under a fading headline works at once.
+ */
+function BeatFrame({ clickable, onAdvance, reduceMotion, children }: { clickable: boolean; onAdvance: () => void; reduceMotion: boolean; children: ReactNode }) {
+  const isPresent = useIsPresent();
+  const catchesClicks = isPresent ? "pointer-events-auto" : "pointer-events-none";
+  return (
+    <div className="pointer-events-none flex w-full flex-col items-center gap-3">
+      <div role="status" className={`flex w-full flex-col items-center gap-3 ${clickable ? "" : "pointer-events-none"}`}>
+        <div className={clickable ? `${catchesClicks} flex cursor-pointer flex-col items-center gap-3` : "contents"} onClick={clickable ? onAdvance : undefined}>
+          {children}
+        </div>
+      </div>
+      <motion.button
+        type="button"
+        className={`focus-ring rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-[#9aa3b8] hover:border-accent ${catchesClicks}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.2 }}
+        onClick={(event) => {
+          event.stopPropagation();
+          onAdvance();
+        }}
+      >
+        Dismiss
+      </motion.button>
+    </div>
+  );
+}
+
+/**
  * The outcome of a run, shown in the middle of the table: each batch of
  * accessed cards flies out of the server with a stamp saying what became of
  * it, then a banner says whether the run succeeded. Plays the store's
  * `runBeats` queue one beat at a time. Each beat times out on its own, and
- * clicking it or pressing Escape moves on sooner. Only the beat itself
- * catches clicks; the rest of the table stays usable.
+ * clicking its cards, its Dismiss button or pressing Escape moves on sooner.
+ * The rest of the table stays usable throughout.
  */
 export function RunResult({ view }: { view: PlayerView }) {
   const head = useGameStore((s) => s.runBeats[0] ?? null);
@@ -191,25 +226,13 @@ export function RunResult({ view }: { view: PlayerView }) {
     <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center">
       <AnimatePresence mode="wait">
         {head && (
-          <div key={head.id} className="pointer-events-auto flex w-full cursor-pointer flex-col items-center gap-3" onClick={advance}>
-            <div role="status" className="flex w-full flex-col items-center gap-3">
-              {head.kind === "access" ? (
-                <AccessBeatView view={view} beat={head} reduceMotion={reduceMotion} />
-              ) : (
-                <ResultBannerView view={view} beat={head} reduceMotion={reduceMotion} />
-              )}
-            </div>
-            <button
-              type="button"
-              className="focus-ring rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-[#9aa3b8] hover:border-accent"
-              onClick={(event) => {
-                event.stopPropagation();
-                advance();
-              }}
-            >
-              Dismiss
-            </button>
-          </div>
+          <BeatFrame key={head.id} clickable={head.kind === "access"} onAdvance={advance} reduceMotion={reduceMotion}>
+            {head.kind === "access" ? (
+              <AccessBeatView view={view} beat={head} reduceMotion={reduceMotion} />
+            ) : (
+              <ResultBannerView view={view} beat={head} reduceMotion={reduceMotion} />
+            )}
+          </BeatFrame>
         )}
       </AnimatePresence>
     </div>

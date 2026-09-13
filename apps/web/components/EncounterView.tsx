@@ -179,7 +179,7 @@ export function EncounterView({
 
         {status && !isResolving && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">Your breakers</span>
+            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">Break or weaken this ice</span>
             {status.unbrokenSubroutines === 0 ? (
               <span className="text-xs text-success">Every subroutine is broken. Continue to get past this ice.</span>
             ) : breakers.length === 0 ? (

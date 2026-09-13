@@ -31,6 +31,9 @@ export const WEIGHTS = {
   runnerGripSafety: 5,
   runnerUnrezzedRemoteCards: -2,
   runnerEstimatedRunCost: -0.5,
+  /** Per kind of ice (Barrier, Code Gate, Sentry, or AI for all) the Runner's icebreakers break — the rig a Runner needs before iced servers can be run. */
+  runnerIcebreakerType: 12,
+  runnerInstalledProgramOrHardware: 1.5,
 } as const;
 
 const WIN_SCORE = 1_000_000;
@@ -113,8 +116,11 @@ function runnerFeatures(view: PlayerView): number {
   score += view.runner.tags * WEIGHTS.tagged;
   score += view.runner.grip.length * WEIGHTS.runnerGripSafety;
   score += view.runner.rig.resources.length * WEIGHTS.runnerInstalledResource;
+  score += (view.runner.rig.programs.length + view.runner.rig.hardware.length) * WEIGHTS.runnerInstalledProgramOrHardware;
 
   const breakerSubtypes = runnerBreakerSubtypes(view);
+  // Without this, a breaker's install only shows up as spent credits until the Corp rezzes ice it matches.
+  score += breakerSubtypes.size * WEIGHTS.runnerIcebreakerType;
   let rezzedIceSubtypeCount = 0;
   let coveredSubtypeCount = 0;
   let estimatedRunCost = 0;

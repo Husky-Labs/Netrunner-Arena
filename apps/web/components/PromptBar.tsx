@@ -5,9 +5,17 @@ import type { Action, PlayerView } from "@netrunner/engine";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 
-const PROMPT_TEXT: Record<string, string> = {
-  "discard-to-hand-size": "Choose a card to discard (over your maximum hand size).",
-};
+/** The prompt's heading, naming the card asking when there is one. */
+function promptHeading(kind: string, sourceTitle: string | null): string {
+  switch (kind) {
+    case "discard-to-hand-size":
+      return "Choose a card to discard (over your maximum hand size).";
+    case "effect-choice-subroutine":
+      return sourceTitle ? `${sourceTitle}'s subroutine: choose one` : "Subroutine: choose one";
+    default:
+      return sourceTitle ? `${sourceTitle}: choose one` : "Choose one";
+  }
+}
 
 /**
  * Prompts render as a banner just above the hand, not a blocking modal
@@ -26,10 +34,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Action
   return (
     <div className="fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
       <div className="flex max-w-2xl flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
-        <div className="flex flex-col">
-          <span className="text-sm font-semibold text-accent">{PROMPT_TEXT[prompt.kind] ?? prompt.kind.replace(/-/g, " ")}</span>
-          {sourceTitle && <span className="text-xs text-[#9aa3b8]">{sourceTitle}</span>}
-        </div>
+        <span className="text-sm font-semibold text-accent">{promptHeading(prompt.kind, sourceTitle)}</span>
         <div className="flex flex-wrap gap-2">
           {actions.map((action, i) => (
             <button

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Action, PlayerView, Side } from "@netrunner/engine";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { globalActions } from "../lib/actionMatch";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
@@ -9,11 +9,22 @@ import { useGameStore } from "../lib/store";
 /** Mid-run actions that move the run forward. Whichever is legal becomes the big button — Arena's "the one obvious next thing" control. */
 const PRIMARY_RUN_ACTIONS: ReadonlySet<Action["type"]> = new Set(["continue-encounter", "continue-movement", "no-rez"]);
 
+/** How long End Turn waits for its confirming second click. */
+const END_TURN_CONFIRM_MS = 3000;
+
 /** Short text for the big button where `describeAction`'s wording is too long to fit. The full wording stays the accessible name. */
-const SHORT_LABEL: Partial<Record<Action["type"], { title: string; detail: string }>> = {
-  "continue-encounter": { title: "Continue", detail: "resolve unbroken subroutines" },
-  "continue-movement": { title: "Continue", detail: "to the server" },
-};
+function shortLabel(view: PlayerView, action: Action): { title: string; detail?: string } | null {
+  switch (action.type) {
+    case "continue-encounter":
+      return { title: "Continue", detail: "resolve unbroken subroutines" };
+    case "continue-movement":
+      return { title: "Continue", detail: view.run && view.run.approachIndex > 0 ? "to the next ice" : "to the server" };
+    case "no-rez":
+      return view.run?.phase === "approach-server" ? { title: "Let them in", detail: "rez nothing more" } : null;
+    default:
+      return null;
+  }
+}
 
 function SmallButton({ children, onClick, danger = false }: { children: ReactNode; onClick: () => void; danger?: boolean }) {
   return (
@@ -35,15 +46,18 @@ function BigButton({
   detail,
   ariaLabel,
   onClick,
+  warning = false,
 }: {
   side: Side;
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
   onClick: () => void;
+  warning?: boolean;
 }) {
-  const tone =
-    side === "corp"
+  const tone = warning
+    ? "border-accent bg-accent/20 text-accent shadow-[0_0_18px_rgba(255,200,87,0.35)] hover:bg-accent/30"
+    : side === "corp"
       ? "border-corp-red bg-corp-red/15 text-corp-red shadow-[0_0_18px_rgba(255,59,56,0.35)] hover:bg-corp-red/25"
       : "border-runner-blue bg-runner-blue/15 text-runner-blue shadow-[0_0_18px_rgba(0,209,255,0.35)] hover:bg-runner-blue/25";
   return (
@@ -64,9 +78,13 @@ function BigButton({
  * small ones, replacing the "Choose an action" band, the button stack beside
  * the hand, and the AI-turn readout. What it shows depends on the moment:
  * - your action phase: "Choose an action", every basic action as a labeled button (the credit badge and draw pile are shortcuts for the same actions), End Turn, clicks remaining
- * - a run decision: Continue / Continue to the server / Don't rez as the big button, Jack out and anything else as small ones
+ * - a run decision: Continue / Don't rez / Let them in as the big button, Jack out and anything else as small ones
  * - the opponent's turn: an inert "Corp's turn" pill, with the step the AI is currently taking and Skip
  * Nothing shows while a prompt is up (`PromptBar`/`AccessPanel` own that moment) or while subroutines are being revealed (`EncounterStage` owns that skip control).
+ *
+ * End Turn sits where Continue sits during a run, and spends every click
+ * left, so with clicks left it takes a second click to confirm: a click
+ * meant for a Continue that just disappeared can't end the turn.
  */
 export function TurnControls({
   view,
@@ -91,6 +109,16 @@ export function TurnControls({
   const currentStepLabel = useGameStore((s) => s.currentStepLabel);
   const resolvingIceId = useGameStore((s) => s.resolvingIceId);
   const store = useGameStore.getState;
+  const clicks = humanSide === "corp" ? view.corp.clicks : view.runner.clicks;
+  const [confirmingEndTurn, setConfirmingEndTurn] = useState(false);
+
+  // Any change in what's on screen drops a half-finished confirmation.
+  useEffect(() => setConfirmingEndTurn(false), [clicks, isHumanTurn, showEncounter, showPrompt]);
+  useEffect(() => {
+    if (!confirmingEndTurn) return;
+    const timer = setTimeout(() => setConfirmingEndTurn(false), END_TURN_CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [confirmingEndTurn]);
 
   if (showPrompt) return null;
 
@@ -99,6 +127,7 @@ export function TurnControls({
     const all = globalActions(actions);
     const primary = all.find((a) => PRIMARY_RUN_ACTIONS.has(a.type)) ?? null;
     const secondary = all.filter((a) => a !== primary);
+    const short = primary ? shortLabel(view, primary) : null;
     return (
       <div className="flex w-full flex-col items-stretch gap-1.5">
         {secondary.map((action, i) => (
@@ -110,8 +139,8 @@ export function TurnControls({
           <BigButton
             side={humanSide}
             ariaLabel={describeAction(view, primary)}
-            title={SHORT_LABEL[primary.type]?.title ?? describeAction(view, primary)}
-            detail={SHORT_LABEL[primary.type]?.detail}
+            title={short?.title ?? describeAction(view, primary)}
+            detail={short?.detail}
             onClick={() => (primary.type === "continue-encounter" ? store().continueEncounter() : store().requestAction(primary))}
           />
         )}
@@ -120,19 +149,35 @@ export function TurnControls({
   }
 
   if (isHumanTurn) {
-    if (basicActions.length === 0 && !canEndTurn) return null;
-    const clicks = humanSide === "corp" ? view.corp.clicks : view.runner.clicks;
+    // Purging with nothing to purge only throws away a turn.
+    const anyVirusCounters = Object.values(view.cards).some((card) => card.counters.virus > 0);
+    const shownActions = basicActions.filter((action) => action.type !== "click-purge" || anyVirusCounters);
+    if (shownActions.length === 0 && !canEndTurn) return null;
     return (
       <div className="flex w-full flex-col items-stretch gap-1.5">
         <span className={`text-center text-xs font-semibold uppercase tracking-wide ${humanSide === "corp" ? "text-corp-red" : "text-runner-blue"}`}>
           Choose an action
         </span>
-        {basicActions.map((action, i) => (
+        {shownActions.map((action, i) => (
           <SmallButton key={i} onClick={() => store().requestAction(action)}>
             {describeAction(view, action)}
           </SmallButton>
         ))}
-        {canEndTurn && <BigButton side={humanSide} title="End Turn" onClick={() => store().endTurn()} />}
+        {canEndTurn &&
+          (confirmingEndTurn ? (
+            <BigButton
+              side={humanSide}
+              warning
+              title="Confirm end turn"
+              detail={`spends ${clicks} click${clicks === 1 ? "" : "s"} on credits`}
+              onClick={() => {
+                setConfirmingEndTurn(false);
+                store().endTurn();
+              }}
+            />
+          ) : (
+            <BigButton side={humanSide} title="End Turn" detail="click again to confirm" onClick={() => setConfirmingEndTurn(true)} />
+          ))}
         <span className="text-center text-[10px] text-[#7a8296]">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining
         </span>

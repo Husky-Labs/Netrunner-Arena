@@ -4,11 +4,10 @@ import type { CardScript } from "./types.js";
 /**
  * Hansei Review (Operation). Printed text: "Gain 10 credits. If there are
  * any cards in HQ, trash 1 of them." Effects resolve before the source card
- * itself moves to Archives (CR §8.6.1), so this card is technically still
- * "in HQ" (and thus in the random pool) when its own effect checks —
- * harmless in practice since trashing it again is a no-op, but it does mean
- * a solo Hansei Review in hand can end up "trashing itself" rather than
- * leaving HQ otherwise empty. Not worth a special case for one card.
+ * itself moves to Archives (CR §8.6.1), so Hansei Review is still in HQ
+ * while it resolves; `trashRandomFromHQ` never picks the card resolving it.
+ * The trashed card goes to Archives facedown, like any card leaving HQ
+ * unseen. Which card is still random (see docs/RULES_QUESTIONS.md).
  */
 const hanseiReview: CardScript = {
   code: asCardCode("30048"),

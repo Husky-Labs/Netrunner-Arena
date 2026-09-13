@@ -1,8 +1,10 @@
-import { chooseGameAction, knownLethalDamage, type Difficulty } from "@netrunner/ai";
+import { chooseGameAction, type Difficulty } from "@netrunner/ai";
+import { getCard, type CardCode } from "@netrunner/data";
 import {
   apply,
   decidingSide,
   deserialize,
+  getCardScript,
   legalActions,
   newGame,
   serialize,
@@ -10,6 +12,7 @@ import {
   view,
   type Action,
   type ApplyResult,
+  type Effect,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -66,7 +69,7 @@ interface GameStore {
   hoveredCardId: InstanceId | null;
   /** The card an action button in the open card menu would target (a Trojan's host ice), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
-  runConfirm: { serverId: ServerId; damage: number } | null;
+  runConfirm: { serverId: ServerId; damage: number; gripSize: number } | null;
   warnedLethalThisGame: boolean;
   botRngs: BotRngs;
   turnStartSnapshot: string | null;
@@ -89,6 +92,8 @@ interface GameStore {
   runBeats: QueuedRunBeat[];
 
   startGame(humanSide: Side, difficulty: Difficulty, seed: number): void;
+  /** Starts the game just played over again: same side, difficulty and seed. */
+  rematch(): void;
   requestAction(action: Action): void;
   confirmPendingRun(): void;
   cancelPendingRun(): void;
@@ -157,6 +162,38 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
+/** Damage one subroutine deals, with the ice's advancement counters where those add to it — the same reading as the AI's `knownLethalDamage`. */
+function subroutineDamage(effect: Effect, advancement: number): number {
+  if (effect.kind === "netDamage" || effect.kind === "meatDamage") return effect.amount;
+  if (effect.kind === "netDamagePerSelfAdvancementCounter") return effect.base + advancement;
+  return 0;
+}
+
+/**
+ * Damage the rezzed ice on `serverId` could deal that none of the Runner's
+ * icebreakers can break — ice a breaker of the right type could get through
+ * is left out. Read from the Runner's own view: rezzed ice is public.
+ */
+function unbreakableKnownDamage(state: GameState, serverId: ServerId): number {
+  const runnerView = view(state, "runner");
+  const server = runnerView.corp.servers[serverId];
+  if (!server) return 0;
+  const breakerFilters = runnerView.runner.rig.programs.flatMap((id) => {
+    const code = runnerView.cards[id]?.code;
+    const abilities = code ? (getCardScript(code as CardCode)?.breakAbilities ?? []) : [];
+    return abilities.filter((ability) => !ability.selfBreak && !ability.requiresHostedOnCurrentIce).map((ability) => ability.subtypeFilter ?? null);
+  });
+  let total = 0;
+  for (const iceId of server.ice) {
+    const card = runnerView.cards[iceId];
+    if (!card?.rezzed || !card.code) continue;
+    const subtypes = getCard(card.code as CardCode).subtypes;
+    if (breakerFilters.some((filter) => filter === null || filter.some((subtype) => subtypes.includes(subtype)))) continue;
+    for (const sub of getCardScript(card.code as CardCode)?.subroutines ?? []) total += subroutineDamage(sub.effect, card.counters.advancement);
+  }
+  return total;
+}
+
 /**
  * Computes the AI's turn(s) to completion — i.e. until it's the human's turn
  * to decide, or the game ends — as a sequence of individually-resolved
@@ -192,9 +229,36 @@ function computeAiSteps(
   return { steps, botRngs: rngs };
 }
 
-function toLogEntries(state: GameState, events: readonly GameEvent[]): LogEntry[] {
-  const side = decidingSide(state);
-  return events.map((event) => ({ event, turnNumber: state.turn.turnNumber, side }));
+/**
+ * Stamps each event with the turn it happened in and who was acting, starting
+ * from the state before the action. A batch that runs past the end of a turn
+ * (the last click, End Turn) moves on at its `turn-begins` event, rather than
+ * stamping everything with the turn the batch finished in.
+ */
+function toLogEntries(before: GameState, events: readonly GameEvent[]): LogEntry[] {
+  let turnNumber = before.turn.turnNumber;
+  let side = decidingSide(before);
+  return events.map((event) => {
+    if (event.kind === "turn-begins") {
+      if (typeof event.turnNumber === "number") turnNumber = event.turnNumber;
+      if (event.side === "corp" || event.side === "runner") side = event.side;
+    }
+    return { event, turnNumber, side };
+  });
+}
+
+/**
+ * What the AI picked when it answered a choice. Resolving the prompt leaves
+ * no event naming the option (Wildcat Strike's "of the Corp's choice" just
+ * moves credits), so without this the human never learns what was chosen.
+ */
+function aiChoiceEvent(before: GameState, action: Action): GameEvent | null {
+  const prompt = before.pendingPrompt;
+  if (action.type !== "resolve-prompt" || !prompt) return null;
+  if (prompt.kind !== "effect-choice" && prompt.kind !== "effect-choice-subroutine") return null;
+  const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
+  if (!option) return null;
+  return { kind: "chose", side: prompt.player, label: option.label, ...(prompt.source ? { cardId: prompt.source } : {}) };
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -258,17 +322,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
     scheduleNextAiStep(set, get);
   },
 
+  rematch() {
+    const { humanSide, difficulty, seed } = get();
+    get().startGame(humanSide, difficulty, seed);
+  },
+
   requestAction(action) {
     const { gameState, humanSide, difficulty, warnedLethalThisGame } = get();
     if (!gameState) return;
 
     // Run confirmation (spec §10.3): warn once per game, dismissibly, before
     // a run the engine can see is potentially lethal — but never block it.
+    // Flatlining takes more damage than there are cards in the grip.
     if (action.type === "run" && !warnedLethalThisGame) {
       const gripSize = view(gameState, "runner").runner.grip.length;
-      const damage = knownLethalDamage(gameState, action.serverId);
-      if (damage >= gripSize && gripSize > 0) {
-        set({ runConfirm: { serverId: action.serverId, damage } });
+      const damage = unbreakableKnownDamage(gameState, action.serverId);
+      if (damage > gripSize) {
+        set({ runConfirm: { serverId: action.serverId, damage, gripSize } });
         return;
       }
     }
@@ -419,13 +489,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 }));
 
-/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. */
+/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
   const { gameState: prev, log, turnStartSnapshot, logLengthAtSnapshot, humanSide, aiReveal } = get();
   const turnChanged = prev ? step.state.turn.turnNumber !== prev.turn.turnNumber : false;
-  const newLog = [...log, ...toLogEntries(step.state, step.events)];
+  const choice = prev ? aiChoiceEvent(prev, step.action) : null;
+  const newLog = [
+    ...log,
+    ...(prev && choice ? toLogEntries(prev, [choice]) : []),
+    ...toLogEntries(prev ?? step.state, step.events),
+  ];
   const humanView = view(step.state, humanSide);
-  const label = describeAction(humanView, step.action);
+  // An answered prompt's option labels are gone afterward, so name the choice from the view before it.
+  const label = describeAction(step.action.type === "resolve-prompt" && prev ? view(prev, humanSide) : humanView, step.action);
   const cardId = REVEALED_ACTION_TYPES.has(step.action.type) ? actionCardId(step.action) : null;
   const revealed = cardId !== null && humanView.cards[cardId]?.code != null;
   set({
@@ -506,7 +582,7 @@ function commitHumanResult(
   clearPlaybackTimer();
   pendingEncounterCommit = null;
   const turnChanged = result.state.turn.turnNumber !== gameState.turn.turnNumber;
-  const newLog = [...log, ...toLogEntries(result.state, result.events)];
+  const newLog = [...log, ...toLogEntries(gameState, result.events)];
   set({
     gameState: result.state,
     log: newLog,

@@ -57,20 +57,60 @@ Format per entry:
   `subroutineIndices` parameter and `legalActions` will need to enumerate the
   combinations (or expose it as a mid-action prompt).
 
-## Corp gets no paid-ability window during Encounter Ice or Movement (M4 scoping)
+## Corp gets only two rez windows during a run (M4 scoping, widened after the 2026-09 QA pass)
 
-- **Where:** `packages/engine/src/actions/legal.ts` (`legalRunActions`)
+- **Where:** `packages/engine/src/actions/legal.ts` (`legalRunActions`),
+  `packages/engine/src/phases/run.ts` (the `approach-server` phase),
+  `packages/engine/src/actions/rezScore.ts` (`canRez`)
 - **Rule:** CR §11.4's Encounter Ice and Movement phases both include a
   Corp-eligible paid-ability window (e.g. the Corp could rez an unrelated
-  asset mid-run).
-- **What we implemented:** only Approach Ice offers the Corp an action
-  (rez/no-rez on the approached ice specifically); Encounter Ice and Movement
-  are Runner-only windows in this engine.
-- **Why conservative:** nothing before M5's card scripts gives the Corp a
-  reason to act mid-encounter/movement (no scripted non-ice paid abilities
-  yet), so under-offering here can't hide an illegal state.
-- **Status:** open — revisit in M5 alongside the general paid-ability-window
-  gap noted above.
+  asset mid-run), and upgrades like Manegarm Skunkworks and Anoetic Void are
+  rezzed in the last one, just before "whenever the Runner approaches this
+  server" triggers.
+- **What we implemented:** Approach Ice offers the Corp rez/no-rez on the
+  approached ice. Once the Runner is past all of a server's ice, the run
+  enters `approach-server`: if the Corp could rez an asset or upgrade in
+  that server's root, it decides (rez any of them, then no-rez to let the
+  Runner in); otherwise the run moves straight on. `approached-server` fires
+  after that, and its triggers resolve before the breach. There is no rez
+  window during Encounter Ice or earlier in Movement, and none for cards in
+  other servers. Outside a run, non-ice cards are only rezzed on the Corp's
+  own turn. Agendas are never rezzed.
+- **Why conservative:** the windows that are offered are the ones scripted
+  cards need; the rest under-offer the Corp an option rather than allow an
+  illegal one. The approach window only pauses when there's something to
+  rez, which hints to an attentive Runner that the Corp has an affordable
+  card there — a small information leak the AI doesn't use.
+- **Status:** partly resolved (approach-server window, 2026-09-13); the other
+  windows stay open alongside the general paid-ability-window gap above.
+
+## Installing over a card in a remote's root isn't offered (found in the 2026-09 QA pass)
+
+- **Where:** `packages/engine/src/actions/install.ts` (`canInstallCorp`)
+- **Rule:** a remote's root holds at most one agenda or asset (CR §8.5.2b);
+  CR §8.5.6 lets the Corp trash cards already there as part of installing a
+  new one.
+- **What we implemented:** installing a second agenda or asset into a remote
+  that already holds one is refused (and not offered by `legalActions`).
+  Upgrades still install freely beside them.
+- **Why conservative:** it never lets two agendas/assets share a root;
+  trashing the old card first would need its own prompt, and the Corp can
+  always use a new remote instead.
+- **Status:** open.
+
+## Install costs, memory and counters (fixed in the 2026-09 QA pass)
+
+- **Where:** `packages/engine/src/actions/installRules.ts`, `packages/engine/src/state/zones.ts` (`moveCard`)
+- **Rule:** a Corp agenda, asset or upgrade costs nothing to install (its
+  printed cost is its rez cost); ice costs 1 credit per piece of ice already
+  protecting the server. A program's memory is freed when it leaves the rig.
+  A card leaving play loses its counters and rezzed status.
+- **What we implemented:** exactly that. The earlier engine charged the
+  printed rez cost at install (and again at rez), never freed memory, and
+  let counters follow cards into discard piles. An effect that needs a
+  card's counters after the card trashed itself as a cost (Fermenter,
+  Clearinghouse) reads `EffectContext.lastKnownCounters`.
+- **Status:** resolved.
 
 ## Bad publicity fund is tracked but not spendable (M4 scoping)
 

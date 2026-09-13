@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlayerView } from "@netrunner/engine";
+import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
@@ -12,11 +12,13 @@ import { CardView } from "./CardView";
  * hard to read in place. Purely visual (`pointer-events-none`): acting on a
  * card is still a click, through `ActionMenu`. `edge` is "right" while the
  * run panel is up, since that panel covers the left of the table.
+ * `hiddenCardId` is a card already shown large elsewhere (the one whose menu
+ * is open), so it isn't shown twice.
  */
-export function HoverZoom({ view, edge }: { view: PlayerView; edge: "left" | "right" }) {
+export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerView; edge: "left" | "right"; hiddenCardId?: InstanceId | null }) {
   const hoveredCardId = useGameStore((s) => s.hoveredCardId);
   const reduceMotion = useReducedMotion();
-  const card = hoveredCardId ? view.cards[hoveredCardId] : undefined;
+  const card = hoveredCardId && hoveredCardId !== hiddenCardId ? view.cards[hoveredCardId] : undefined;
   const shown = card && card.code !== null ? card : null;
   const slide = edge === "left" ? -12 : 12;
 

@@ -1,16 +1,31 @@
-import { getCardScript, view, type Action, type GameState, type RngState, type ServerId } from "@netrunner/engine";
+import { getCard, type CardCode } from "@netrunner/data";
+import {
+  encounterBreakers,
+  getCardScript,
+  view,
+  type Action,
+  type ApplyResult,
+  type GameState,
+  type PlayerView,
+  type RedactedCard,
+  type RngState,
+  type ServerId,
+} from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
+import { WEIGHTS } from "../eval.js";
 
 /**
  * Runner policy (spec §9.3): one explicit hard gate on top of the generic
  * 1-ply evaluator — never run into a server whose already-rezzed ice
  * carries known lethal damage. "Do not run into ice it cannot break when
  * the known subroutines are lethal ... this is a hard gate, not a weight"
- * (spec). Everything else in the §9.3 sketch (run valuation by expected
- * agenda density, trashing assets by value) is either emergent from the
- * weighted evaluator or the natural result of 1-ply lookahead over the
- * actual legal actions (e.g. the pay-to-trash prompt is just another
- * scored candidate — see bot.ts), not a separate rule here.
+ * (spec). On top of the evaluator it adds a run-shaped term (`runValue`,
+ * `midRunBonus`): a run's payoff lands several decisions after its click is
+ * spent, out of a 1-ply lookahead's sight, and without that term the Runner
+ * never ran at all (see docs/AI_STATUS.md). Everything else in the §9.3
+ * sketch (trashing assets by value) is the natural result of 1-ply
+ * lookahead over the actual legal actions (e.g. the pay-to-trash prompt is
+ * just another scored candidate — see bot.ts), not a separate rule here.
  */
 
 /**
@@ -42,6 +57,108 @@ export function knownLethalDamage(state: GameState, serverId: ServerId): number 
   return total;
 }
 
+/** What stealing an average agenda is worth to the evaluator (most agendas in this pool are worth 2 points). */
+const AVERAGE_AGENDA_VALUE = 2 * WEIGHTS.agendaPointSelf;
+
+/**
+ * A rough count of the agendas one breach of a server would find, judged
+ * only from what the Runner can see: an unrezzed card in a remote is the
+ * likeliest (more so once advanced), HQ and R&D are a deck's worth of mostly
+ * other cards, and a faceup agenda in Archives is a sure thing.
+ */
+function expectedAgendas(runnerView: PlayerView, serverId: ServerId): number {
+  const corp = runnerView.corp;
+  const server = corp.servers[serverId];
+  if (!server) return 0;
+  let agendas = 0;
+  if (serverId === "rd" && corp.rd.length > 0) agendas += 0.2;
+  if (serverId === "hq" && corp.hq.length > 0) agendas += 0.2;
+  if (serverId === "archives") {
+    agendas += corp.archivesFaceDown.length * 0.1;
+    agendas += corp.archivesFaceUp.filter((id) => {
+      const code = runnerView.cards[id]?.code;
+      return code ? getCard(code as CardCode).typeCode === "agenda" : false;
+    }).length;
+  }
+  for (const id of server.root) {
+    const card = runnerView.cards[id];
+    if (!card || card.rezzed) continue;
+    agendas += card.counters.advancement > 0 ? 0.7 : 0.4;
+  }
+  return agendas;
+}
+
+/** Whether one of the Runner's icebreakers breaks this kind of ice and the Runner has roughly the credits to get through it. */
+function canProbablyBreak(runnerView: PlayerView, ice: RedactedCard): boolean {
+  if (!ice.code) return false;
+  const def = getCard(ice.code as CardCode);
+  const strength = "strength" in def ? (def.strength ?? 0) : 0;
+  const hasBreaker = runnerView.runner.rig.programs.some((id) => {
+    const code = runnerView.cards[id]?.code;
+    const abilities = code ? (getCardScript(code as CardCode)?.breakAbilities ?? []) : [];
+    return abilities.some(
+      (ability) =>
+        !ability.selfBreak && !ability.requiresHostedOnCurrentIce && (!ability.subtypeFilter || ability.subtypeFilter.some((t) => def.subtypes.includes(t)))
+    );
+  });
+  return hasBreaker && runnerView.runner.credits >= strength + 2;
+}
+
+/** A rough chance of getting past all of a server's ice. */
+function chanceToGetIn(runnerView: PlayerView, serverId: ServerId): number {
+  const server = runnerView.corp.servers[serverId];
+  if (!server) return 0;
+  let chance = 1;
+  for (const iceId of server.ice) {
+    const ice = runnerView.cards[iceId];
+    if (!ice) continue;
+    chance *= !ice.rezzed ? 0.5 : canProbablyBreak(runnerView, ice) ? 0.85 : 0.15;
+  }
+  return chance;
+}
+
+/**
+ * What starting a run on `serverId` is worth on top of the evaluator's view
+ * of the click it spends: the agendas it might steal, times the chance of
+ * getting in, less a little for a run that bounces. A server already run
+ * this turn is worth much less again, since the same cards are mostly
+ * still there.
+ */
+export function runValue(state: GameState, serverId: ServerId): number {
+  const runnerView = view(state, "runner");
+  let value = expectedAgendas(runnerView, serverId) * AVERAGE_AGENDA_VALUE;
+  if (runnerView.runner.ranServersThisTurn.includes(serverId)) value *= serverId === "hq" ? 0.5 : 0.2;
+  const chance = chanceToGetIn(runnerView, serverId);
+  return chance * value - (1 - chance) * 2;
+}
+
+/** A strength boost only helps while a breaker that fits this ice is still too weak for it. */
+function boostHelps(state: GameState, action: Extract<Action, { type: "pump-strength" }>): boolean {
+  const status = encounterBreakers(state);
+  if (!status || status.unbrokenSubroutines === 0) return false;
+  const entry = status.breakers.find((b) => b.breakerId === action.breakerId);
+  if (!entry || !entry.worksOnThisIce) return false;
+  if (entry.strength !== null) return entry.strength < status.iceStrength;
+  // A card that lowers the ice's strength instead (Leech) helps while a real breaker is short.
+  return status.breakers.some((b) => b.strength !== null && b.worksOnThisIce && b.strength < status.iceStrength);
+}
+
+/**
+ * During a run: a decision that keeps it alive is worth most of what the
+ * run was after, and one that finishes it successfully a little more.
+ * Otherwise breaking a subroutine only ever looks like lost credits next to
+ * letting the run end, and jacking out ties with going in.
+ */
+function midRunBonus(state: GameState, action: Action, result: ApplyResult): number {
+  const run = state.run;
+  if (!run) return 0;
+  if (result.events.some((e) => e.kind === "run-complete" && e.successful === true)) return 3;
+  const after = result.state.run;
+  if (!after || after.phase === "run-ends") return 0;
+  if (action.type === "pump-strength" && !boostHelps(state, action)) return 0;
+  return 0.8 * expectedAgendas(view(state, "runner"), run.attackedServer) * AVERAGE_AGENDA_VALUE;
+}
+
 export function chooseRunnerAction(
   state: GameState,
   actions: readonly Action[],
@@ -55,5 +172,7 @@ export function chooseRunnerAction(
     return knownLethalDamage(state, a.serverId) < gripSize;
   });
   const candidates = safeActions.length > 0 ? safeActions : actions;
-  return genericChooseAction(state, "runner", candidates, difficulty, botRng);
+  return genericChooseAction(state, "runner", candidates, difficulty, botRng, (action, result) =>
+    action.type === "run" ? runValue(state, action.serverId) : midRunBonus(state, action, result)
+  );
 }

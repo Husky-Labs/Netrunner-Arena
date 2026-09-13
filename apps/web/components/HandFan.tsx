@@ -56,7 +56,7 @@ export function HandFan({
   const glow = tone === "corp" ? "bg-corp-red/20" : "bg-runner-blue/20";
 
   return (
-    <div className="absolute left-1/2 -translate-x-1/2" style={{ width: fanWidth, height: cardHeight, bottom: -hiddenHeight }}>
+    <div data-testid="hand" className="absolute left-1/2 -translate-x-1/2" style={{ width: fanWidth, height: cardHeight, bottom: -hiddenHeight }}>
       {count > 0 && (
         <div className={`pointer-events-none absolute inset-x-0 h-20 rounded-full ${glow} blur-2xl`} style={{ bottom: hiddenHeight - 24 }} aria-hidden />
       )}

@@ -7,7 +7,7 @@ import { applyAdvance, applyPurge, applyRemoveTag, applyTrashResource, canAdvanc
 import { applyPlay, canPlay } from "./play.js";
 import { applyResolvePrompt } from "./promptResolve.js";
 import { applyRez, applyScore, canRez, canScore } from "./rezScore.js";
-import { advance } from "../phases/turn.js";
+import { advance, checkWinConditions } from "../phases/turn.js";
 import {
   applyContinueEncounter,
   applyContinueMovement,
@@ -20,14 +20,6 @@ import type { GameState } from "../state/game.js";
 import type { Action, ApplyResult, GameEvent, RuleViolation } from "./types.js";
 
 const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
-const AGENDA_POINTS_TO_WIN = 7;
-
-function checkWinConditions(state: GameState): GameState {
-  if (state.winner !== null) return state;
-  if (state.corp.agendaPoints >= AGENDA_POINTS_TO_WIN) return { ...state, winner: "corp" };
-  if (state.runner.agendaPoints >= AGENDA_POINTS_TO_WIN) return { ...state, winner: "runner" };
-  return state;
-}
 
 /**
  * Alternates triggers <-> system-phase-advancement (each can produce events
@@ -180,7 +172,9 @@ export function apply(state: GameState, action: Action): ApplyResult {
       return finalize(result.state, result.events);
     }
     case "no-rez": {
-      if (state.run?.phase !== "approach-ice") return fail(state, { message: "Not approaching ice" });
+      if (state.run?.phase !== "approach-ice" && state.run?.phase !== "approach-server") {
+        return fail(state, { message: "Not approaching ice or the server" });
+      }
       const result = applyNoRez(state);
       return finalize(result.state, result.events);
     }

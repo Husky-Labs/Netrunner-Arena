@@ -109,6 +109,28 @@ export function PlayerAvatar({ view, side, creditAction }: { view: PlayerView; s
             </>
           )}
         </div>
+        {player.scoreArea.length > 0 && (
+          // The score area: every scored or stolen agenda by name. Hover one to see the card.
+          <div className="flex flex-wrap gap-1" aria-label={`${side === "corp" ? "Corp" : "Runner"} score area`}>
+            {player.scoreArea.map((id) => {
+              const code = view.cards[id]?.code;
+              const agenda = code ? getCard(code as CardCode) : null;
+              if (!agenda) return null;
+              const points = "agendaPoints" in agenda ? agenda.agendaPoints : 0;
+              return (
+                <span
+                  key={id}
+                  className="max-w-[10rem] truncate rounded border border-accent/40 bg-ink/80 px-1.5 py-0.5 text-[10px] leading-none text-[#e7e9ee]"
+                  title={`${agenda.title} · ${points} agenda point${points === 1 ? "" : "s"}`}
+                  onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
+                  onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+                >
+                  {agenda.title} · {points}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

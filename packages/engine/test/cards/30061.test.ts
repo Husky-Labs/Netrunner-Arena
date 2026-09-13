@@ -51,6 +51,20 @@ describe("30061 Clearinghouse", () => {
     }
   });
 
+  it("is trashed even when its damage flatlines the Runner, and the log shows the damage", () => {
+    const { state, cardId } = installAndAdvance(2);
+    let s = toNextCorpTurn(state);
+    s = { ...s, runner: { ...s.runner, grip: s.runner.grip.slice(0, 1) } };
+    const result = apply(s, { type: "resolve-prompt", optionId: "trash-for-damage" });
+    expect(result.error).toBeUndefined();
+    expect(result.state.winner).toBe("corp");
+    expect(result.state.runner.grip).toEqual([]);
+    expect(result.state.corp.archivesFaceUp).toContain(cardId);
+    const kinds = result.events.map((e) => e.kind);
+    expect(kinds.indexOf("trashed")).toBeLessThan(kinds.indexOf("damage-trashed"));
+    expect(kinds).toContain("flatlined");
+  });
+
   it("stays installed and does nothing if kept", () => {
     const { state, cardId } = installAndAdvance(2);
     const s = toNextCorpTurn(state);

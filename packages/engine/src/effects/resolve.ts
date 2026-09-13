@@ -1,9 +1,10 @@
 import { getCard } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { gainCredits } from "../actions/costs.js";
+import { breaksConsoleLimit, hasMemoryFor, installCost, payRunnerInstallCredits } from "../actions/installRules.js";
 import type { GameEvent } from "../actions/types.js";
 import { getCardScript } from "../cards/registry.js";
-import { ownerOfZone } from "../state/card.js";
+import { ownerOfZone, type Counters } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { Prompt } from "../state/prompt.js";
@@ -11,83 +12,26 @@ import type { ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
 import { getServer, moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
-import type { Condition, Effect } from "./types.js";
+import { evaluateCondition, type EffectContext } from "./conditions.js";
+import type { Effect } from "./types.js";
 
-/** Context a handful of self-referential effects need — the source card, when resolving from one (subroutines, activated/triggered abilities on an installed card). */
-export interface EffectContext {
-  selfId?: InstanceId;
-  /** The subject of the event a trigger fired on (e.g. the card that was just installed) — set only when resolving a TriggeredAbility.effect. */
-  eventCardId?: InstanceId;
-  /** The server a trigger's event happened in/against, if it carried one (e.g. "scored" now carries the agenda's source server) — e.g. Malapert Data Vault: "whenever you score an agenda from the root of THIS SERVER". */
-  eventServerId?: ServerId;
-  /** A numeric amount carried by the triggering event, if any (e.g. "run-complete"'s accessCount) — e.g. Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run". */
-  eventAccessCount?: number;
-  /**
-   * Set only by `resolveUnbrokenSubroutines` (phases/run.ts) when resolving
-   * one subroutine's effect. Lets the `choice` effect distinguish "this
-   * choice paused mid-subroutine-resolution" (needs `applyResolvePrompt` to
-   * transition the run onward once answered) from "this choice came from
-   * an unrelated trigger that merely happens to fire while the same ice is
-   * being encountered" (e.g. Funhouse's own "when encountered" trigger) —
-   * checking only whether the prompt's source equals the current ice isn't
-   * enough, since both cases can have that be true.
-   */
-  midSubroutineResolution?: boolean;
+export { evaluateCondition };
+export type { EffectContext };
+
+const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
+
+/** The source card's counters: live while it's installed, otherwise as they were when it left play (see EffectContext.lastKnownCounters). */
+function selfCounters(state: GameState, context: EffectContext): Counters | null {
+  if (!context.selfId) return null;
+  const card = state.cards[context.selfId];
+  if (!card) return null;
+  if (!INSTALLED_ZONE_KINDS.has(card.zone.kind) && context.lastKnownCounters) return context.lastKnownCounters;
+  return card.counters;
 }
 
-export function evaluateCondition(state: GameState, condition: Condition, context: EffectContext = {}): boolean {
-  switch (condition.kind) {
-    case "clicksRemaining": {
-      const player = condition.side === "corp" ? state.corp : state.runner;
-      return player.clicks >= condition.atLeast;
-    }
-    case "runnerTagged":
-      return state.runner.tags > 0;
-    case "runnerCreditsAtMost":
-      return state.runner.credits <= condition.amount;
-    case "hqNonEmpty":
-      return state.corp.hq.length > 0;
-    case "archivesFaceDownNonEmpty":
-      return state.corp.archivesFaceDown.length > 0;
-    case "madeSuccessfulRunThisTurn":
-      return state.runner.madeSuccessfulRunThisTurn;
-    case "madeSuccessfulRunLastTurn":
-      return state.runner.madeSuccessfulRunLastTurn;
-    case "selfVirusCounterAtLeast": {
-      const virus = (context.selfId ? state.cards[context.selfId]?.counters.virus : 0) ?? 0;
-      return virus >= condition.amount;
-    }
-    case "selfCreditCounterAtMost": {
-      const credit = (context.selfId ? state.cards[context.selfId]?.counters.credit : 0) ?? 0;
-      return credit <= condition.amount;
-    }
-    case "selfAdvancementCounterAtLeast": {
-      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
-      return advancement >= condition.amount;
-    }
-    case "selfProtectingRemote": {
-      if (!context.selfId) return false;
-      return Object.entries(state.corp.servers).some(
-        ([serverId, server]) => serverId.startsWith("remote-") && server.ice.includes(context.selfId!)
-      );
-    }
-    case "selfServerIsRunTarget": {
-      if (!context.selfId || !state.run) return false;
-      return Object.entries(state.corp.servers).some(
-        ([serverId, server]) =>
-          serverId === state.run!.attackedServer && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
-      );
-    }
-    case "selfServerEqualsEventServer": {
-      if (!context.selfId || !context.eventServerId) return false;
-      return Object.entries(state.corp.servers).some(
-        ([serverId, server]) =>
-          serverId === context.eventServerId && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
-      );
-    }
-    case "not":
-      return !evaluateCondition(state, condition.condition, context);
-  }
+function shuffleStack(state: GameState): GameState {
+  const shuffled = shuffle(state.runner.stack, state.rng);
+  return { ...state, rng: shuffled.state, runner: { ...state.runner, stack: shuffled.result } };
 }
 
 /** Ends the run immediately from any phase (spec §6.4) — an interrupt, not a return value. */
@@ -100,24 +44,27 @@ export function endRun(state: GameState, successful: boolean): { state: GameStat
 /**
  * Damage (CR §10.4): trashes `amount` cards chosen at RANDOM from the
  * Runner's grip. If the grip has fewer cards than the damage dealt, the
- * Runner is flatlined immediately (spec §5.4) — this is a continuous state
- * check, not deferred to a phase boundary.
+ * whole grip is trashed and the Runner is flatlined immediately (spec §5.4)
+ * — a continuous state check, not deferred to a phase boundary. Every
+ * trashed card still gets its own event, so the log shows the damage.
  */
 function dealDamage(state: GameState, amount: number): { state: GameState; events: GameEvent[] } {
   if (amount <= 0) return { state, events: [] };
-  if (amount > state.runner.grip.length) {
-    return { state: { ...state, winner: "corp" }, events: [{ kind: "flatlined", cause: "damage" }] };
-  }
+  const flatlined = amount > state.runner.grip.length;
   let current = state;
   const events: GameEvent[] = [];
   let remaining = [...state.runner.grip];
-  for (let i = 0; i < amount; i++) {
+  const toTrash = Math.min(amount, remaining.length);
+  for (let i = 0; i < toTrash; i++) {
     const draw = nextInt(current.rng, remaining.length);
     current = { ...current, rng: draw.state };
     const cardId = remaining[draw.value]!;
     remaining = remaining.filter((id) => id !== cardId);
     current = moveCard(current, cardId, { kind: "heap" });
     events.push({ kind: "damage-trashed", cardId });
+  }
+  if (flatlined) {
+    return { state: { ...current, winner: "corp" }, events: [...events, { kind: "flatlined", cause: "damage" }] };
   }
   return { state: current, events };
 }
@@ -169,7 +116,7 @@ export function resolveEffect(
   switch (effect.kind) {
     case "gainCreditsPerSelfVirusCounter": {
       if (!context.selfId) return { state, events: [] };
-      const virus = state.cards[context.selfId]?.counters.virus ?? 0;
+      const virus = selfCounters(state, context)?.virus ?? 0;
       const amount = virus * effect.perCounter;
       return {
         state: gainCredits(state, effect.side, amount),
@@ -212,18 +159,18 @@ export function resolveEffect(
         const cost = ("cost" in def ? def.cost : null) ?? 0;
         return cost > 0 && cost % 2 === 1;
       });
-      if (!oddCostTrashed) return result;
+      if (!oddCostTrashed || result.state.winner !== null) return result;
       const ended = endRun(result.state, false);
       return { state: ended.state, events: [...result.events, ...ended.events] };
     }
     case "netDamagePerSelfAdvancementCounter": {
-      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
+      const advancement = selfCounters(state, context)?.advancement ?? 0;
       return dealDamage(state, effect.base + advancement);
     }
     case "meatDamage":
       return dealDamage(state, effect.amount);
     case "meatDamagePerSelfAdvancementCounter": {
-      const advancement = (context.selfId ? state.cards[context.selfId]?.counters.advancement : 0) ?? 0;
+      const advancement = selfCounters(state, context)?.advancement ?? 0;
       return dealDamage(state, effect.base + advancement);
     }
     case "drawCards":
@@ -299,12 +246,14 @@ export function resolveEffect(
       let current = state;
       const events: GameEvent[] = [];
       for (let i = 0; i < effect.count; i++) {
-        const hq = current.corp.hq;
+        // Never the card resolving this: Hansei Review is still in HQ while it resolves.
+        const hq = current.corp.hq.filter((id) => id !== context.selfId);
         if (hq.length === 0) break;
         const draw = nextInt(current.rng, hq.length);
         current = { ...current, rng: draw.state };
         const cardId = hq[draw.value]!;
-        current = moveCard(current, cardId, { kind: "archives", faceup: true });
+        // Facedown: a card leaving HQ this way is never shown to the Runner.
+        current = moveCard(current, cardId, { kind: "archives", faceup: false });
         events.push({ kind: "trashed", side: "corp", cardId, by: "corp" });
       }
       return { state: current, events };
@@ -352,9 +301,14 @@ export function resolveEffect(
     }
     case "sequence": {
       let current = state;
+      let stepContext = context;
       const events: GameEvent[] = [];
       for (const step of effect.effects) {
-        const result = resolveEffect(current, step, context);
+        // Remember the source card's counters while it's still installed,
+        // for the steps after one that trashes it (Clearinghouse).
+        const self = stepContext.selfId ? current.cards[stepContext.selfId] : undefined;
+        if (self && INSTALLED_ZONE_KINDS.has(self.zone.kind)) stepContext = { ...stepContext, lastKnownCounters: self.counters };
+        const result = resolveEffect(current, step, stepContext);
         current = result.state;
         events.push(...result.events);
         if (current.run?.phase === "run-ends" || current.winner !== null || current.pendingPrompt !== null) break;
@@ -406,36 +360,68 @@ export function resolveEffect(
       return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
     case "lockScoringThisTurn":
       return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
-    case "searchStackForIcebreakerAndMaybeInstall": {
-      const stack = state.runner.stack;
-      const eligible = stack.filter((id) => getCard(state.cards[id]!.code).subtypes.includes("Icebreaker"));
-      if (eligible.length === 0) return { state, events: [] };
-      const draw = nextInt(state.rng, eligible.length);
-      const cardId = eligible[draw.value]!;
-      let next: GameState = { ...state, rng: draw.state };
-      const events: GameEvent[] = [{ kind: "revealed", cardId }];
-      const def = getCard(next.cards[cardId]!.code);
-
-      if (next.runner.madeSuccessfulRunThisTurn) {
-        next = moveCard(next, cardId, { kind: "rig-program" });
-        const memoryCost = def.typeCode === "program" ? (def.memoryCost ?? 0) : 0;
-        next = { ...next, runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } } };
-        events.push({ kind: "installed", side: "runner", cardId });
-        const onInstall = getCardScript(def.code)?.onInstall;
-        if (onInstall) {
-          const result = resolveEffect(next, onInstall, { selfId: cardId });
-          next = result.state;
-          events.push(...result.events);
-        }
-      } else {
-        next = moveCard(next, cardId, { kind: "grip" });
+    case "searchStackForIcebreaker": {
+      const eligible = state.runner.stack.filter((id) => getCard(state.cards[id]!.code).subtypes.includes("Icebreaker"));
+      if (eligible.length === 0) return { state: shuffleStack(state), events: [] };
+      // One option per distinct icebreaker: copies of the same card are interchangeable.
+      const firstOfEachCode = new Map<string, InstanceId>();
+      for (const id of eligible) {
+        const code = state.cards[id]!.code;
+        if (!firstOfEachCode.has(code)) firstOfEachCode.set(code, id);
       }
-
-      const shuffled = shuffle(next.runner.stack, next.rng);
-      next = { ...next, rng: shuffled.state, runner: { ...next.runner, stack: shuffled.result } };
-      return { state: next, events };
+      const choices = [...firstOfEachCode.values()];
+      if (choices.length === 1) return resolveEffect(state, { kind: "revealStackIcebreaker", cardId: choices[0]! }, context);
+      const options = choices.map((id) => ({
+        id,
+        label: getCard(state.cards[id]!.code).title,
+        effect: { kind: "revealStackIcebreaker" as const, cardId: id },
+      }));
+      return resolveEffect(state, { kind: "choice", side: "runner", options }, context);
     }
-    case "installFreeFromGrip": {
+    case "revealStackIcebreaker": {
+      const card = state.cards[effect.cardId];
+      if (!card) return { state, events: [] };
+      const events: GameEvent[] = [{ kind: "revealed", cardId: effect.cardId, code: card.code }];
+      const cost = installCost(state, card.code);
+      const canInstall = state.runner.madeSuccessfulRunThisTurn && state.runner.credits >= cost && hasMemoryFor(state, card.code);
+      const title = getCard(card.code).title;
+      const next = canInstall
+        ? resolveEffect(
+            state,
+            {
+              kind: "choice",
+              side: "runner",
+              options: [
+                { id: "install", label: `Install ${title} (${cost}c)`, effect: { kind: "installStackCard", cardId: effect.cardId } },
+                { id: "grip", label: `Add ${title} to your grip`, effect: { kind: "addStackCardToGrip", cardId: effect.cardId } },
+              ],
+            },
+            context
+          )
+        : resolveEffect(state, { kind: "addStackCardToGrip", cardId: effect.cardId }, context);
+      return { state: next.state, events: [...events, ...next.events] };
+    }
+    case "installStackCard": {
+      const card = state.cards[effect.cardId];
+      if (!card) return { state, events: [] };
+      // moveCard() takes care of the memory the program uses.
+      let next = payRunnerInstallCredits(state, card.code);
+      next = moveCard(next, effect.cardId, { kind: "rig-program" });
+      const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: effect.cardId }];
+      const onInstall = getCardScript(card.code)?.onInstall;
+      if (onInstall) {
+        const result = resolveEffect(next, onInstall, { selfId: effect.cardId });
+        next = result.state;
+        events.push(...result.events);
+      }
+      return { state: shuffleStack(next), events };
+    }
+    case "addStackCardToGrip": {
+      if (!state.cards[effect.cardId]) return { state, events: [] };
+      const next = moveCard(state, effect.cardId, { kind: "grip" });
+      return { state: shuffleStack(next), events: [{ kind: "added-to-grip", cardId: effect.cardId }] };
+    }
+    case "installFromGrip": {
       const grip = state.runner.grip;
       const eligible = grip.filter((id) => {
         const c = state.cards[id];
@@ -444,30 +430,26 @@ export function resolveEffect(
         if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
         if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
         if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
-        if (cardDef.typeCode === "program") {
-          const memoryCost = cardDef.memoryCost ?? 0;
-          const available = state.runner.memoryUnits.available - state.runner.memoryUnits.used;
-          if (memoryCost > available) return false;
-        }
-        return true;
+        return state.runner.credits >= installCost(state, c.code) && hasMemoryFor(state, c.code) && !breaksConsoleLimit(state, c.code);
       });
       if (eligible.length === 0) return { state, events: [] };
       const options = [
-        ...eligible.map((id) => ({ id, label: getCard(state.cards[id]!.code).title, effect: { kind: "installFreeGripCard" as const, cardId: id } })),
+        ...eligible.map((id) => {
+          const code = state.cards[id]!.code;
+          return { id, label: `${getCard(code).title} (${installCost(state, code)}c)`, effect: { kind: "installGripCard" as const, cardId: id } };
+        }),
         { id: "decline", label: "Decline", effect: { kind: "sequence" as const, effects: [] } },
       ];
       return resolveEffect(state, { kind: "choice", side: effect.side, options }, context);
     }
-    case "installFreeGripCard": {
+    case "installGripCard": {
       const card = state.cards[effect.cardId];
       if (!card) return { state, events: [] };
       const def = getCard(card.code);
       const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
-      let next = moveCard(state, effect.cardId, { kind: zoneKind });
-      if (def.typeCode === "program") {
-        const memoryCost = def.memoryCost ?? 0;
-        next = { ...next, runner: { ...next.runner, memoryUnits: { ...next.runner.memoryUnits, used: next.runner.memoryUnits.used + memoryCost } } };
-      }
+      // moveCard() takes care of the memory a program uses.
+      let next = payRunnerInstallCredits(state, card.code);
+      next = moveCard(next, effect.cardId, { kind: zoneKind });
       const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: effect.cardId }];
       const onInstall = getCardScript(card.code)?.onInstall;
       if (onInstall) {
@@ -511,7 +493,11 @@ export function resolveEffect(
     case "endRunUnlessRunnerPaysClicksOrCredits": {
       const options: { id: string; label: string; effect: Effect }[] = [];
       if (state.runner.clicks >= effect.clicks) {
-        options.push({ id: "pay-clicks", label: `Spend ${effect.clicks} [click]`, effect: { kind: "loseClicks", side: "runner", amount: effect.clicks } });
+        options.push({
+          id: "pay-clicks",
+          label: `Spend ${effect.clicks} click${effect.clicks === 1 ? "" : "s"}`,
+          effect: { kind: "loseClicks", side: "runner", amount: effect.clicks },
+        });
       }
       if (state.runner.credits >= effect.credits) {
         options.push({ id: "pay-credits", label: `Pay ${effect.credits} credits`, effect: { kind: "loseCredits", side: "runner", amount: effect.credits } });

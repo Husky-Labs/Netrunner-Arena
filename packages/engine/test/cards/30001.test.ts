@@ -2,7 +2,7 @@ import { asCardCode } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function withRene() {
@@ -29,6 +29,18 @@ describe("30001 René \"Loup\" Arcemont: Party Animal", () => {
     // Paid 2 to trash, then René's trigger gained 1 and drew 1: net -1 credit, +1 grip.
     expect(state.runner.credits).toBe(creditsBefore - 2 + 1);
     expect(state.runner.grip.length).toBe(gripBefore + 1);
+  });
+
+  it("doesn't trigger when the Runner trashes one of their own cards", () => {
+    let state = fastForwardToRunnerTurn(newGame(withRene()));
+    const fermenter = putInHand(state, "runner", "30007"); // "click, trash: gain 2 credits per virus counter"
+    state = apply(fermenter.state, { type: "click-install", cardId: fermenter.cardId }).state;
+    const gripBefore = state.runner.grip.length;
+    const result = apply(state, { type: "use-ability", cardId: fermenter.cardId, abilityIndex: 0 });
+    expect(result.error).toBeUndefined();
+    expect(result.state.runner.heap).toContain(fermenter.cardId);
+    expect(result.state.runner.grip.length).toBe(gripBefore);
+    expect(result.state.cards[result.state.runner.identity]!.flags["usedTrigger:trashed"]).toBeUndefined();
   });
 
   it("does not trigger a second time in the same turn (once per turn)", () => {

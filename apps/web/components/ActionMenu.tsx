@@ -1,7 +1,7 @@
 "use client";
 
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
-import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
+import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { useEffect } from "react";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
@@ -27,13 +27,35 @@ function actionTarget(action: Action): InstanceId | null {
 }
 
 /**
+ * What an install or play will charge, for the end of its button. Installs
+ * are priced by the engine, since a Corp card's install cost (free, or the
+ * ice tax) isn't its printed cost and Runner discounts apply. Only ever
+ * asked about the human's own cards, so reading the full state reveals
+ * nothing hidden.
+ */
+function creditCost(state: GameState | null, action: Action): number | null {
+  if (!state) return null;
+  if (action.type === "click-install") {
+    const card = state.cards[action.cardId];
+    return card ? installCost(state, card.code, action.destination) : null;
+  }
+  if (action.type === "play") {
+    const card = state.cards[action.cardId];
+    const def = card ? getCard(card.code) : null;
+    return def && "cost" in def ? (def.cost ?? 0) : null;
+  }
+  return null;
+}
+
+/**
  * The one contextual menu component (spec §10.3), doubling as the "hover/
  * focus shows a large zoom panel" requirement (spec §10.2) since a click is
  * how this app selects a card in the first place. Driven entirely by
  * whichever legal actions are "about" the currently-selected card — see
  * lib/actionMatch.ts. Shows the full card image plus its type/subtype/stat
  * line so it's never ambiguous what kind of card is selected, even before
- * reading the text.
+ * reading the text. The actions come first, above the card, so a long list
+ * (ice has five places to go) is never pushed out of sight by the image.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -70,6 +92,7 @@ export function ActionMenu({
   const card = view.cards[cardId];
   const def = card?.code ? getCard(card.code as CardCode) : null;
   const setTargetPreview = useGameStore((s) => s.setTargetPreview);
+  const gameState = useGameStore((s) => s.gameState);
   // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
   useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
@@ -84,8 +107,6 @@ export function ActionMenu({
           Close
         </button>
       </div>
-      {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
-      {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
       {actions.length === 0 ? (
         <div className="flex flex-col gap-0.5">
           <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
@@ -103,6 +124,7 @@ export function ActionMenu({
                   onBlur: () => setTargetPreview(null),
                 }
               : {};
+            const cost = creditCost(gameState, action);
             return (
               <button
                 key={i}
@@ -116,11 +138,14 @@ export function ActionMenu({
                 {...preview}
               >
                 {describeAction(view, action)}
+                {cost !== null && <span className="text-[#9aa3b8]"> · {cost === 0 ? "free" : `${cost}c`}</span>}
               </button>
             );
           })}
         </div>
       )}
+      {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
+      {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
     </div>
   );
 }

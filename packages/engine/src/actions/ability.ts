@@ -44,6 +44,8 @@ export function applyUseAbility(
 
   let next = payClickCredit(state, owner, { clicks: ability.cost.clicks ?? 0, credits: ability.cost.credits ?? 0 });
   const events: GameEvent[] = [{ kind: "used-ability", cardId, abilityIndex }];
+  // Paying a trash cost clears the card's counters; its effect still counts them.
+  const lastKnownCounters = card.counters;
 
   if (ability.cost.trashSelf) {
     const discard = owner === "corp" ? ({ kind: "archives", faceup: true } as const) : ({ kind: "heap" } as const);
@@ -56,7 +58,7 @@ export function applyUseAbility(
     next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, [`usedAbility:${abilityIndex}`]: true } }));
   }
 
-  const result = resolveEffect(next, ability.effect, { selfId: cardId });
+  const result = resolveEffect(next, ability.effect, { selfId: cardId, lastKnownCounters });
   next = result.state;
   events.push(...result.events);
   return { state: next, events };

@@ -1,7 +1,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { chooseAction as genericChooseAction } from "../bot.js";
 import type { Difficulty } from "../types.js";
-import type { Action, GameState, RngState } from "@netrunner/engine";
+import { getCardScript, type Action, type GameState, type RngState } from "@netrunner/engine";
 
 /**
  * Corp policy (spec §9.3): layers one explicit tactical gate on top of the
@@ -43,7 +43,24 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   return !canFastAdvance;
 }
 
+/**
+ * As the Runner approaches a server, the rez of an upgrade there that acts
+ * on that approach (Manegarm Skunkworks, Anoetic Void). To the evaluator a
+ * rez is only spent credits: the trigger that pays for it fires after this
+ * decision, out of a 1-ply lookahead's sight.
+ */
+function approachTriggerRez(state: GameState, actions: readonly Action[]): Action | null {
+  if (state.run?.phase !== "approach-server") return null;
+  return (
+    actions.find(
+      (a) => a.type === "rez" && (getCardScript(state.cards[a.cardId]!.code)?.triggers ?? []).some((t) => t.window === "approached-server")
+    ) ?? null
+  );
+}
+
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
+  const rez = approachTriggerRez(state, actions);
+  if (rez) return { action: rez, botRng };
   const safeActions = difficulty === "hard" ? actions : actions.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : actions;
   return genericChooseAction(state, "corp", candidates, difficulty, botRng);

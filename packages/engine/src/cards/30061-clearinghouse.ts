@@ -12,6 +12,10 @@ import type { CardScript } from "./types.js";
  * decision (destroying your own board for a damage swing, not a costless
  * "always good" choice), so it uses the real `choice` effect rather than
  * always-happens.
+ *
+ * Trashing is the cost, so it happens first, and the asset is gone even
+ * when the damage flatlines the Runner. The damage counts the counters it
+ * had when trashed (`EffectContext.lastKnownCounters`).
  */
 const clearinghouse: CardScript = {
   code: asCardCode("30061"),
@@ -28,7 +32,7 @@ const clearinghouse: CardScript = {
           {
             id: "trash-for-damage",
             label: "Trash for meat damage",
-            effect: { kind: "sequence", effects: [{ kind: "meatDamagePerSelfAdvancementCounter", base: 0 }, { kind: "trashSelf" }] },
+            effect: { kind: "sequence", effects: [{ kind: "trashSelf" }, { kind: "meatDamagePerSelfAdvancementCounter", base: 0 }] },
           },
           { id: "keep", label: "Keep it installed", effect: { kind: "sequence", effects: [] } },
         ],

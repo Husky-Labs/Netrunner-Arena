@@ -1,23 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
+import type { GameState } from "../../src/state/game.js";
+import type { ServerId } from "../../src/state/ids.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
-function setupWithCarnivoreAndTarget(targetCount = 1) {
-  let state = newGame(testSetup());
-  state = { ...state, corp: { ...state.corp, credits: 20 } };
-  let s = state;
-  let remoteId: string | null = null;
-  const assetIds: string[] = [];
-  for (let i = 0; i < targetCount; i++) {
-    const asset = putInHand(s, "corp", "30037"); // Nico Campaign — has a printed trash cost
-    const destination = remoteId ? { serverId: remoteId as never } : { newRemote: true as const };
-    const installed = apply(asset.state, { type: "click-install", cardId: asset.cardId, destination });
-    if (installed.error) throw new Error(installed.error.message);
-    s = installed.state;
-    remoteId = remoteId ?? Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))!;
-    assetIds.push(asset.cardId);
+/** Nico Campaign (an asset with a trash cost) in a new remote — plus, if asked, Anoetic Void (an upgrade, trash cost 1) beside it. */
+function setupWithCarnivoreAndTarget({ withUpgrade = false } = {}) {
+  let s = newGame(testSetup());
+  s = { ...s, corp: { ...s.corp, credits: 20 } };
+  const asset = putInHand(s, "corp", "30037");
+  const installed = apply(asset.state, { type: "click-install", cardId: asset.cardId, destination: { newRemote: true } });
+  if (installed.error) throw new Error(installed.error.message);
+  s = installed.state;
+  const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
+  if (withUpgrade) {
+    const upgrade = putInHand(s, "corp", "30050");
+    const placed = apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } });
+    if (placed.error) throw new Error(placed.error.message);
+    s = placed.state;
   }
 
   s = fastForwardToRunnerTurn(s);
@@ -28,7 +30,15 @@ function setupWithCarnivoreAndTarget(targetCount = 1) {
   while (s.runner.grip.length < 6) {
     s = apply(s, { type: "click-draw" }).state;
   }
-  return { state: s, carnivoreId: carnivore.cardId, remoteId: remoteId as never, assetId: assetIds[0]!, assetIds };
+  return { state: s, carnivoreId: carnivore.cardId, remoteId, assetId: asset.cardId };
+}
+
+/** Runs the (iceless) remote and breaches it; the Corp declines to rez anything as the Runner approaches. */
+function breach(state: GameState, remoteId: ServerId): GameState {
+  let s = apply(state, { type: "run", serverId: remoteId }).state;
+  s = apply(s, { type: "continue-movement" }).state;
+  if (s.run?.phase === "approach-server") s = apply(s, { type: "no-rez" }).state;
+  return s;
 }
 
 describe("30003 Carnivore", () => {
@@ -51,8 +61,7 @@ describe("30003 Carnivore", () => {
 
   it("offers trashing the accessed card via Carnivore's cost during a breach", () => {
     const { state, remoteId, assetId } = setupWithCarnivoreAndTarget();
-    let s = apply(state, { type: "run", serverId: remoteId }).state;
-    s = apply(s, { type: "continue-movement" }).state; // no ice — an explicit decision is still needed to enter the server
+    const s = breach(state, remoteId);
     expect(s.pendingPrompt?.kind).toBe("access-trash-decision");
     expect(s.pendingPrompt?.source).toBe(assetId);
     expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
@@ -60,8 +69,7 @@ describe("30003 Carnivore", () => {
 
   it("trashes the accessed card and 2 grip cards, without paying the printed trash cost", () => {
     const { state, remoteId, assetId, carnivoreId } = setupWithCarnivoreAndTarget();
-    let afterRun = apply(state, { type: "run", serverId: remoteId }).state;
-    afterRun = apply(afterRun, { type: "continue-movement" }).state;
+    const afterRun = breach(state, remoteId);
     const gripBefore = afterRun.runner.grip.length;
     const creditsBefore = afterRun.runner.credits;
     const result = apply(afterRun, { type: "resolve-prompt", optionId: "trash-via-carnivore" });
@@ -73,12 +81,9 @@ describe("30003 Carnivore", () => {
   });
 
   it("is once per turn — not offered again for a second access in the same breach", () => {
-    const { state, remoteId } = setupWithCarnivoreAndTarget(2);
-    let s = apply(state, { type: "run", serverId: remoteId }).state;
-    s = apply(s, { type: "continue-movement" }).state;
+    const { state, remoteId } = setupWithCarnivoreAndTarget({ withUpgrade: true });
+    let s = breach(state, remoteId);
     expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
-    // Resolve the first access by skipping (keeping the grip cost unspent),
-    // so the second target below is reached with its own real choice.
     s = apply(s, { type: "resolve-prompt", optionId: "trash-via-carnivore" }).state;
     // The breach continues automatically into the second root card.
     expect(s.pendingPrompt?.kind).toBe("access-trash-decision");

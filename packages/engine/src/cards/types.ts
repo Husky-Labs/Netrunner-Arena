@@ -79,6 +79,8 @@ export interface TriggeredAbility {
   once?: "turn";
   /** Extra event fields that must match (shallow-equal) for this to fire — e.g. `{ by: "runner" }` to distinguish "you trash a card" from "a card of yours is trashed". */
   matchEvent?: Record<string, unknown>;
+  /** Checked against the state with the effect's own context; when false the trigger doesn't fire and doesn't use up `once` — e.g. Mayfly, trashed only after a run it broke subroutines in. */
+  condition?: Condition;
 }
 
 /**
@@ -102,6 +104,8 @@ export interface CardScript {
   onInstall?: Effect;
   /** Fires when the Runner accesses this card during a breach, before the trash decision (CR §11.6 step 1) — traps like Urtica Cipher. Resolves even if the card is unrezzed/facedown, since accessing reveals it regardless. */
   onAccess?: Effect;
+  /** `onAccess` only fires when the card is accessed in a server's root ("while it is installed" — Urtica Cipher), not from HQ, R&D or Archives. */
+  onAccessOnlyWhileInstalled?: true;
   triggers?: readonly TriggeredAbility[];
   abilities?: readonly ActivatedAbility[];
   /** A conditional discount on this card's own install cost (e.g. Carmen: "costs 2 less if you made a successful run this turn"). */

@@ -37,4 +37,14 @@ describe("30010 Zahya Sadeghi: Versatile Smuggler", () => {
     state = apply(state, { type: "continue-movement" }).state;
     expect(state.runner.credits).toBe(creditsBefore); // no second bonus this turn
   });
+
+  it("isn't used up by a run that accessed nothing", () => {
+    let state = fastForwardToRunnerTurn(newGame(withZahya()));
+    state = apply(state, { type: "run", serverId: "rd" }).state;
+    state = apply(state, { type: "jack-out" }).state;
+    const creditsBefore = state.runner.credits;
+    state = apply(state, { type: "run", serverId: "rd" }).state;
+    state = apply(state, { type: "continue-movement" }).state;
+    expect(state.runner.credits).toBe(creditsBefore + 1);
+  });
 });

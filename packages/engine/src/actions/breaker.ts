@@ -113,6 +113,9 @@ export function applyBreakSubroutines(
     next = { ...state, runner: { ...state.runner, clicks: state.runner.clicks - found.ability.cost.clicks } };
   }
   next = { ...next, run: { ...next.run!, brokenSubroutines: { ...next.run!.brokenSubroutines, [iceId]: [...existing, ...toBreak] } } };
+  // Mayfly's "when this run ends, trash this program" only follows a use of its break ability.
+  const breaker = next.cards[breakerId]!;
+  next = { ...next, cards: { ...next.cards, [breakerId]: { ...breaker, flags: { ...breaker.flags, usedBreakAbilityThisTurn: true } } } };
   return { state: next, events: [{ kind: "subroutines-broken", iceId, breakerId, indices: toBreak }] };
 }
 

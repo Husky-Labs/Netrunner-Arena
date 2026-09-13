@@ -15,9 +15,13 @@ export function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): nu
 }
 
 /**
- * Rezzing a non-ice card (asset/upgrade) is available to the Corp during any
- * paid-ability window on their own turn (CR §5.6.1b/5.6.2a/5.6.3b all say
- * "the Corp may rez non-ice cards"). Ice can *only* be rezzed when approached
+ * Only assets, upgrades and ice are ever rezzed; agendas are scored, not
+ * rezzed. A non-ice card can be rezzed during any paid-ability window on
+ * the Corp's own turn (CR §5.6.1b/5.6.2a/5.6.3b all say "the Corp may rez
+ * non-ice cards"), and during a run just before the Runner approaches the
+ * attacked server — the window upgrades like Manegarm Skunkworks are rezzed
+ * in (see phases/run.ts's "approach-server"). Other paid-ability windows on
+ * the Runner's turn aren't modeled. Ice can *only* be rezzed when approached
  * during a run (CR §11.4) — modeled here as: the card must be the ice
  * currently being approached in an active run.
  */
@@ -28,7 +32,14 @@ export function canRez(state: GameState, cardId: InstanceId): RuleViolation | nu
   const def = getCard(card.code);
 
   if (card.zone.kind === "server-root") {
-    if (state.turn.activePlayer !== "corp") return { message: "Only the Corp rezzes cards, on their own turn" };
+    if (def.typeCode !== "asset" && def.typeCode !== "upgrade") return { message: "Only assets and upgrades can be rezzed" };
+    if (state.run) {
+      if (state.run.phase !== "approach-server" || card.zone.serverId !== state.run.attackedServer) {
+        return { message: "During a run, the Corp rezs a server's cards as the Runner approaches that server" };
+      }
+    } else if (state.turn.activePlayer !== "corp") {
+      return { message: "The Corp rezzes cards on their own turn, or as the Runner approaches the server" };
+    }
   } else if (card.zone.kind === "server-ice") {
     if (state.run?.phase !== "approach-ice") return { message: "Ice can only be rezzed while it's being approached" };
     const server = state.corp.servers[state.run.attackedServer];

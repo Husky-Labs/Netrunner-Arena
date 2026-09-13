@@ -1,6 +1,7 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
+import { canRez } from "../actions/rezScore.js";
 import { startBreach } from "./breach.js";
 import { endRun, evaluateCondition, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
@@ -9,6 +10,17 @@ import type { RunState } from "../state/run.js";
 import { getServer } from "../state/zones.js";
 
 export { endRun };
+
+/**
+ * One step of a run. `yieldToTriggers` tells `advance()` to stop after this
+ * step, so triggers on its events resolve before the run moves on (the
+ * Runner approaching a server has to be answered before the breach).
+ */
+export interface RunStep {
+  state: GameState;
+  events: GameEvent[];
+  yieldToTriggers?: boolean;
+}
 
 /** CR §11.4 Initiation: announce the server, fill the bad publicity fund, set position to the outermost ice. */
 export function startRun(state: GameState, serverId: ServerId): { state: GameState; events: GameEvent[] } {
@@ -39,6 +51,23 @@ function currentIce(state: GameState): InstanceId | null {
   if (!run || run.approachIndex < 0) return null;
   const server = getServer(state, run.attackedServer);
   return server.ice[run.approachIndex] ?? null;
+}
+
+/** Whether the Corp could rez something in the attacked server's root right now. */
+function corpCanRezInAttackedServer(state: GameState): boolean {
+  const run = state.run;
+  if (!run) return false;
+  return (state.corp.servers[run.attackedServer]?.root ?? []).some((id) => canRez(state, id) === null);
+}
+
+/** The Runner approaches the attacked server. "Whenever the Runner approaches this server" triggers get to resolve before the run succeeds. */
+function approachServer(state: GameState): RunStep {
+  const run = state.run!;
+  return {
+    state: { ...state, run: { ...run, phase: "success" } },
+    events: [{ kind: "approached-server", serverId: run.attackedServer }],
+    yieldToTriggers: true,
+  };
 }
 
 /**
@@ -77,14 +106,14 @@ function resolveUnbrokenSubroutines(state: GameState, iceId: InstanceId): { stat
  * jack-out/continue-movement) performs the actual transition before the
  * caller loops back in.
  */
-export function runRunPhaseStep(state: GameState): { state: GameState; events: GameEvent[] } | null {
+export function runRunPhaseStep(state: GameState): RunStep | null {
   const run = state.run;
   if (!run) return null;
 
   switch (run.phase) {
     case "initiation": {
       const phase = run.approachIndex >= 0 ? "approach-ice" : "movement";
-      return { state: { ...state, run: { ...run, phase } }, events: [{ kind: "run-approached-server", serverId: run.attackedServer }] };
+      return { state: { ...state, run: { ...run, phase } }, events: [] };
     }
     case "approach-ice": {
       const iceId = currentIce(state);
@@ -99,6 +128,12 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
       return null; // Runner's break/pump/continue-encounter decision.
     case "movement":
       return null; // Runner's jack-out/continue-movement decision.
+    case "approach-server":
+      // The Corp decides (rez, or no-rez to let the Runner in) only when it
+      // has something in the server's root it could rez; otherwise the
+      // Runner approaches straight away.
+      if (corpCanRezInAttackedServer(state)) return null;
+      return approachServer(state);
     case "success": {
       if (!run.successful) {
         // First entry: mark successful, resolve any one-shot "if
@@ -151,7 +186,9 @@ export function runRunPhaseStep(state: GameState): { state: GameState; events: G
   }
 }
 
-export function applyNoRez(state: GameState): { state: GameState; events: GameEvent[] } {
+/** Declines to rez: the approached ice isn't encountered, or (while the Runner approaches the server) the Runner goes in. */
+export function applyNoRez(state: GameState): RunStep {
+  if (state.run?.phase === "approach-server") return approachServer(state);
   if (!state.run || state.run.phase !== "approach-ice") return { state, events: [] };
   // CR §11.4: an unrezzed (or declined) approached ice is never encountered — go straight to Movement.
   return { state: { ...state, run: { ...state.run, phase: "movement" } }, events: [{ kind: "declined-rez" }] };
@@ -184,7 +221,7 @@ export function applyContinueMovement(state: GameState): { state: GameState; eve
       events: [{ kind: "passed-ice" }],
     };
   }
-  return { state: { ...state, run: { ...run, phase: "success", approachIndex: newIndex } }, events: [{ kind: "approached-server" }] };
+  return { state: { ...state, run: { ...run, phase: "approach-server", approachIndex: newIndex } }, events: [] };
 }
 
 export function currentEncounterIce(state: GameState): InstanceId | null {

@@ -18,7 +18,7 @@ function creditsShortfall(required: number, available: number): string {
 /** A card the Runner could use against the ice being encountered, as the run panel lists it. */
 export interface EncounterBreaker {
   breakerId: InstanceId;
-  /** Current strength, this encounter's boosts included. Null for a Bioroid ice's own click-to-break ability, which has no strength gate. */
+  /** Current strength, this encounter's boosts included. Null for a Bioroid ice's own click-to-break ability, which has no strength gate, and for a card with no break ability (e.g. Leech), whose own strength doesn't matter. */
   strength: number | null;
   /** False when none of its break abilities can touch this ice (wrong subtype, or a trojan hosted elsewhere), so boosting it would be wasted. True for a card that only changes strength (e.g. Leech). */
   worksOnThisIce: boolean;
@@ -37,8 +37,10 @@ export interface EncounterBreakers {
 
 function boostCostText(state: GameState, pump: PumpAbility | undefined): string {
   if (!pump) return "It can't boost.";
-  if ("credits" in pump.cost) return `Boosting costs ${pump.cost.credits}c and you have ${state.runner.credits}c.`;
-  return `Boosting needs ${pump.cost.virusCounters} hosted virus counter${pump.cost.virusCounters === 1 ? "" : "s"}.`;
+  // Leech lowers the ice's strength rather than raising its own.
+  const doing = pump.target === "encounteredIce" ? "Lowering the ice's strength" : "Boosting";
+  if ("credits" in pump.cost) return `${doing} costs ${pump.cost.credits}c and you have ${state.runner.credits}c.`;
+  return `${doing} needs ${pump.cost.virusCounters} hosted virus counter${pump.cost.virusCounters === 1 ? "" : "s"}.`;
 }
 
 /**
@@ -74,7 +76,7 @@ export function encounterBreakers(state: GameState): EncounterBreakers | null {
     const fitting = breaks.filter(({ ability }) => fits(ability));
     const worksOnThisIce = breaks.length === 0 || fitting.length > 0;
     const canBoost = pumps.some((_, i) => !canPumpStrength(state, breakerId, i));
-    const strength = isIce ? null : effectiveBreakerStrength(state, breakerId);
+    const strength = isIce || breaks.length === 0 ? null : effectiveBreakerStrength(state, breakerId);
 
     let blockedReason: string | null = null;
     if (!worksOnThisIce) {

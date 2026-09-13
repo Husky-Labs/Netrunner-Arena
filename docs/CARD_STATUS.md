@@ -6,20 +6,20 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 
 | code | title | side | type | scripted? | tested? | notes |
 |---|---|---|---|---|---|---|
-| 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes |  |
+| 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes | only trashes made while accessing count (`trashed` events carry `whileAccessing`) |
 | 30002 | Wildcat Strike | runner | event | yes | yes | real Corp choice via the new `choice` effect (spec §6.6) |
-| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; "which 2 grip cards" randomized |
+| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; "which 2 grip cards" randomized; limit 1 console enforced |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
-| 30007 | Fermenter | runner | program | yes | yes |  |
+| 30007 | Fermenter | runner | program | yes | yes | trash-cost ability counts its counters via `EffectContext.lastKnownCounters` |
 | 30008 | Leech | runner | program | yes | yes |  |
 | 30009 | Cookbook | runner | resource | yes | yes | "may" simplified to always (see RULES_QUESTIONS) |
-| 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity | yes | yes | new RunState.accessCount + eventAccessCount context; "may" always happens |
-| 30011 | Mutual Favor | runner | event | yes | yes | which stack icebreaker found is randomized; "may install" always happens if eligible |
+| 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity | yes | yes | new RunState.accessCount + eventAccessCount context; "may" always happens, except a run with no accesses doesn't use up the once-per-turn |
+| 30011 | Mutual Favor | runner | event | yes | yes | Runner picks the icebreaker, then install (paying its cost) or add to grip |
 | 30012 | Tread Lightly | runner | event | yes | yes | runEffect + RunState.rezCostModifier wired into ice rez cost |
 | 30013 | Docklands Pass | runner | hardware | yes | yes | special-cased in phases/breach.ts alongside Carnivore |
-| 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively |
+| 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively; limit 1 console enforced |
 | 30015 | Carmen | runner | program | yes | yes |  |
 | 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
@@ -28,7 +28,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
 | 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
-| 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFreeFromGrip |
+| 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFromGrip; the install cost is paid; limit 1 console enforced |
 | 30024 | Conduit | runner | program | yes | yes | runEffect accessBonus:"selfVirusCounters" (dynamic, read at activation) |
 | 30025 | Echelon | runner | program | yes | yes | breakerStrengthPerInstalledIcebreaker static |
 | 30026 | Unity | runner | program | yes | yes | PumpAbility.strengthBoostPerInstalledIcebreaker (dynamic pump amount) |
@@ -37,7 +37,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30029 | Overclock | runner | event | yes | yes | hosted-credits-only-for-this-run simplified to plain credits (see RULES_QUESTIONS) |
 | 30030 | Sure Gamble | runner | event | yes | yes |  |
 | 30031 | T400 Memory Diamond | runner | hardware | yes | yes |  |
-| 30032 | Mayfly | runner | program | yes | yes | AI breaker (no subtype filter); self-trashes on run-complete |
+| 30032 | Mayfly | runner | program | yes | yes | AI breaker (no subtype filter); trashed when a run it used its break ability in ends |
 | 30033 | Smartware Distributor | runner | resource | yes | yes |  |
 | 30034 | Verbal Plasticity | runner | resource | yes | yes |  |
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | M4/M5: hand-size static done; "may add from Archives" trigger done (random target, see RULES_QUESTIONS) |
@@ -47,15 +47,15 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30039 | Brân 1.0 | corp | ice | yes | yes | Bioroid self-break; "may install ice... directly inward" subroutine simplified to no-op (see RULES_QUESTIONS) |
 | 30040 | Seamless Launch | corp | operation | yes | yes | target among eligible cards randomized (see RULES_QUESTIONS) |
 | 30041 | Sprint | corp | operation | yes | yes | which 2 HQ cards shuffled back is randomized (see RULES_QUESTIONS) |
-| 30042 | Manegarm Skunkworks | corp | upgrade | yes | yes | endRunUnlessRunnerPaysClicksOrCredits: real choice, unaffordable paths omitted |
+| 30042 | Manegarm Skunkworks | corp | upgrade | yes | yes | fires on `approached-server`, after the server's ice; rezzable in the approach-server window; unaffordable payment paths omitted |
 | 30043 | Jinteki: Restoring Humanity | corp | identity | yes | yes |  |
 | 30044 | Longevity Serum | corp | agenda | yes | yes | "trash any number from HQ" simplified to 0 (see RULES_QUESTIONS); Archives->R&D shuffle randomized |
-| 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap |
+| 30045 | Urtica Cipher | corp | asset | yes | yes | first scripted onAccess trap; only fires when accessed installed (`onAccessOnlyWhileInstalled`) |
 | 30046 | Diviner | corp | ice | yes | yes | inspects the actually-trashed card via damage-trashed events |
 | 30047 | Karunā | corp | ice | yes | yes | extra mid-encounter jack-out window simplified away (see file comment) |
-| 30048 | Hansei Review | corp | operation | yes | yes | onPlay's own card is still technically "in HQ" when the trash effect fires; harmless edge case, see card file comment |
+| 30048 | Hansei Review | corp | operation | yes | yes | trashed HQ card goes to Archives facedown and is never Hansei Review itself; which card still random |
 | 30049 | Neurospike | corp | operation | yes | yes |  |
-| 30050 | Anoetic Void | corp | upgrade | yes | yes | corpMayPayAndTrashHQToEndRun: real choice, offered only if fully affordable |
+| 30050 | Anoetic Void | corp | upgrade | yes | yes | fires on `approached-server`; real choice, offered only if fully affordable; HQ cards trashed facedown |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | "gain credits or draw" simplified to always credits (see RULES_QUESTIONS) |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf) |
@@ -66,7 +66,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30058 | AMAZE Amusements | corp | upgrade | yes | yes | "Persistent" (survives being trashed mid-access) simplified away (see RULES_QUESTIONS) |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | "may trash" + target choice simplified: always trashes, random if 2+ eligible (see RULES_QUESTIONS) |
-| 30061 | Clearinghouse | corp | asset | yes | yes | real choice via new meatDamagePerSelfAdvancementCounter effect |
+| 30061 | Clearinghouse | corp | asset | yes | yes | trashes itself first (the cost), then deals damage from its last known counters, so a flatline still trashes it |
 | 30062 | Ballista | corp | ice | yes | yes | real Corp choice via the new `choice` effect; "which program" among 2+ still randomized |
 | 30063 | Pharos | corp | ice | yes | yes | strengthModifier static via new selfAdvancementCounterAtLeast condition |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |

@@ -20,61 +20,77 @@ point (`src/worker.ts`) for M7 to load, and a bot-vs-bot CLI harness
 - Difficulty tiers (easy/normal/hard), the 2-second hard-cap-then-fallback,
   and a separate seeded bot RNG for tie-breaking are all implemented per
   spec §9.1/§9.4.
+- **Games end in under 40 turns** (spec §9.5), since the 2026-09-13 changes
+  below.
 
 ## Not met: Normal-vs-Normal balance
 
 Spec §9.5's exit test: "500 bot-vs-bot games: 0 crashes, 0 illegal actions,
 games end in < 40 turns, neither side above ~70% win rate at Normal."
 
-Current measured state (200 games, seed 1, Normal/Normal):
+Current measured state (200 games, seed 1, Normal/Normal, 2026-09-13):
 
 ```
-Average game length: 66.7 turns
-Win rate — Corp: 10.0%, Runner: 90.0%
-Win conditions: {"agenda": 20, "decked-out": 180}
+Average game length: 22.6 turns
+Win rate — Corp: 26.0%, Runner: 74.0%
+Win conditions: {"flatline": 51, "agenda": 145, "decked-out": 4}
 ```
 
-Both the turn-length and win-rate targets are missed.
+The length target is met; the Runner is a little over the ~70% ceiling.
 
-**Root cause, confirmed by direct measurement, not just inferred from
-outcomes:** the Runner bot essentially never runs. A 10-seed, 20,000-
-decision-cap trace (`run count` instrumented directly on the chosen
-actions) found **zero `run` actions chosen by the Runner AI at Normal, in
-any of the 10 games** — every game is decided by the Corp either scoring
-out or decking itself out via its own mandatory draws, with the Runner
-never once applying run pressure. Comparing the evaluator's score for every
-legal Runner action at an early decision point makes the mechanism exact:
+### What changed on 2026-09-13
 
-```
-{"type":"click-draw"}          -> score 41.2   (highest)
-{"type":"click-credit"}        -> score 36.8
-{"type":"run","serverId":"rd"} -> score 36.2   (and identical for every other server)
-```
+Before, the measured state was 66.7 turns, Corp 10% / Runner 90%, and 180
+of 200 games ended with the Corp decking itself. Two things caused it:
 
-`click-draw` wins because `runnerGripSafety` (weight 5) rewards grip size
-*immediately and directly* in the same 1-ply view, while a `run` action's
-entire payoff — stealing an agenda, denying Corp tempo — lands several
-steps later (initiation → approach → encounter → breach → access), fully
-outside what a 1-ply lookahead can see. The evaluator has no "expected
-value of running" term (e.g. an estimate of agenda density remaining in
-R&D) to counterbalance that invisibility, so running always looks like a
-worse version of drawing or credit-clicking and is never chosen at Normal.
-This is a materially more precise diagnosis than earlier working notes in
-this file assumed (that Corp exposure-risk blindness was the primary
-driver) — that effect is real but secondary to the Runner simply not
-engaging at all.
+- **The Runner bot never ran.** A trace of the actions it chose found zero
+  `run` actions in 10 games. A run's payoff (stealing an agenda) lands
+  several decisions after its click is spent, out of a 1-ply lookahead's
+  sight, while `click-draw` scored better at once (`runnerGripSafety`).
+- **The Corp bot mostly clicked for credits** — partly because the engine
+  charged a card's rez cost to install it (fixed in the same QA pass; see
+  docs/RULES_QUESTIONS.md), so every install looked expensive.
 
-The most promising next lever for anyone picking this back up is almost
-certainly adding a positive, run-shaped term to `runnerFeatures()` in
-`eval.ts` — even a crude "unaccessed cards remaining in Corp's servers,
-weighted by estimated agenda density" term would likely be enough to make
-running competitive with drawing at Normal, without needing a deeper
-search. This was not attempted in this session (time constraints; the
-finding itself only emerged while manually testing the UI, after the
-two tuning iterations below were already done and documented).
+Changes:
 
-Two tuning iterations were tried and measured against the sim harness
-before this finding:
+1. `policy/runner.ts` adds a run-shaped term through a new `ScoreBonus` hook
+   on `bot.ts`'s `chooseAction`:
+   - `runValue` for starting a run: the agendas a breach would likely find
+     (judged from the Runner's view: an unrezzed card in a remote, more so
+     once advanced; about 0.2 of an agenda in HQ or R&D; faceup agendas in
+     Archives), times the chance of getting past the ice (unrezzed ice 0.5,
+     rezzed ice the Runner can probably break 0.85, otherwise 0.15), with a
+     small cost for bouncing. A server already run this turn is discounted.
+   - `midRunBonus` during a run: a decision that keeps the run alive is worth
+     most of what the run was after; one that completes it successfully is
+     worth a little. A strength boost only counts while a breaker that fits
+     the ice is still too weak. Without this the bot let every subroutine
+     fire rather than pay to break it, and jacking out tied with going in.
+2. `eval.ts` gives the Runner `runnerIcebreakerType` (12 per kind of ice its
+   breakers cover) and `runnerInstalledProgramOrHardware` (1.5). With 5
+   instead of 12 the Runner won 78% rather than 74%-83% (60-game samples)
+   but installed a program about once every three games, so from the Corp
+   seat a human would almost never see ice broken. 12 was kept for that.
+3. `policy/corp.ts` rezzes an upgrade with an `approached-server` trigger
+   (Manegarm Skunkworks, Anoetic Void) as the Runner approaches its server —
+   to the evaluator the rez is only spent credits.
+
+A trace of 8 games after the changes: 235 Runner runs (188 successful), 27
+agendas stolen, 12 programs installed, 22 subroutines broken; the Corp
+installed 45 ice and 10 agendas but scored only 2.
+
+### What's left
+
+The Corp now loses mostly to steals and wins mostly by flatlines (the
+Runner running into damage it can't see coming). It advances and installs
+but rarely scores: the Runner's constant pressure on remotes finds agendas
+before they're scored, and the Corp's 1-ply evaluator can't see that. The
+most promising levers are a 2-ply search for the Corp (simulating the
+Runner's best reply before scoring a candidate install), or an explicit
+"servers currently worth protecting" pass that puts ice on a remote before
+an agenda goes in.
+
+Earlier tuning iterations, kept for the record:
 
 1. Rebalancing `WEIGHTS` in `eval.ts` (raised ice/advancement weights,
    lowered the naive "cards in HQ" weight that was rewarding the Corp for
@@ -89,33 +105,18 @@ before this finding:
    the 1-ply evaluator can't compensate for the extra risk it's being asked
    to take, so the change was reverted. That gate's doc comment records the
    measurement so the same idea isn't retried blind.
-3. Fixed a rules bug (found while manually testing Luminal Transubstantiation,
-   `docs/CARD_STATUS.md` code 30036): `canScore`/`applyScore` in
-   `packages/engine/src/actions/rezScore.ts` never checked or deducted
-   `corp.clicks`, so the Corp could score unlimited agendas per turn for
-   free instead of paying the 1-click cost CR §5.4.2 requires (the same as
-   click-credit/click-draw/click-install/click-advance). Re-measured after
-   the fix, same seed/game-count as the "Met" section's baseline above:
-   200 games, seed 1, Normal/Normal, **before** fix: 10.0% Corp win rate /
-   67.6 avg turns; **after** fix: 10.5% Corp win rate / 67.7 avg turns. The
-   difference is within run-to-run noise — free scoring was not a
-   meaningful driver of Corp's win rate or pacing, so this rules out one
-   hypothesis but doesn't change the diagnosis below. (The bug is still
-   worth having fixed on rules-correctness grounds independent of AI
-   balance.)
+3. Fixing free scoring (`canScore`/`applyScore` never charged the 1-click
+   cost) made no measurable difference to balance (10.0% → 10.5% Corp win
+   rate over 200 games).
 
-Per the spec's own framing ("Weights... tunable and testable," "if Hard
-isn't hard enough, that's a tuning task"), this is logged as a known,
-open-ended gap rather than silently claimed as done. The `sim` harness
-(`pnpm sim --games <N> --seed <N> --corp <difficulty> --runner <difficulty>`)
-is the tool for anyone picking this back up — closing the gap further would
-most likely need either a 2-ply search for the Corp (simulating the
-Runner's best reply before scoring a candidate install) or an explicit
-"servers currently worth protecting" planning pass, neither of which was
-attempted here given the session's time constraints and the decision to
-move on to M7 (UI) with a working, honest baseline.
+The `sim` harness (`pnpm sim --games <N> --seed <N> --corp <difficulty>
+--runner <difficulty>`) is the tool for anyone picking this back up.
 
 ## Not yet implemented
 
 - Hard-difficulty bluffing/trap-card awareness (spec §9.3's "Hard" sketch).
 - A 2-ply or deeper search for either side.
+- The Runner's 1-ply lookahead still sees what a breach finds before
+  deciding to go in (the evaluator scores the state after the access). With
+  the run bonus the decision to continue comes out the same either way, so
+  it doesn't change what the bot does, but it isn't principled.
