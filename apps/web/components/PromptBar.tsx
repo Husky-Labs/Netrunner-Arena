@@ -2,9 +2,10 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, Prompt, PlayerView } from "@netrunner/engine";
-import { promptCardIds } from "../lib/actionMatch";
+import { cardPickerOptions, promptCardIds } from "../lib/actionMatch";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
+import { CardPicker } from "./CardPicker";
 
 /** The prompt's heading: its own text when the engine gave one, otherwise a description naming the card asking. */
 function promptHeading(prompt: Prompt, sourceTitle: string | null): string {
@@ -29,24 +30,28 @@ function promptHeading(prompt: Prompt, sourceTitle: string | null): string {
  * routes that kind to `AccessPanel` instead, so it never reaches this
  * component.
  */
-export function PromptBar({ view, actions }: { view: PlayerView; actions: Action[] }) {
+export function PromptBar({ view, actions }: { view: PlayerView; actions: Extract<Action, { type: "resolve-prompt" }>[] }) {
   const prompt = view.pendingPrompt;
   if (!prompt || actions.length === 0) return null;
 
   const sourceCard = prompt.source ? view.cards[prompt.source] : null;
   const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
   const clickable = promptCardIds(view).size > 0;
+  const heading = promptHeading(prompt, sourceTitle);
+
+  const pickerOptions = cardPickerOptions(view);
+  if (pickerOptions) return <CardPicker view={view} heading={heading} options={pickerOptions} actions={actions} />;
 
   return (
     <div className="fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
       <div className="flex max-w-3xl flex-wrap items-center gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
         <div className="flex flex-col">
-          <span className="text-sm font-semibold text-accent">{promptHeading(prompt, sourceTitle)}</span>
+          <span className="text-sm font-semibold text-accent">{heading}</span>
           {clickable && <span className="text-[11px] text-[#9aa3b8]">Click a highlighted card, or choose below.</span>}
         </div>
         <div className="flex flex-wrap gap-2">
           {actions.map((action, i) => {
-            const isDone = action.type === "resolve-prompt" && action.optionId === "done";
+            const isDone = action.optionId === "done";
             return (
               <button
                 key={i}

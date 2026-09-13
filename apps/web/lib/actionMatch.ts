@@ -18,6 +18,37 @@ export function promptCardIds(view: PlayerView): Set<InstanceId> {
 /** Zones whose cards are each drawn on the table or in the hand, so they can glow and be clicked. R&D, the stack and Archives are only piles. */
 const TABLE_ZONES: ReadonlySet<string> = new Set(["hq", "grip", "server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
 
+/** A `choose-card`-style prompt option, as the engine hands it to the view (see `state/prompt.ts`). */
+interface CardOption {
+  id: string;
+  label: string;
+}
+
+function isCardOption(option: unknown): option is CardOption {
+  return typeof option === "object" && option !== null && typeof (option as { id?: unknown }).id === "string" && typeof (option as { label?: unknown }).label === "string";
+}
+
+/** Above this many card options, a button row is a wall of text — `PromptBar` switches to `CardPicker` instead (issue #7). */
+const CARD_PICKER_THRESHOLD = 8;
+
+/**
+ * The options for the pending prompt, when it's a `choose-card`(-subroutine)
+ * prompt with too many options to read as a button row and none of them are
+ * already visible on the table (Malapert Data Vault's R&D search is the
+ * motivating case — every option is a card buried in a 26-card deck).
+ * `null` otherwise, so `PromptBar` falls back to its normal button row.
+ */
+export function cardPickerOptions(view: PlayerView): CardOption[] | null {
+  const prompt = view.pendingPrompt;
+  if (!prompt || prompt.player !== view.viewer) return null;
+  if (prompt.kind !== "choose-card" && prompt.kind !== "choose-card-subroutine") return null;
+  const cardOptions = prompt.options.filter(isCardOption).filter((option) => option.id !== "done");
+  if (cardOptions.length <= CARD_PICKER_THRESHOLD) return null;
+  const onTable = promptCardIds(view);
+  if (cardOptions.some((option) => onTable.has(option.id as InstanceId))) return null;
+  return cardOptions;
+}
+
 /** Which card instance (if any) an Action is "about", for building the per-card contextual menu (spec §10.3). */
 export function actionCardId(action: Action): InstanceId | null {
   switch (action.type) {
