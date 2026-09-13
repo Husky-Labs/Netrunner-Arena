@@ -1,8 +1,11 @@
 # Netrunner vs. AI — Build Specification
 
-**Handoff document for Claude Code.** Read this whole file before writing any code.
-Status: v1 spec, 2026-09-07. Target: a single-player, fully playable Netrunner web app
-where a human plays either side against a competent AI opponent.
+**Original v1 design spec** (2026-09-07). Target: a single-player, fully playable Netrunner
+web app where a human plays either side against a competent AI opponent.
+
+> **Reference, not instructions.** Read only the section you need; code comments cite it as
+> "spec §N". §16 lists where the build differs (checked 2026-09-13), and the code and `docs/`
+> describe what's actually built.
 
 ---
 
@@ -50,7 +53,7 @@ A browser app that plays **Android: Netrunner** (Null Signal Games era) against 
 | Thing | Source | Notes |
 |---|---|---|
 | Rules | https://rules.nullsignal.games/ — Comprehensive Rules **v26.03**, effective 02 March 2026 | Single HTML page. Sections 1–11. §11 is the timing appendix — the engine's phase machine comes from here. |
-| Card data | `https://github.com/NetrunnerDB/netrunner-cards-json` | Vendor the **v1 format** files. `pack/sg.json` is the System Gateway card list; `cycles.json`, `packs.json` for metadata. |
+| Card data | `https://github.com/Null-Signal-Games/netrunner-cards-json` (formerly `NetrunnerDB/netrunner-cards-json`) | Vendor the **v1 format** files. `pack/sg.json` is the System Gateway card list; `cycles.json`, `packs.json` for metadata. |
 | Card images | `https://card-images.netrunnerdb.com/v2/{size}/{code}.jpg` | Verified: `.../v2/medium/30001.jpg`. Sizes: `small`, `medium`, `large`. |
 | Card reference / sanity check | `https://netrunnerdb.com/en/set/sg` | Human-readable set list. |
 | Reference implementation | `https://github.com/mtgred/netrunner` (jinteki.net, Clojure, AGPL) | **Read for card-scripting patterns and rules edge cases only.** Do not copy code — the license is incompatible with what we're building. Treat it as documentation. |
@@ -666,3 +669,61 @@ the card checklist in `docs/CARD_STATUS.md` is the real measure.
   are what catch it.
 - **Card image hot-linking** depends on a third-party CDN we don't control. The text fallback
   is not a nice-to-have; it is the app's guarantee that it keeps working.
+
+---
+
+## 16. Where the build differs from this spec (2026-09-13)
+
+The sections above are the original target. This list is where the build currently differs,
+checked against the code on 2026-09-13.
+
+### Done differently
+
+- **§4 `<CardText/>`:** credit tokens read as text ("9c") rather than an icon.
+- **§5.3 Credit pools:** there's no general `pay(cost, context) → PaymentPlan`. Overclock's
+  run-only credits are `RunState.runCredits`, which `payRunnerCredits`
+  (`packages/engine/src/actions/costs.ts`) spends before the pool. Recurring-credit pools
+  aren't modeled.
+- **§5.5 / §8 / §10.4 Decks:** no preconstructed decks, `packages/data/src/decks.ts` or
+  `docs/DECKS.md`, and no deckbuilding validation beyond deck limits. Each side plays one
+  default deck (`apps/web/lib/deck.ts`) under an identity chosen on the home screen.
+- **§7.2 Effects:** effects are data, as specified, but there's no `Formula` type or
+  `optional`/`repeat`/`chooseOne` combinators. Scaling amounts are specific effect kinds
+  (e.g. `netDamagePerSelfAdvancementCounter`), decisions are `choice` (between outcomes) and
+  `chooseCards` (which cards), and a costless "may" usually just happens
+  (`docs/RULES_QUESTIONS.md`).
+- **§9.1 Bot interface:** `chooseAction(state, side, actions, difficulty, botRng, bonus?)`
+  takes the full state but scores only `view()` output; `packages/ai/test/noCheat.test.ts`
+  enforces that.
+- **§9.4 Difficulty:** Easy uses a simpler evaluator. Hard differs from Normal only by
+  dropping the Corp's unprotected-agenda gate; there's no `opponentKnowledge` model, bluffing
+  or trap play.
+- **§10.3 Interaction:** a long list of card choices that aren't on the table opens a
+  full-screen card picker instead of the bottom bar, and choosable cards on the table can be
+  clicked directly. Rewind to the start of the turn is in every game (⚙ menu), not a separate
+  practice mode.
+
+### Not built yet
+
+- **§6.6:** no prompt for ordering simultaneous triggers (they resolve in a fixed order), and
+  no distinct interrupt/replacement window.
+- **§9.1:** the AI runs on the main thread; `packages/ai/src/worker.ts` exists but the app
+  doesn't load it.
+- **§9.5:** the Normal-vs-Normal balance target isn't met (Runner wins 79.5% of 200 games;
+  `docs/AI_STATUS.md`), so neither is M6's exit test. CI runs the 200-game smoke sim; there's
+  no nightly 500-game job.
+- **§10.2:** no IndexedDB image cache or preload toggle, so §14's "works offline after first
+  load" holds only through the text fallback.
+- **§10.4:** no tutorial mode (so M7's exit test isn't fully met), no rules reference drawer,
+  and game over has a copyable seed but no action-log export.
+- **§12:** no `scenarios/` directory (§12.3) or golden replay tests (§12.5). Engine coverage
+  is collected but the 90% floor isn't enforced. Property tests
+  (`packages/engine/test/state/invariants.property.test.ts`) and timing conformance tests
+  (`packages/engine/test/phases/timingConformance.test.ts`) exist.
+
+### Open decision
+
+- **§9.1 says the bot is "a rules-based heuristic policy, not a search"**, but §9.4's Normal
+  already uses 1-ply lookahead, and the most promising fix for the Corp AI (issue #2,
+  `docs/AI_STATUS.md`) is a 2-ply search. Decide whether "not a search" still holds before
+  that work starts.
