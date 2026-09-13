@@ -127,11 +127,11 @@ export default function Page() {
 
   // An Arena-style table filling the whole window, with no scrolling and no
   // side panels. Five rows:
-  //   top band      opponent avatar, their hand peeking in, menu
+  //   top band      opponent readout, their hand peeking in, menu
   //   opponent half the Corp's servers or the Runner's rig
   //   midline
   //   own half      your servers or rig
-  //   bottom band   your avatar and hand (running off the bottom edge)
+  //   bottom band   your readout and hand (running off the bottom edge)
   // The piles and turn controls sit in a column at bottom-right; the own half
   // and bottom band are padded on the right so nothing slides underneath it.
   // Each half picks its own card size to fit what's in it (see ServerRow/
@@ -162,7 +162,7 @@ export default function Page() {
           clicks on that menu's Close button. */}
       <div className="pointer-events-none relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
         <div className="pointer-events-auto">
-          <PlayerAvatar view={humanView} side={opponentSide} />
+          <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
         </div>
         <div className="pointer-events-auto flex items-start gap-3">
           {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
@@ -193,8 +193,8 @@ export default function Page() {
       </section>
 
       <div className="relative z-[30] flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
-        <div className="mb-4 flex-shrink-0">
-          <PlayerAvatar view={humanView} side={humanSide} creditAction={creditAction} />
+        <div className="mb-3 flex-shrink-0">
+          <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />
         </div>
         <div ref={handSlotRef} className="relative h-full min-w-0 flex-1">
           <HandFan

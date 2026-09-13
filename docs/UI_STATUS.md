@@ -12,12 +12,12 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## The table
 
-- **Top band:** the opponent's avatar, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of turn, Quit).
+- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of turn, Quit).
 - **Corp half** (`ServerRow` → `ServerTile`): each server is a column: remotes, then HQ, R&D, Archives. Root cards and the central piles sit at the Corp's edge, ice lies sideways stacking toward the Runner, and a Run button sits at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources as labeled groups on one row.
-- **Bottom band:** your avatar, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.
-- **Sizing** (`lib/tableLayout.ts`): each half picks the largest card width at which its contents fit, so it shrinks as it fills. Hand, avatars and zoom scale from the window through CSS variables.
-- **Avatars** (`PlayerAvatar`): credits as the headline number, click pips, chips for agenda points, MU, tags, link and bad publicity, and scored agendas by name. During an Overclock run, a "+5c this run" pill.
+- **Bottom band:** your readout, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.
+- **Sizing** (`lib/tableLayout.ts`): each half picks the largest card width at which its contents fit, so it shrinks as it fills. Hand, readouts and zoom scale from the window through CSS variables, and the top and bottom bands are as tall as the readouts need. On windows under 941px tall the opponent's readout is smaller than yours (80% at 720px), to leave the halves more room.
+- **Readouts** (`PlayerAvatar`): a portrait with the credit pool in a big badge, the identity's name, and labeled stat tiles: Clicks (with pips), Agenda, MU and Tags for the Runner, plus Link above 0; Clicks, Agenda and Bad Pub for the Corp, plus Tags above 0. Tiles at 0 are dimmed; Runner tags and bad publicity above 0 turn red with a ring and a ⚠. Scored agendas are listed by name on one line; past three, the rest collapse into a "+N" chip that lists them on hover. During an Overclock run, a "+5c this run" pill.
 - **Cards** (`CardView`): NetrunnerDB images (lazy, no referrer), a text card from `CardDef` if the image fails, a card back when the card is hidden from you. Tokens (advancement, agenda, power, virus, credit) are pills with glyphs, also on face-down cards. A badge links hosted cards ("+ Botulus" on the ice, "on Diviner" on the program). Hover or focus shows a card large (`HoverZoom`).
 
 ## Acting
@@ -47,7 +47,7 @@ One default deck per side (`lib/deck.ts`), filled round-robin from the pool with
 - IndexedDB image cache and preload toggle (spec §10.2). Images need the CDN; the text fallback always works.
 - Action-log export at game over.
 - Counters on scored agendas (the score area is a list of names).
-- Animated stat changes on the avatars.
+- Animated stat changes on the readouts.
 - A full accessibility walk-through (spec §10.5). Focus rings and non-color state are in place.
 
 ## Testing
