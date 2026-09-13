@@ -172,11 +172,26 @@ function ResultBannerView({ view, beat, reduceMotion }: { view: PlayerView; beat
  * through to the servers under it, and so does everything while the beat
  * fades out, so a Run button under a fading headline works at once.
  */
-function BeatFrame({ clickable, onAdvance, reduceMotion, children }: { clickable: boolean; onAdvance: () => void; reduceMotion: boolean; children: ReactNode }) {
+function BeatFrame({
+  clickable,
+  onAdvance,
+  onPointerEnter,
+  onPointerLeave,
+  reduceMotion,
+  children,
+}: {
+  clickable: boolean;
+  onAdvance: () => void;
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  reduceMotion: boolean;
+  children: ReactNode;
+}) {
   const isPresent = useIsPresent();
   const catchesClicks = isPresent ? "pointer-events-auto" : "pointer-events-none";
   return (
-    <div className="pointer-events-none flex w-full flex-col items-center gap-3">
+    // React's enter and leave follow the children that take the pointer (the cards, Dismiss), not this click-through box.
+    <div className="pointer-events-none flex w-full flex-col items-center gap-3" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
       <div role="status" className={`flex w-full flex-col items-center gap-3 ${clickable ? "" : "pointer-events-none"}`}>
         <div className={clickable ? `${catchesClicks} flex cursor-pointer flex-col items-center gap-3` : "contents"} onClick={clickable ? onAdvance : undefined}>
           {children}
@@ -204,13 +219,18 @@ function BeatFrame({ clickable, onAdvance, reduceMotion, children }: { clickable
  * The outcome of a run, shown in the middle of the table: each batch of
  * accessed cards flies out of the server with a stamp saying what became of
  * it, then a banner says whether the run succeeded. Plays the store's
- * `runBeats` queue one beat at a time. Each beat times out on its own, and
- * clicking its cards, its Dismiss button or pressing Escape moves on sooner.
- * The rest of the table stays usable throughout.
+ * `runBeats` queue one beat at a time. Cards the human accessed on their own
+ * run stay until clicked, dismissed with the button or Escape, or the human
+ * takes another action. Everything else times out on its own: the AI's
+ * accessed cards hold while the pointer is over them, result banners don't,
+ * and the cards, Dismiss or Escape move on sooner. Reduced motion drops the
+ * animation, not the timing. The rest of the table stays usable throughout.
  */
 export function RunResult({ view }: { view: PlayerView }) {
   const head = useGameStore((s) => s.runBeats[0] ?? null);
   const advance = useGameStore((s) => s.advanceRunBeat);
+  const pause = useGameStore((s) => s.pauseRunBeat);
+  const resume = useGameStore((s) => s.resumeRunBeat);
   const reduceMotion = useReducedMotion() ?? false;
 
   useEffect(() => {
@@ -226,7 +246,14 @@ export function RunResult({ view }: { view: PlayerView }) {
     <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center">
       <AnimatePresence mode="wait">
         {head && (
-          <BeatFrame key={head.id} clickable={head.kind === "access"} onAdvance={advance} reduceMotion={reduceMotion}>
+          <BeatFrame
+            key={head.id}
+            clickable={head.kind === "access"}
+            onAdvance={advance}
+            onPointerEnter={() => pause(head.id)}
+            onPointerLeave={() => resume(head.id)}
+            reduceMotion={reduceMotion}
+          >
             {head.kind === "access" ? (
               <AccessBeatView view={view} beat={head} reduceMotion={reduceMotion} />
             ) : (

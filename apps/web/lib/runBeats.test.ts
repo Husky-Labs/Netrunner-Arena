@@ -1,7 +1,7 @@
 import type { CardCode } from "@netrunner/data";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessOutcomeText, runBeatsFromEvents, runResultText, type RunBeat } from "./runBeats";
+import { accessOutcomeText, runBeatDurationMs, runBeatsFromEvents, runResultText, type AccessedCard, type RunBeat } from "./runBeats";
 
 const A = "c-a" as InstanceId;
 const B = "c-b" as InstanceId;
@@ -34,7 +34,7 @@ describe("runBeatsFromEvents", () => {
       attackedServer: null,
     });
     expect(beats).toEqual([
-      { kind: "access", serverId: "rd", cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] },
+      { kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] },
       { kind: "result", serverId: "rd", byHuman: true, outcome: "successful", accessCount: 1, stoleAgenda: false, endedBy: null },
     ]);
   });
@@ -47,7 +47,7 @@ describe("runBeatsFromEvents", () => {
       humanSide: "corp",
       attackedServer: null,
     });
-    expect(beats[0]).toMatchObject({ cards: [{ cardId: A, outcome: { kind: "stolen", agendaPoints: 2 } }] });
+    expect(beats[0]).toMatchObject({ byHuman: false, cards: [{ cardId: A, outcome: { kind: "stolen", agendaPoints: 2 } }] });
     expect(beats[1]).toMatchObject({ kind: "result", byHuman: false, stoleAgenda: true });
   });
 
@@ -59,7 +59,7 @@ describe("runBeatsFromEvents", () => {
       humanSide: "runner",
       attackedServer: null,
     });
-    expect(beats).toEqual([{ kind: "access", serverId: "rd", cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] }]);
+    expect(beats).toEqual([{ kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] }]);
   });
 
   it("shows the AI Runner's pending trash decision as deciding", () => {
@@ -70,7 +70,7 @@ describe("runBeatsFromEvents", () => {
       humanSide: "corp",
       attackedServer: null,
     });
-    expect(beats).toEqual([{ kind: "access", serverId: "rd", cards: [{ cardId: B, code: "30055", outcome: { kind: "deciding" } }] }]);
+    expect(beats).toEqual([{ kind: "access", serverId: "rd", byHuman: false, cards: [{ cardId: B, code: "30055", outcome: { kind: "deciding" } }] }]);
   });
 
   it("turns a resolved trash decision into its own beat, reading the card from the view", () => {
@@ -81,7 +81,7 @@ describe("runBeatsFromEvents", () => {
       humanSide: "runner",
       attackedServer: RD,
     });
-    expect(beats[0]).toEqual({ kind: "access", serverId: "rd", cards: [{ cardId: B, code: "30055", outcome: { kind: "trashed" } }] });
+    expect(beats[0]).toEqual({ kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: B, code: "30055", outcome: { kind: "trashed" } }] });
     expect(beats[1]).toMatchObject({ kind: "result", outcome: "successful" });
   });
 
@@ -118,6 +118,29 @@ describe("runBeatsFromEvents", () => {
   it("produces nothing for events outside a run", () => {
     const events: GameEvent[] = [{ kind: "click-credit", side: "runner" }, { kind: "trashed", side: "corp", cardId: A, by: "runner" }];
     expect(runBeatsFromEvents({ events, action: null, viewAfter: viewWith(), humanSide: "runner", attackedServer: null })).toEqual([]);
+  });
+});
+
+describe("runBeatDurationMs", () => {
+  const cards = (count: number): AccessedCard[] =>
+    Array.from({ length: count }, (_, i) => ({ cardId: `c-${i}` as InstanceId, code: null, outcome: { kind: "left" } }));
+  const access = (byHuman: boolean, count: number): RunBeat => ({ kind: "access", serverId: RD, byHuman, cards: cards(count) });
+
+  it("waits for the human on their own accesses", () => {
+    expect(runBeatDurationMs(access(true, 1))).toBeNull();
+    expect(runBeatDurationMs(access(true, 5))).toBeNull();
+  });
+
+  it("times out the AI's accesses, longer for more cards", () => {
+    expect(runBeatDurationMs(access(false, 1))).toBe(1500);
+    expect(runBeatDurationMs(access(false, 3))).toBe(2500);
+    expect(runBeatDurationMs(access(false, 9))).toBe(3500);
+  });
+
+  it("times out every result banner", () => {
+    const result: RunBeat = { kind: "result", serverId: RD, byHuman: true, outcome: "successful", accessCount: 1, stoleAgenda: false, endedBy: null };
+    expect(runBeatDurationMs(result)).toBe(1600);
+    expect(runBeatDurationMs({ ...result, byHuman: false })).toBe(1600);
   });
 });
 
