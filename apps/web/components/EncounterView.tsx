@@ -93,7 +93,7 @@ function BreakerRow({
  * subroutines plus, for the Runner, every breaker that could act on it, each
  * with its own buttons. Nothing has to be found and clicked on the board
  * first, and a breaker that can't act says why (`encounterBreakers`).
- * Continue/Jack out live on the big turn button (`TurnControls`).
+ * Continue/Jack out live in `EncounterStage`'s footer.
  *
  * `encounterBreakers` reads the full `GameState`, not the view. That's safe:
  * it only runs mid-encounter, when the ice is rezzed and everything it reads

@@ -136,8 +136,6 @@ export default function Page() {
   // and bottom band are padded on the right so nothing slides underneath it.
   // Each half picks its own card size to fit what's in it (see ServerRow/
   // RigArea); everything else is sized from the window by `tableMetrics`.
-  // `[container-type:size]` on the halves lets the run's center stage size
-  // its ice to the half's height.
   //
   // `overflow-clip`, not `overflow-hidden`: the hand deliberately runs past
   // the bottom edge, and an `overflow: hidden` box is still a scroll
@@ -180,7 +178,7 @@ export default function Page() {
         <HandPeek view={humanView} side={opponentSide} />
       </div>
 
-      <section className={`relative min-h-0 px-3 py-1 [container-type:size] ${halfWash(opponentSide, "top")}`}>
+      <section className={`relative min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
         {humanSide === "runner" ? servers("down") : rig("down")}
         {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
       </section>
@@ -188,7 +186,7 @@ export default function Page() {
       <div className="midline mx-8" aria-hidden />
 
       <section
-        className={`relative min-h-0 py-1 pl-3 [container-type:size] ${halfWash(humanSide, "bottom")}`}
+        className={`relative min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
         style={{ paddingRight: controlsReserve }}
       >
         {humanSide === "runner" ? rig("up") : servers("up")}
@@ -219,7 +217,6 @@ export default function Page() {
         {!gameOver && (
           <TurnControls
             view={humanView}
-            actions={actions}
             humanSide={humanSide}
             isHumanTurn={isHumanTurn}
             showPrompt={showPrompt}
