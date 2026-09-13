@@ -14,8 +14,7 @@ function viewWith(partial: Partial<PlayerView> = {}): PlayerView {
 
 const runOnRd: GameEvent[] = [
   { kind: "run-initiated", serverId: "rd" },
-  { kind: "run-approached-server", serverId: "rd" },
-  { kind: "approached-server" },
+  { kind: "approached-server", serverId: "rd" },
   { kind: "breach-begins", serverId: "rd" },
 ];
 

@@ -2,12 +2,15 @@ import type { Effect } from "../effects/types.js";
 import type { InstanceId, ServerId } from "./ids.js";
 
 /**
- * Named phases, transcribed literally from CR §11.4 (Timing Structure of a
- * Run): Initiation -> Approach Ice -> Encounter Ice -> Movement -> Success
+ * Named phases, transcribed from CR §11.4 (Timing Structure of a Run):
+ * Initiation -> Approach Ice -> Encounter Ice -> Movement -> Success
  * -> Run Ends. "initiation" is transient — `startRun` resolves it in the
- * same call that creates the RunState, per spec §6.4.
+ * same call that creates the RunState, per spec §6.4. "approach-server" is
+ * the end of Movement once no ice is left: the Corp's last chance to rez
+ * cards in the server's root before the Runner approaches the server and
+ * "whenever the Runner approaches this server" triggers fire.
  */
-export type RunPhase = "initiation" | "approach-ice" | "encounter-ice" | "movement" | "success" | "run-ends";
+export type RunPhase = "initiation" | "approach-ice" | "encounter-ice" | "movement" | "approach-server" | "success" | "run-ends";
 
 export interface RunState {
   attackedServer: ServerId;
@@ -57,4 +60,6 @@ export interface BreachState {
   serverId: ServerId;
   rootQueue: InstanceId[];
   deckAccessesRemaining: number;
+  /** R&D/HQ cards already accessed in this breach, so each further access reaches a different card (the next one down in R&D, another random one in HQ). */
+  accessedFromDeck: InstanceId[];
 }

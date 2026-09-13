@@ -6,9 +6,9 @@ import type { CardScript } from "./types.js";
  * time each turn you trash a card you are accessing, gain 1 credit and
  * draw 1 card."
  *
- * `matchEvent: { by: "runner" }` distinguishes "you trash a card [during
- * access]" from the Corp's unrelated "trash 1 resource" basic action, which
- * emits the same `trashed` event kind with `by: "corp"` instead.
+ * `whileAccessing` is only set on the `trashed` events a breach emits, so
+ * the Runner trashing their own cards (Fermenter, Mayfly) and the Corp's
+ * "trash 1 resource" basic action don't count.
  */
 const rene: CardScript = {
   code: asCardCode("30001"),
@@ -17,7 +17,7 @@ const rene: CardScript = {
       window: "trashed",
       side: "runner",
       once: "turn",
-      matchEvent: { by: "runner" },
+      matchEvent: { by: "runner", whileAccessing: true },
       effect: {
         kind: "sequence",
         effects: [

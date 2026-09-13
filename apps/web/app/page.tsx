@@ -1,7 +1,7 @@
 "use client";
 
 import { decidingSide, explainCardUnavailable, legalActions, view, type Side } from "@netrunner/engine";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, globalActions, legalCardIds, promptActions } from "../lib/actionMatch";
 import { useGameStore } from "../lib/store";
 import { tableCssVars, tableMetrics } from "../lib/tableLayout";
@@ -36,6 +36,8 @@ function halfWash(side: Side, edge: "top" | "bottom"): string {
 
 export default function Page() {
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Once the game is over: whether the result has been put aside to look over the final table.
+  const [reviewingTable, setReviewingTable] = useState(false);
   const phase = useGameStore((s) => s.phase);
   const gameState = useGameStore((s) => s.gameState);
   const humanSide = useGameStore((s) => s.humanSide);
@@ -51,6 +53,7 @@ export default function Page() {
   const goHome = useGameStore((s) => s.goHome);
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
   const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
+  const runBeatsShowing = useGameStore((s) => s.runBeats.length > 0);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -67,19 +70,20 @@ export default function Page() {
     () => (gameState && selectedCardId ? explainCardUnavailable(gameState, humanSide, selectedCardId) : null),
     [gameState, humanSide, selectedCardId]
   );
+  const gameOver = phase === "gameover";
+  useEffect(() => {
+    if (!gameOver) setReviewingTable(false);
+  }, [gameOver]);
 
   if (phase === "home" || !gameState || !humanView) {
     return <HomeScreen />;
   }
 
-  if (phase === "gameover") {
-    return <GameOverScreen state={gameState} seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty}`} />;
-  }
-
   const isHumanTurn = decidingSide(gameState) === humanSide;
-  const showPrompt = humanView.pendingPrompt !== null && humanView.pendingPrompt.player === humanSide;
+  const showPrompt = !gameOver && humanView.pendingPrompt !== null && humanView.pendingPrompt.player === humanSide;
   const showAccessPanel = showPrompt && humanView.pendingPrompt?.kind === "access-trash-decision";
-  const showEncounter = humanView.run !== null && isHumanTurn && !showPrompt;
+  const showEncounter = !gameOver && humanView.run !== null && isHumanTurn && !showPrompt;
+  const menuOpen = !showPrompt && !showEncounter && selectedCardId !== null;
   const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
   const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
   const opponentSide: Side = humanSide === "corp" ? "runner" : "corp";
@@ -125,6 +129,10 @@ export default function Page() {
   // container that focus changes and scroll-into-view can scroll — which
   // happened after a run ended, shoving the whole table up by the hand's
   // hidden height with no way for the player to scroll it back.
+  //
+  // When the game ends the table stays: the last run's outcome plays out,
+  // then the result comes up over it, and it can be put aside to look over
+  // the final board and the history.
   return (
     <main
       ref={tableRef}
@@ -136,9 +144,14 @@ export default function Page() {
         } as CSSProperties
       }
     >
-      <div className="relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
-        <PlayerAvatar view={humanView} side={opponentSide} />
-        <div className="flex items-start gap-3">
+      {/* Click-through except for its contents: the band spans the full width
+          above the selected card's menu, and its empty middle used to swallow
+          clicks on that menu's Close button. */}
+      <div className="pointer-events-none relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
+        <div className="pointer-events-auto">
+          <PlayerAvatar view={humanView} side={opponentSide} />
+        </div>
+        <div className="pointer-events-auto flex items-start gap-3">
           {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
@@ -188,23 +201,25 @@ export default function Page() {
 
       <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
         {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
-        <TurnControls
-          view={humanView}
-          actions={actions}
-          humanSide={humanSide}
-          isHumanTurn={isHumanTurn}
-          showPrompt={showPrompt}
-          showEncounter={showEncounter}
-          basicActions={basicActions}
-          canEndTurn={canEndTurn}
-        />
+        {!gameOver && (
+          <TurnControls
+            view={humanView}
+            actions={actions}
+            humanSide={humanSide}
+            isHumanTurn={isHumanTurn}
+            showPrompt={showPrompt}
+            showEncounter={showEncounter}
+            basicActions={basicActions}
+            canEndTurn={canEndTurn}
+          />
+        )}
       </div>
 
-      <RunPathOverlay attackedServer={humanView.run?.attackedServer ?? null} />
+      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
       <RunResult view={humanView} />
-      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} />
+      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
 
@@ -216,7 +231,7 @@ export default function Page() {
           is interactive. See ActionMenu's own comment for the placements that
           were tried and abandoned. The dim lifts while one of its buttons is
           previewing its target, so the reticle's card shows at full brightness. */}
-      {!showPrompt && !showEncounter && selectedCardId && (
+      {menuOpen && selectedCardId && (
         <div
           className={`pointer-events-none fixed inset-0 z-20 flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
         >
@@ -240,8 +255,9 @@ export default function Page() {
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
           <div className="flex max-w-sm flex-col gap-3 rounded-lg border border-accent bg-panel p-4 text-sm">
             <p>
-              The Corp's rezzed ice on this server deals at least <strong>{runConfirm.damage}</strong> damage — at or above your
-              current grip size. This run could flatline you.
+              The Corp's rezzed ice on this server can deal <strong>{runConfirm.damage}</strong> damage that none of your icebreakers
+              can break — more than the {runConfirm.gripSize} card{runConfirm.gripSize === 1 ? "" : "s"} in your grip. This run could
+              flatline you.
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" className="focus-ring rounded border border-line px-3 py-1 text-xs" onClick={cancelPendingRun}>
@@ -253,6 +269,24 @@ export default function Page() {
             </div>
           </div>
         </div>
+      )}
+
+      {gameOver && !reviewingTable && !runBeatsShowing && (
+        <GameOverScreen
+          state={gameState}
+          log={log}
+          seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty}`}
+          onReview={() => setReviewingTable(true)}
+        />
+      )}
+      {gameOver && reviewingTable && (
+        <button
+          type="button"
+          className="focus-ring fixed left-1/2 top-3 z-[90] -translate-x-1/2 rounded-full border border-accent bg-panel px-4 py-2 text-sm font-semibold text-accent shadow-lg hover:bg-accent/15"
+          onClick={() => setReviewingTable(false)}
+        >
+          Game over · show the result
+        </button>
       )}
     </main>
   );

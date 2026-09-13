@@ -4,7 +4,7 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 import { updateCard } from "../state/zones.js";
-import { resolveEffect } from "./resolve.js";
+import { evaluateCondition, resolveEffect } from "./resolve.js";
 
 /**
  * Cards currently active for `side` (spec §6.6/CR §4.3.5 — hand/deck/discard
@@ -71,12 +71,14 @@ export function fireTriggers(state: GameState, newEvents: readonly GameEvent[]):
           const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
           const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
           const eventAccessCount = typeof event["accessCount"] === "number" ? event["accessCount"] : undefined;
-          const result = resolveEffect(current, trigger.effect, {
+          const context = {
             selfId: cardId,
             ...(eventCardId ? { eventCardId } : {}),
             ...(eventServerId ? { eventServerId } : {}),
             ...(eventAccessCount !== undefined ? { eventAccessCount } : {}),
-          });
+          };
+          if (trigger.condition && !evaluateCondition(current, trigger.condition, context)) continue;
+          const result = resolveEffect(current, trigger.effect, context);
           current = result.state;
           allEvents.push(...result.events);
           queue.push(...result.events);

@@ -8,12 +8,13 @@ import type { CardScript } from "./types.js";
  *
  * "You can advance this asset" is opted into via `canBeAdvanced` (CR
  * §5.2.6f: only agendas are advanceable by default — see actions/misc.ts's
- * `canAdvance`).
+ * `canAdvance`). Accessing it from HQ, R&D or Archives does nothing.
  */
 const urticaCipher: CardScript = {
   code: asCardCode("30045"),
   canBeAdvanced: true,
   onAccess: { kind: "netDamagePerSelfAdvancementCounter", base: 2 },
+  onAccessOnlyWhileInstalled: true,
 };
 
 export default urticaCipher;

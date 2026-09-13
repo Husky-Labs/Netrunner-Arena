@@ -33,7 +33,9 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
     return () => clearTimeout(timer);
   }, [reveal]);
 
-  const card = reveal && shownSeq === reveal.seq && !runResultShowing ? view.cards[reveal.cardId] : undefined;
+  // Not during a run: the run panel already shows the ice the AI rezzes, and
+  // a big card in the middle would cover the rig just as the Runner decides.
+  const card = reveal && shownSeq === reveal.seq && !runResultShowing && view.run === null ? view.cards[reveal.cardId] : undefined;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[35] flex items-center justify-center">

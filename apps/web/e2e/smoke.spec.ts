@@ -74,6 +74,22 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await expect(page.getByRole("button", { name: "Face-down card" }).first()).toBeVisible();
 });
 
+test("a selected card's menu closes from its Close button", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByPlaceholder("random").fill("1");
+  await page.getByRole("button", { name: "New game" }).click();
+  await expect(page.getByText("Choose an action")).toBeVisible();
+
+  // The last card in the fan is the top one, so no neighbor overlaps its center.
+  await page.getByTestId("hand").getByRole("button").last().click();
+  const close = page.getByRole("button", { name: "Close" });
+  await expect(close).toBeVisible();
+  // Playwright refuses to click an element another one covers — the full-width top band once did.
+  await close.click();
+  await expect(close).not.toBeVisible();
+});
+
 test("home screen renders and offers the core new-game controls", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "corp", exact: true })).toBeVisible();

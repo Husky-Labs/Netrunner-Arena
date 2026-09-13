@@ -1,4 +1,5 @@
-import { ownerOfZone, type CardInstance, type ZoneRef } from "./card.js";
+import { getCard } from "@netrunner/data";
+import { emptyCounters, ownerOfZone, type CardInstance, type ZoneRef } from "./card.js";
 import type { GameState } from "./game.js";
 import type { InstanceId } from "./ids.js";
 import { newCentralServer, newRemoteServer, type Server } from "./server.js";
@@ -93,14 +94,21 @@ export function withServer(state: GameState, serverId: ServerId, update: (s: Ser
   };
 }
 
-/** Creates a new remote server and returns its id alongside the updated state. */
+/**
+ * Creates a new remote server and returns its id alongside the updated
+ * state. It takes the lowest number no existing remote uses, so a destroyed
+ * remote's number is reused rather than the only remote on the table being
+ * "Remote 2".
+ */
 export function createRemoteServer(state: GameState): { state: GameState; remoteId: RemoteId } {
-  const remoteId: RemoteId = `remote-${state.corp.nextRemoteSeq}`;
+  let n = 0;
+  while (state.corp.servers[`remote-${n}` as RemoteId]) n++;
+  const remoteId: RemoteId = `remote-${n}`;
   const nextState: GameState = {
     ...state,
     corp: {
       ...state.corp,
-      nextRemoteSeq: state.corp.nextRemoteSeq + 1,
+      nextRemoteSeq: Math.max(state.corp.nextRemoteSeq, n + 1),
       servers: { ...state.corp.servers, [remoteId]: newRemoteServer(remoteId) },
     },
   };
@@ -121,6 +129,23 @@ export function destroyEmptyRemoteIfNeeded(state: GameState, serverId: ServerId)
 const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
 
 /**
+ * Programs use memory while they're in the rig. Accounting for it here,
+ * on every move in or out, frees a program's memory however it leaves
+ * (trashed, a self-trashing ability, Mayfly) and charges it however it
+ * arrives (the install action, Mutual Favor, Pantograph).
+ */
+function adjustMemoryUsed(state: GameState, card: CardInstance, oldZone: ZoneRef, newZone: ZoneRef): GameState {
+  const entering = oldZone.kind !== "rig-program" && newZone.kind === "rig-program";
+  const leaving = oldZone.kind === "rig-program" && newZone.kind !== "rig-program";
+  if (!entering && !leaving) return state;
+  const def = getCard(card.code);
+  const memoryCost = def.typeCode === "program" ? (def.memoryCost ?? 0) : 0;
+  if (memoryCost === 0) return state;
+  const used = Math.max(0, state.runner.memoryUnits.used + (entering ? memoryCost : -memoryCost));
+  return { ...state, runner: { ...state.runner, memoryUnits: { ...state.runner.memoryUnits, used } } };
+}
+
+/**
  * Moves a card instance to a new zone, removing it from its current zone
  * array and appending it to the new one (at the end — callers needing a
  * specific position, e.g. outermost ice, must reorder afterward).
@@ -130,6 +155,10 @@ const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program"
  * `hosted` list; if `id` itself hosts other cards and is leaving an
  * installed zone, each hosted child is trashed too (e.g. "if the host ice
  * is uninstalled, this program is trashed" — Botulus, Tranquilizer).
+ *
+ * A card leaving the board also loses its counters, rezzed status and
+ * flags, so nothing follows it to a discard pile or into a later install.
+ * Effects that still need its counters read `EffectContext.lastKnownCounters`.
  */
 export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): GameState {
   const card = state.cards[id];
@@ -166,6 +195,14 @@ export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): Ga
       next = moveCard(next, hostedId, ownerHeap);
     }
   }
+  if (leavingBoard) {
+    const moved = next.cards[id]!;
+    next = {
+      ...next,
+      cards: { ...next.cards, [id]: { ...moved, counters: emptyCounters(), rezzed: false, flags: {}, hostedOn: null, hosted: [] } },
+    };
+  }
+  next = adjustMemoryUsed(next, card, oldZone, newZone);
 
   if (oldZone.kind === "server-ice" || oldZone.kind === "server-root") {
     next = destroyEmptyRemoteIfNeeded(next, oldZone.serverId);

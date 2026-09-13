@@ -48,6 +48,15 @@ function legalRunActions(state: GameState, side: Side): Action[] {
     }
   }
 
+  // The Runner is about to approach the server: the Corp may rez cards in
+  // its root, then no-rez lets the Runner in.
+  if (run.phase === "approach-server" && side === "corp") {
+    for (const cardId of state.corp.servers[run.attackedServer]?.root ?? []) {
+      if (!canRez(state, cardId)) actions.push({ type: "rez", cardId });
+    }
+    actions.push({ type: "no-rez" });
+  }
+
   if (run.phase === "encounter-ice" && side === "runner") {
     const iceId = currentEncounterIce(state);
     if (iceId) {

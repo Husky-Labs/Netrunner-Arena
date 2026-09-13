@@ -18,10 +18,14 @@ export type Condition =
   | { kind: "selfAdvancementCounterAtLeast"; amount: number }
   /** True if the *source* card (an installed piece of ice) is protecting a remote server — e.g. Palisade's "+2 strength while protecting a remote server". */
   | { kind: "selfProtectingRemote" }
-  /** True if there's an active run whose target is the server the *source* card (ice or root) is installed in — e.g. "whenever the Runner approaches this server" (Manegarm Skunkworks, Anoetic Void), paired with the `run-approached-server` event window. */
+  /** True if there's an active run whose target is the server the *source* card (ice or root) is installed in — e.g. "whenever the Runner approaches this server" (Manegarm Skunkworks, Anoetic Void), paired with the `approached-server` event window. */
   | { kind: "selfServerIsRunTarget" }
   /** True if the triggering event's server (`EffectContext.eventServerId`) matches the server the *source* card is installed in — e.g. Malapert Data Vault: "whenever you score an agenda from the root of THIS SERVER". */
   | { kind: "selfServerEqualsEventServer" }
+  /** True if the *source* card used a break ability this turn — e.g. Mayfly, which is trashed when a run it broke subroutines in ends. */
+  | { kind: "selfUsedBreakAbilityThisTurn" }
+  /** Reads `EffectContext.eventAccessCount` — e.g. Zahya Sadeghi only spends her once-per-turn gain on a run that accessed something. */
+  | { kind: "eventAccessCountAtLeast"; amount: number }
   | { kind: "not"; condition: Condition };
 
 /**
@@ -62,7 +66,7 @@ export type Effect =
   | { kind: "moveRandomCardArchivesToHQ" }
   /** Places `amount` advancement counters on a random eligible installed Corp card — e.g. Seamless Launch ("1 installed card you did not install this turn"). Same random-target caveat. */
   | { kind: "advanceRandomEligibleCard"; amount: number; excludeInstalledThisTurn?: boolean }
-  /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives face-up, matching CR's general trash default (facedown is the hand-size-discard special case only). */
+  /** The Corp trashing its own card(s) from HQ (e.g. Hansei Review) — goes to Archives facedown, since the Runner never saw the card. Never picks the source card itself (EffectContext.selfId). */
   | { kind: "trashRandomFromHQ"; count: number }
   /** Moves `count` random cards from HQ to R&D, then shuffles R&D (e.g. Sprint) — random selection stands in for the Corp's real choice of which cards. */
   | { kind: "shuffleRandomFromHQIntoRD"; count: number }
@@ -107,27 +111,31 @@ export type Effect =
   | { kind: "choice"; side: Side; options: readonly { id: string; label: string; effect: Effect }[] }
   /**
    * "You may install 1 [eligible type] card from your grip" with no click
-   * or credit cost (e.g. Pantograph) — a real choice among whichever grip
-   * cards are currently eligible (dynamically computed at resolution time,
-   * unlike `choice`'s static option list), or "decline". Trojan cards are
-   * excluded from eligibility: installing one also needs a host-ice choice,
-   * a second layer of decision this effect doesn't build (see
+   * cost (e.g. Pantograph) — the card's install cost is still paid. A real
+   * choice among whichever grip cards are currently eligible and
+   * affordable (dynamically computed at resolution time, unlike `choice`'s
+   * static option list), or "decline". Trojan cards are excluded from
+   * eligibility: installing one also needs a host-ice choice, a second
+   * layer of decision this effect doesn't build (see
    * docs/RULES_QUESTIONS.md). No-ops (no prompt) if nothing is eligible.
    */
-  | { kind: "installFreeFromGrip"; side: Side; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
-  /** Internal continuation used by `installFreeFromGrip`'s own generated choice options — not meant to appear in card scripts directly. */
-  | { kind: "installFreeGripCard"; cardId: InstanceId }
+  | { kind: "installFromGrip"; side: Side; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
+  /** Internal continuation used by `installFromGrip`'s own generated choice options — not meant to appear in card scripts directly. */
+  | { kind: "installGripCard"; cardId: InstanceId }
   /**
    * Mutual Favor: "Search your stack for 1 icebreaker and reveal it
    * (shuffle after). If you made a successful run this turn, you may
-   * install that program. If you do not, add it to your grip." Which
-   * icebreaker, if several are in the stack, is randomized (see
-   * docs/RULES_QUESTIONS.md's "which of several symmetric targets"
-   * stopgap) — the "may" install is treated as always happening when
-   * eligible, consistent with the "may [beneficial]" precedent. No-ops if
-   * the stack has no icebreaker.
+   * install that program. If you do not, add it to your grip." The Runner
+   * picks which icebreaker (one option per distinct card), then — if they
+   * made a successful run and can pay for it and fit it — whether to
+   * install it, paying its install cost, or add it to the grip. The stack
+   * is shuffled either way.
    */
-  | { kind: "searchStackForIcebreakerAndMaybeInstall" }
+  | { kind: "searchStackForIcebreaker" }
+  /** Internal continuations of `searchStackForIcebreaker` — not meant to appear in card scripts directly. */
+  | { kind: "revealStackIcebreaker"; cardId: InstanceId }
+  | { kind: "installStackCard"; cardId: InstanceId }
+  | { kind: "addStackCardToGrip"; cardId: InstanceId }
   /**
    * Initiates a run as part of resolving a card's own effect (e.g. Jailbreak
    * "Run HQ or R&D", Red Team's click ability, Conduit's "Run R&D") —

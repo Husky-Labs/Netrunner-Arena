@@ -51,7 +51,9 @@ export function startBreach(state: GameState, serverId: ServerId): { state: Game
   if (serverId === "archives") {
     if (next.corp.archivesFaceDown.length > 0) {
       const cards = { ...next.cards };
-      for (const id of next.corp.archivesFaceDown) cards[id] = { ...cards[id]!, facedown: false };
+      for (const id of next.corp.archivesFaceDown) {
+        cards[id] = { ...cards[id]!, facedown: false, zone: { kind: "archives", faceup: true } };
+      }
       next = {
         ...next,
         cards,
@@ -77,7 +79,7 @@ export function startBreach(state: GameState, serverId: ServerId): { state: Game
 
   const rootQueue =
     serverId === "archives" ? [...server.root, ...next.corp.archivesFaceUp] : [...server.root];
-  const breach: BreachState = { serverId, rootQueue, deckAccessesRemaining };
+  const breach: BreachState = { serverId, rootQueue, deckAccessesRemaining, accessedFromDeck: [] };
   next = { ...next, run: next.run ? { ...next.run, breach } : next.run };
   events.push({ kind: "breach-begins", serverId });
   return continueBreach(next, events);
@@ -90,12 +92,15 @@ function pickNextCandidate(state: GameState, breach: BreachState): { state: Game
   if (breach.deckAccessesRemaining <= 0) return null;
 
   if (breach.serverId === "rd") {
-    const top = state.corp.rd[0];
-    if (top === undefined) return null;
-    return { state, cardId: top };
+    // CR §11.5: R&D is accessed from the top down. A card accessed earlier
+    // in this breach that's still sitting in R&D is skipped, so the next
+    // access reaches the card below it.
+    const next = state.corp.rd.find((id) => !breach.accessedFromDeck.includes(id));
+    return next === undefined ? null : { state, cardId: next };
   }
   if (breach.serverId === "hq") {
-    const hand = state.corp.hq;
+    // Random cards from HQ, never the same card twice in one breach.
+    const hand = state.corp.hq.filter((id) => !breach.accessedFromDeck.includes(id));
     if (hand.length === 0) return null;
     const draw = nextInt(state.rng, hand.length);
     return { state: { ...state, rng: draw.state }, cardId: hand[draw.value]! };
@@ -124,7 +129,11 @@ export function continueBreach(state: GameState, events: GameEvent[] = []): { st
     const fromRoot = breach.rootQueue.includes(candidate.cardId);
     const nextBreach: BreachState = fromRoot
       ? { ...breach, rootQueue: breach.rootQueue.filter((id) => id !== candidate.cardId) }
-      : { ...breach, deckAccessesRemaining: breach.deckAccessesRemaining - 1 };
+      : {
+          ...breach,
+          deckAccessesRemaining: breach.deckAccessesRemaining - 1,
+          accessedFromDeck: [...breach.accessedFromDeck, candidate.cardId],
+        };
     current = { ...current, run: current.run ? { ...current.run, breach: nextBreach } : current.run };
 
     const result = accessCard(current, candidate.cardId);
@@ -150,8 +159,10 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
 
   // Traps fire on access regardless of rez/facedown status — accessing
   // reveals the card either way (spec §7.3's example is Urtica Cipher).
-  const onAccess = getCardScript(card.code)?.onAccess;
-  if (onAccess) {
+  // Some only fire "while it is installed", not from HQ, R&D or Archives.
+  const script = getCardScript(card.code);
+  const onAccess = script?.onAccess;
+  if (onAccess && (!script.onAccessOnlyWhileInstalled || card.zone.kind === "server-root")) {
     const result = resolveEffect(withCount, onAccess, { selfId: cardId });
     events.push(...result.events);
     const next = result.state;
@@ -187,7 +198,9 @@ function accessCardEffects(
 
   const trashCost = "trashCost" in def ? def.trashCost : null;
   const options: string[] = [];
-  const trashAllowed = !state.run?.cannotStealOrTrashThisRun;
+  // A card already in Archives has nowhere further to be trashed to.
+  const alreadyTrashed = state.cards[cardId]?.zone.kind === "archives";
+  const trashAllowed = !state.run?.cannotStealOrTrashThisRun && !alreadyTrashed;
   // CR 7.2.5: the basic trash ability requires actually being able to pay
   // the full cost — offering it unconditionally let a Runner short on
   // credits choose "trash" anyway and go negative (`resolveAccessTrashDecision`
@@ -233,19 +246,21 @@ export function resolveAccessTrashDecision(
 ): { state: GameState; events: GameEvent[] } {
   const events: GameEvent[] = [];
   let next: GameState = { ...state, pendingPrompt: null };
+  // `whileAccessing` tells "you trash a card you are accessing" (René
+  // "Loup" Arcemont) apart from the Runner trashing their own cards.
   if (optionId === "trash") {
     const card = next.cards[cardId]!;
     const def = getCard(card.code);
     const trashCost = "trashCost" in def ? (def.trashCost ?? 0) : 0;
     next = { ...next, runner: { ...next.runner, credits: next.runner.credits - trashCost } };
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
-    events.push({ kind: "trashed", side: "corp", cardId, by: "runner" });
+    events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
   } else if (optionId === "trash-via-carnivore") {
     const carnivoreId = findUsableCarnivore(next)!;
     next = trashRandomFromGrip(next, 2);
     next = { ...next, cards: { ...next.cards, [carnivoreId]: { ...next.cards[carnivoreId]!, flags: { ...next.cards[carnivoreId]!.flags, usedCarnivoreThisTurn: true } } } };
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
-    events.push({ kind: "trashed", side: "corp", cardId, by: "runner" });
+    events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
   }
   return continueBreach(next, events);
 }

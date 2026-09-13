@@ -1,4 +1,4 @@
-import { apply, nextRandom, view, type Action, type GameState, type RngState, type Side } from "@netrunner/engine";
+import { apply, nextRandom, view, type Action, type ApplyResult, type GameState, type RngState, type Side } from "@netrunner/engine";
 import { evaluate, evaluateSimple } from "./eval.js";
 import type { Difficulty } from "./types.js";
 
@@ -9,6 +9,9 @@ const SCORE_EPSILON = 1e-6;
 /** Spec §9.1: "hard cap 2s then fall back to the greedy choice." Scoring stops early past this and just keeps the best candidate found so far. */
 const HARD_CAP_MS = 2000;
 
+/** An extra term a side's policy adds to one candidate's score, given that candidate already applied — for payoffs a 1-ply evaluation can't see, like a run's. */
+export type ScoreBonus = (action: Action, result: ApplyResult) => number;
+
 /**
  * Scores one candidate action via 1-ply lookahead (spec §9.3): apply it to
  * the real state (legitimate — it's the bot's own action, and the engine is
@@ -16,7 +19,7 @@ const HARD_CAP_MS = 2000;
  * This is the entire "don't cheat" boundary: nothing here ever reads a raw
  * `GameState` field for scoring purposes, only `view(...)` output.
  */
-function scoreAction(state: GameState, side: Side, action: Action, difficulty: Difficulty): number {
+function scoreAction(state: GameState, side: Side, action: Action, difficulty: Difficulty, bonus: ScoreBonus | undefined): number {
   const result = apply(state, action);
   // Defensive (spec §9.1: "a bot returning an illegal action is a crash, not
   // a warning") — legalActions() should never hand us something apply()
@@ -24,7 +27,8 @@ function scoreAction(state: GameState, side: Side, action: Action, difficulty: D
   // single bad candidate can't crash the whole decision.
   if (result.error) return -Infinity;
   const nextView = view(result.state, side);
-  return difficulty === "easy" ? evaluateSimple(nextView, side) : evaluate(nextView, side);
+  const score = difficulty === "easy" ? evaluateSimple(nextView, side) : evaluate(nextView, side);
+  return bonus ? score + bonus(action, result) : score;
 }
 
 /**
@@ -37,7 +41,8 @@ export function chooseAction(
   side: Side,
   actions: readonly Action[],
   difficulty: Difficulty,
-  botRng: RngState
+  botRng: RngState,
+  bonus?: ScoreBonus
 ): { action: Action; botRng: RngState } {
   if (actions.length === 0) throw new Error("chooseAction: no legal actions to choose from");
   if (actions.length === 1) return { action: actions[0]!, botRng };
@@ -47,7 +52,7 @@ export function chooseAction(
   const scored: { action: Action; score: number }[] = [];
   for (const action of actions) {
     if (Date.now() > deadline) break; // fall back to the greedy choice found so far
-    const score = scoreAction(state, side, action, difficulty);
+    const score = scoreAction(state, side, action, difficulty, bonus);
     if (score > bestScore) bestScore = score;
     scored.push({ action, score });
   }

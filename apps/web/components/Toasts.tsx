@@ -41,6 +41,8 @@ let nextToastId = 0;
  * appended after that count.
  */
 function actorSide(entry: LogEntry): Side {
+  // A `trashed` event's `side` is whose card it was; `by` is who did it.
+  if (typeof entry.event.by === "string") return entry.event.by as Side;
   return typeof entry.event.side === "string" ? (entry.event.side as Side) : entry.side;
 }
 export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEntry[]; humanSide: Side }) {

@@ -98,9 +98,11 @@ helpers) now calls instead of reimplementing.
   caching; offline-after-first-load for images specifically is not yet
   true (the text-fallback path, which *is* what makes the app "fully
   playable with zero images loaded," works regardless).
-- **Game-over screen has no "rematch with same decks" or full action-log
-  export** — only a seed/side/difficulty summary string, copyable by hand
-  (spec §10.4 asks for both).
+- **Game over has no full action-log export** — the result (with how the
+  game was won) comes up over the final table after the last run's outcome
+  has played, with Rematch (same side, difficulty and seed), Review the
+  table, and New game, plus a seed/side/difficulty string copyable by hand.
+  Spec §10.4 also asks for the log export.
 - **No formal accessibility audit** — focus rings and non-color-coded state
   (rezzed/unrezzed, broken/unbroken) are in place by construction, but
   spec §10.5's full checklist (complete keyboard-only playthrough,
@@ -325,11 +327,58 @@ across the card's art (`CardTokens`, with the list and labels from
 - The card's accessible name includes its tokens ("Leech, 1 virus counter").
 
 Not covered: hosted cards (e.g. Botulus on a piece of ice) aren't drawn on
-the board at all yet, so their counters don't show; and there's no score
-area, so agenda counters on scored agendas have nowhere to appear.
+the board at all yet, so their counters don't show; and the score area is a
+list of names by the avatar, so agenda counters on scored agendas still
+have nowhere to appear.
 
 Not yet done: animated stat changes (credits, tags, damage) on the avatars,
 and moving `Toasts`/`AiReveal` onto the same queue.
+
+## Fixes from the 2026-09-12 QA pass
+
+Five games were played through the UI and 42 bugs logged; these are the
+UI-side fixes (engine and AI fixes are in docs/RULES_QUESTIONS.md,
+docs/CARD_STATUS.md and docs/AI_STATUS.md).
+
+- **Game over** (`GameOverScreen`, `app/page.tsx`): comes up over the final
+  table once the last run's outcome has played, says how the game was won
+  (including a flatline), and offers Rematch, Review the table and New game.
+- **End Turn** (`TurnControls`) takes a second click to confirm, since it
+  sits where Continue sits during a run and spends every remaining click.
+- **Run results** (`RunResult`): only the accessed cards and the Dismiss
+  button take clicks, and nothing does while a beat fades out, so Run
+  buttons under a result banner work. Dismiss fades out with the beat.
+- **Runs:** the big button reads "Continue to the next ice" or "to the
+  server" as appropriate. The Corp's rez choices (the approached ice, or
+  cards in the server's root as the Runner approaches it) are buttons with
+  costs in the run panel, with "Let them in" as the big button in the new
+  approach-server window. The AI's card reveal stays hidden during a run,
+  where it covered the rig.
+- **Run panel:** "Break or weaken this ice" replaces "Your breakers", and a
+  card that only lowers the ice's strength (Leech) no longer shows a
+  strength of its own.
+- **Card menu** (`ActionMenu`): actions come before the card image, so all
+  five install destinations are visible; install and play buttons show what
+  they cost ("free" for most Corp installs); hover zoom no longer shows a
+  second copy of the card whose menu is open.
+- **Labels and log** (`lib/labels.ts`): "Gain 1 credit" and "N clicks"
+  instead of raw tokens; break buttons show discounted costs; rez buttons
+  show rez costs; "Runner trashed Spin Doctor", "Corp shuffled 2 cards into
+  R&D", "Damage trashed Leech from the grip"; an AI choice is logged and
+  toasted ("Corp chose: …"). Log turn numbers follow `turn-begins` events
+  within a batch instead of stamping it with the turn it ended in.
+- **Card text** (`CardText`): "9[credit]" reads "9c".
+- **Prompts** (`PromptBar`): headed "Funhouse: choose one" instead of the
+  internal prompt kind.
+- **Score area** (`PlayerAvatar`): scored and stolen agendas listed by name
+  and points beside each avatar; hover one to see the card.
+- **Purge** is only offered once there's a virus counter on the table.
+- **Lethal-run warning:** only when known damage is more than the grip, and
+  ignoring ice one of the Runner's icebreakers can break.
+- **Default deck** (`lib/deck.ts`) respects deck limits (one Luminal
+  Transubstantiation).
+- **Remote numbering:** a new remote takes the lowest free number, so the
+  only remote is never "Remote 2".
 
 ## Verification performed
 

@@ -1,3 +1,4 @@
+import { getCard } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
@@ -10,6 +11,11 @@ function toCorpTurn(state: ReturnType<typeof fastForwardToRunnerTurn>) {
     s = s.pendingPrompt ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state : apply(s, { type: "click-credit" }).state;
   }
   return s;
+}
+
+function printedCost(code: string): number {
+  const def = getCard(code as never);
+  return "cost" in def ? (def.cost ?? 0) : 0;
 }
 
 describe("30023 Pantograph", () => {
@@ -34,7 +40,7 @@ describe("30023 Pantograph", () => {
     expect(result.state.runner.credits).toBe(creditsBefore + 1);
   });
 
-  it("offers a real choice of which grip card to install for free after scoring", () => {
+  it("offers a real choice of which grip card to install after scoring, paying its install cost", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state, cardId } = putInHand(base, "runner", "30023");
     let s = apply(state, { type: "click-install", cardId }).state;
@@ -51,7 +57,22 @@ describe("30023 Pantograph", () => {
     const installed = apply(result.state, { type: "resolve-prompt", optionId: withProgram.cardId });
     expect(installed.error).toBeUndefined();
     expect(installed.state.runner.rig.programs).toContain(withProgram.cardId);
-    expect(installed.state.runner.credits).toBe(result.state.runner.credits); // free — no cost paid
+    expect(installed.state.runner.credits).toBe(result.state.runner.credits - printedCost("30008"));
+  });
+
+  it("doesn't offer a grip card the Runner can't pay for", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    const { state, cardId } = putInHand(base, "runner", "30023");
+    let s = apply(state, { type: "click-install", cardId }).state;
+    const carmen = putInHand(s, "runner", "30015"); // Carmen
+    expect(printedCost("30015")).toBeGreaterThan(1);
+    s = toCorpTurn(carmen.state);
+    s = { ...s, runner: { ...s.runner, credits: 0, grip: [carmen.cardId] } };
+    const { state: prepared, cardId: agendaId } = installAndPrepareToScore(s, "30067");
+    const result = apply(prepared, { type: "score", cardId: agendaId });
+    expect(result.error).toBeUndefined();
+    expect(result.state.runner.credits).toBe(1); // Pantograph's credit, not enough for Carmen
+    expect(result.state.pendingPrompt).toBeNull();
   });
 
   it("can be declined, leaving the grip untouched", () => {

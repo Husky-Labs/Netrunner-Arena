@@ -4,7 +4,7 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, maxHandSize } from "../state/player.js";
 import type { Prompt } from "../state/prompt.js";
-import { runRunPhaseStep } from "./run.js";
+import { runRunPhaseStep, type RunStep } from "./run.js";
 
 /**
  * Clears every card's `flags` at the start of each turn — the only thing
@@ -148,12 +148,24 @@ export function advance(state: GameState): { state: GameState; events: GameEvent
   // phases indefinitely without a player action or a prompt intervening.
   for (let i = 0; i < 10_000; i++) {
     if (current.winner !== null || current.pendingPrompt !== null) break;
-    const step = current.run ? runRunPhaseStep(current) : runPhaseStep(current);
+    const step: RunStep | null = current.run ? runRunPhaseStep(current) : runPhaseStep(current);
     if (step === null) break;
-    current = step.state;
+    // Checked after every step, so a winning steal ends the game before the
+    // run wraps up and the turn passes to the Corp.
+    current = checkWinConditions(step.state);
     events.push(...step.events);
+    if (step.yieldToTriggers) break;
   }
   return { state: current, events };
+}
+
+const AGENDA_POINTS_TO_WIN = 7;
+
+export function checkWinConditions(state: GameState): GameState {
+  if (state.winner !== null) return state;
+  if (state.corp.agendaPoints >= AGENDA_POINTS_TO_WIN) return { ...state, winner: "corp" };
+  if (state.runner.agendaPoints >= AGENDA_POINTS_TO_WIN) return { ...state, winner: "runner" };
+  return state;
 }
 
 export function isCorpTurn(state: GameState): boolean {

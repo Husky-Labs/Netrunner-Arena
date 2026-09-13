@@ -1,4 +1,4 @@
-import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
+import { ALL_CARDS, asCardCode, getCard, type CardCode } from "@netrunner/data";
 import type { GameSetup } from "@netrunner/engine";
 
 /**
@@ -18,10 +18,20 @@ const RUNNER_POOL: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" 
  * by the engine/AI test suites and the bot-vs-bot sim harness — not an
  * authentic, curated starter decklist. A real deckbuilder is out of scope
  * for v1 (spec §11); see docs/UI_STATUS.md for why this default was chosen.
+ * Unlike those, it skips a card once the deck holds its deck limit
+ * ("Limit 1 per deck"), so the one deck a player sees is legal on that count.
  */
-function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
+export function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
   const deck: CardCode[] = [];
-  for (let i = 0; i < size; i++) deck.push(pool[i % pool.length]!);
+  const copies = new Map<CardCode, number>();
+  for (let i = 0; deck.length < size; i++) {
+    if (i >= pool.length * size) throw new Error(`buildDeck: the pool can't fill ${size} cards within deck limits`);
+    const code = pool[i % pool.length]!;
+    const count = copies.get(code) ?? 0;
+    if (count >= getCard(code).deckLimit) continue;
+    copies.set(code, count + 1);
+    deck.push(code);
+  }
   return deck;
 }
 

@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessedTrashCost, describeAction } from "./labels";
+import { accessedTrashCost, describeAction, describeEvent } from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
 
@@ -66,5 +66,39 @@ describe("trash decision labels", () => {
     expect(describeAction(accessView("30037"), { type: "resolve-prompt", optionId: "trash-via-carnivore" })).toBe(
       "Trash with Carnivore (2 random cards from your grip)"
     );
+  });
+});
+
+describe("action labels", () => {
+  it("spells out the credit instead of a raw token", () => {
+    expect(describeAction({} as PlayerView, { type: "click-credit" })).toBe("Gain 1 credit");
+  });
+
+  it("says whether Continue leads to more ice or to the server", () => {
+    const inMovement = (approachIndex: number) => ({ run: { phase: "movement", approachIndex } }) as unknown as PlayerView;
+    expect(describeAction(inMovement(1), { type: "continue-movement" })).toBe("Continue to the next ice");
+    expect(describeAction(inMovement(0), { type: "continue-movement" })).toBe("Continue to the server");
+  });
+
+  it("prices a break with its discount applied", () => {
+    const MARJANAH = "c-marjanah" as InstanceId;
+    const afterRun = (made: boolean) =>
+      ({ cards: { [MARJANAH]: { id: MARJANAH, code: "30016" } }, runner: { madeSuccessfulRunThisTurn: made } }) as unknown as PlayerView;
+    const action = { type: "break-subroutines", breakerId: MARJANAH, abilityIndex: 0 } as const;
+    expect(describeAction(afterRun(false), action)).toBe("Break 1 subroutine with Marjanah (2c)");
+    expect(describeAction(afterRun(true), action)).toBe("Break 1 subroutine with Marjanah (1c)");
+  });
+});
+
+describe("log lines", () => {
+  const SPIN = "c-spin" as InstanceId;
+  const logView = { cards: { [SPIN]: { id: SPIN, code: "30053" } } } as unknown as PlayerView;
+
+  it("says who trashed a card", () => {
+    expect(describeEvent(logView, { kind: "trashed", side: "corp", cardId: SPIN, by: "runner" })).toBe("Runner trashed Spin Doctor");
+  });
+
+  it("names R&D instead of its id", () => {
+    expect(describeEvent(logView, { kind: "shuffled-into-rd", cardIds: [SPIN, SPIN] })).toBe("Corp shuffled 2 cards into R&D");
   });
 });
