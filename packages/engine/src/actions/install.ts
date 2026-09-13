@@ -2,10 +2,17 @@ import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
-import type { InstanceId, ServerId } from "../state/ids.js";
-import { moveCard, createRemoteServer } from "../state/zones.js";
+import type { InstanceId } from "../state/ids.js";
+import { moveCard } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
-import { breaksConsoleLimit, hasMemoryFor, installCost, payRunnerInstallCredits } from "./installRules.js";
+import {
+  breaksConsoleLimit,
+  corpDestinationViolation,
+  hasMemoryFor,
+  installCost,
+  payRunnerInstallCredits,
+  placeCorpCard,
+} from "./installRules.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
 export { installCost };
@@ -22,17 +29,6 @@ function applyOnInstall(
 
 const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 
-// NOT YET IMPLEMENTED: CR §8.5.6 lets the Corp optionally trash cards
-// already in a root before installing over them. Without it, installing a
-// second agenda or asset into a remote that already holds one is refused
-// outright (see canInstallCorp) rather than offering to trash the old card.
-
-/** The agenda or asset already in `serverId`'s root, if any — a remote holds at most one (CR §8.5.2b). */
-function agendaOrAssetInRoot(state: GameState, serverId: ServerId): InstanceId | null {
-  const root = state.corp.servers[serverId]?.root ?? [];
-  return root.find((id) => ["agenda", "asset"].includes(getCard(state.cards[id]!.code).typeCode)) ?? null;
-}
-
 export function canInstallCorp(
   state: GameState,
   cardId: InstanceId,
@@ -46,18 +42,8 @@ export function canInstallCorp(
     return { message: `Cannot install a ${def.typeCode} with the install action` };
   }
   if (!destination) return { message: "Corp install requires a destination server" };
-  if ("serverId" in destination) {
-    const server = state.corp.servers[destination.serverId];
-    if (!server) return { message: "Unknown destination server" };
-    if (def.typeCode === "agenda" || def.typeCode === "asset") {
-      if (server.kind !== "remote") {
-        return { message: "Agendas/assets install into the root of a remote server (CR §8.5.2b)" };
-      }
-      if (agendaOrAssetInRoot(state, destination.serverId)) {
-        return { message: "That remote server already holds an agenda or asset" };
-      }
-    }
-  }
+  const violation = corpDestinationViolation(state, card.code, destination);
+  if (violation) return violation;
   if (!canAfford(state, "corp", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code, destination) })) {
     return { message: "Cannot afford install cost" };
   }
@@ -99,35 +85,14 @@ export function applyClickInstall(
   if (side === "corp") {
     const violation = canInstallCorp(state, action.cardId, action.destination);
     if (violation) return { state, events: [], error: violation };
-    const def = getCard(card.code);
-    let next = payClickCredit(state, "corp", {
+    const destination = action.destination!;
+    const paid = payClickCredit(state, "corp", {
       clicks: CLICK_INSTALL_COST.clicks,
-      credits: installCost(state, card.code, action.destination),
+      credits: installCost(state, card.code, destination),
     });
-
-    let serverId: ServerId;
-    if (action.destination && "newRemote" in action.destination) {
-      const created = createRemoteServer(next);
-      next = created.state;
-      serverId = created.remoteId;
-    } else {
-      serverId = (action.destination as { serverId: ServerId }).serverId;
-    }
-
-    if (def.typeCode === "ice") {
-      // Ice always installs to the OUTERMOST position (CR §8.5.2d), which is
-      // the end of the `ice` array under the innermost-first convention
-      // (spec §5.1) — moveCard() appends there by default.
-      next = moveCard(next, action.cardId, { kind: "server-ice", serverId });
-    } else {
-      next = moveCard(next, action.cardId, { kind: "server-root", serverId });
-    }
-    next = { ...next, cards: { ...next.cards, [action.cardId]: { ...next.cards[action.cardId]!, flags: { ...next.cards[action.cardId]!.flags, installedThisTurn: true } } } };
-    const events: GameEvent[] = [{ kind: "installed", side: "corp", cardId: action.cardId, serverId }];
-    const onInstall = applyOnInstall(next, action.cardId, card.code);
-    next = onInstall.state;
-    events.push(...onInstall.events);
-    return { state: next, events };
+    const placed = placeCorpCard(paid, action.cardId, destination);
+    const onInstall = applyOnInstall(placed.state, action.cardId, card.code);
+    return { state: onInstall.state, events: [...placed.events, ...onInstall.events] };
   }
 
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);

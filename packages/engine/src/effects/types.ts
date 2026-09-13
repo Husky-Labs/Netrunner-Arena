@@ -1,3 +1,4 @@
+import type { InstallDestination } from "../actions/types.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
 
@@ -40,7 +41,9 @@ export type CardPool =
   | { zone: "rdNonAgenda" }
   | { zone: "installedRunner"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   | { zone: "installedCorp"; excludeInstalledThisTurn?: boolean }
-  | { zone: "installedIce"; unrezzedOnly?: boolean; excludeId?: InstanceId };
+  | { zone: "installedIce"; unrezzedOnly?: boolean; excludeId?: InstanceId }
+  /** HQ (never the card resolving the effect) and Archives, faceup and facedown — only `cardTypes`, if given. */
+  | { zone: "hqOrArchives"; cardTypes?: readonly ("agenda" | "asset" | "upgrade" | "ice")[] };
 
 /** What `chooseCards` does to each card chosen. */
 export type CardAction =
@@ -53,7 +56,13 @@ export type CardAction =
   | { kind: "rezIgnoringCost" }
   /** The first half of "swap 2 pieces of ice": choose the second, then swap them. */
   | { kind: "chooseIceToSwapWith" }
-  | { kind: "swapIceWith"; iceId: InstanceId };
+  | { kind: "swapIceWith"; iceId: InstanceId }
+  /** A Corp card, paying its install cost, into whichever legal destination it can afford the chooser picks — asked with a `choice`, so `count: 1`. */
+  | { kind: "install" }
+  /** The second half of `install`: into `destination`. */
+  | { kind: "installTo"; destination: InstallDestination }
+  /** A piece of ice, directly inward of the source ice (EffectContext.selfId), ignoring all costs — Brân 1.0. */
+  | { kind: "installIceInwardOfSelf" };
 
 /**
  * Effects are data, not closures (spec §7.2) — the engine interprets them.

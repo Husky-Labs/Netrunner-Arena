@@ -28,15 +28,24 @@ point (`src/worker.ts`) for M7 to load, and a bot-vs-bot CLI harness
 Spec §9.5's exit test: "500 bot-vs-bot games: 0 crashes, 0 illegal actions,
 games end in < 40 turns, neither side above ~70% win rate at Normal."
 
-Current measured state (200 games, seed 1, Normal/Normal, 2026-09-13):
+Current measured state (200 games, seed 1, Normal/Normal, 2026-09-13, after
+Ansel 1.0 and Brân 1.0's install subroutines were implemented):
 
 ```
-Average game length: 22.6 turns
-Win rate — Corp: 26.0%, Runner: 74.0%
-Win conditions: {"flatline": 51, "agenda": 145, "decked-out": 4}
+Average game length: 22.7 turns
+Win rate — Corp: 20.5%, Runner: 79.5%
+Win conditions: {"flatline": 40, "agenda": 156, "decked-out": 4}
 ```
 
-The length target is met; the Runner is a little over the ~70% ceiling.
+The same run on main just before that change gave 22.3 turns, Corp 22.5% /
+Runner 77.5% (`{"flatline": 43, "agenda": 154, "decked-out": 3}`). The
+2-point gap is 4 games of 200, within noise. The length target is met; the
+Runner is over the ~70% ceiling.
+
+Now that those subroutines do something, `policy/runner.ts` can't rank
+breaks by whether a subroutine has any effect. `brokenSubroutineWeight`
+counts a subroutine that ends the run as 2 and any other as 1, so Brân
+1.0's self-break still goes to an end-the-run before its install.
 
 ### What changed on 2026-09-13
 
