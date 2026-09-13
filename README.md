@@ -26,7 +26,7 @@ optionally a seed (the same seed always deals the same opening hands), then **Ne
 - **Your turn:** click a card in your hand or on the table to see what you can do with it.
   The buttons at bottom right are the basic actions. **End Turn** spends any clicks you have
   left on credits, and needs a second click to confirm.
-- **Runner:** the **Run on …** button under each server starts a run. During a run the panel
+- **Runner:** the **Run** button at the Runner's end of each server starts a run. During a run the panel
   on the left shows the ice, your icebreakers' break and boost buttons, and why a breaker
   can't act. The big button continues the run.
 - **Corp:** when the AI Runner runs, the run panel asks whether to rez the ice it approaches,
@@ -86,13 +86,5 @@ pnpm sim --games 200 --seed 1
 
 ## Work in progress
 
-Current work is on the `fix/qa-pass-bugs` branch (and branches after it). To look at the
-latest state:
-
-```bash
-git switch fix/qa-pass-bugs
-```
-
-```bash
-git log --oneline main..HEAD
-```
+Open work is tracked in [GitHub issues](https://github.com/Husky-Labs/Netrunner-Arena/issues).
+What's built, and what's simplified, is in `docs/`.
