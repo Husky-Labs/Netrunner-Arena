@@ -196,7 +196,7 @@ export function PlayerAvatar({
   // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
   const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
 
-  const badgeBase = `block whitespace-nowrap rounded-full border-2 bg-ink px-[calc(var(--readout-gap)*2.5)] py-[calc(var(--readout-gap)/2)] text-[length:var(--readout-credits)] font-bold leading-none tabular-nums ${style.text}`;
+  const badgeBase = `block whitespace-nowrap rounded-full border-2 bg-ink px-[0.3em] py-[calc(var(--readout-gap)/2)] text-[length:var(--readout-credits)] font-bold leading-none tabular-nums ${style.text}`;
   const creditText = (
     <>
       {player.credits}

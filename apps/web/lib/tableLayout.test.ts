@@ -91,7 +91,7 @@ describe("rigSize", () => {
 describe("readoutMetrics", () => {
   it("has the design's sizes at scale 1", () => {
     const r = readoutMetrics(1);
-    expect([r.portrait, r.credits, r.stat, r.label]).toEqual([120, 32, 22, 11]);
+    expect([r.portrait, r.credits, r.stat, r.label]).toEqual([120, 26, 22, 11]);
   });
 
   it("is tall enough for the portrait and the credit badge hanging below it", () => {

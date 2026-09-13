@@ -43,7 +43,7 @@ export interface ReadoutMetrics {
   maxWidth: number;
 }
 
-/** A window this tall gets the readout the design called for: a 120px portrait, 32px credits, 22px stat numbers, 11px labels. */
+/** A window this tall gets the readout the design called for: a 120px portrait, 26px credits, 22px stat numbers, 11px labels. */
 export const READOUT_DESIGN_HEIGHT = 941;
 const TITLE_LEADING = 1.25;
 
@@ -51,7 +51,7 @@ const TITLE_LEADING = 1.25;
 export function readoutMetrics(scale: number): ReadoutMetrics {
   const px = (design: number, min = 0) => Math.max(min, Math.round(design * scale));
   const portrait = px(120);
-  const credits = px(32);
+  const credits = px(26);
   const stat = px(22);
   const label = px(11, 10);
   const title = px(20, 13);
