@@ -387,6 +387,45 @@ docs/CARD_STATUS.md and docs/AI_STATUS.md).
 - **Remote numbering:** a new remote takes the lowest free number, so the
   only remote is never "Remote 2".
 
+## Card picker for long card-choice prompts (issue #7)
+
+Malapert Data Vault's "search R&D for a non-agenda card" put one button per
+distinct card in `PromptBar`'s row — about 26 buttons for a normal deck, a
+wall of text with no way to tell cards apart at a glance.
+
+- **`lib/actionMatch.ts`'s `cardPickerOptions(view)`** decides when to
+  switch presentation: the pending prompt must be a `choose-card`(-subroutine)
+  kind, belong to the viewer, have more than 8 card options (excluding the
+  synthetic "done" option), and none of those options may already be one of
+  the table-visible cards `promptCardIds` tracks — a prompt that mixes a few
+  on-table cards with a couple of off-table ones still gets the button row,
+  since the row can highlight the on-table ones but a grid can't.
+- **`components/CardPicker.tsx`** renders the wall as a full-screen,
+  scrollable grid of `CardView`s at board size (real art, hover zoom, focus
+  ring — same component the table uses everywhere else), with the prompt's
+  heading and a "Done" button (only rendered when the prompt is optional,
+  i.e. the engine actually included a `done` option) fixed above the grid.
+  Every tile is a real `<button>`, so the whole picker is keyboard-navigable
+  (Tab between cards, Enter/Space to choose) with no separate code path.
+  Full-screen is safe here for the same reason `AccessPanel` gives: while a
+  prompt is pending, `legalActions` returns nothing but that prompt's own
+  options, so there's nothing else legal to click underneath. Sits at
+  `z-[40]`, below `HoverZoom` (`z-[45]`) so the hover preview still shows on
+  top of the grid.
+- `PromptBar` renders `CardPicker` instead of its own button row whenever
+  `cardPickerOptions` returns non-null; short lists and on-table-card
+  prompts (discard, trash, shuffle back) are unaffected and keep the
+  original bottom-bar treatment.
+- Verified manually in the dev build by injecting a 20-option `choose-card`
+  prompt into a live `GameState` (Malapert's own trigger needs a scored
+  agenda from its server to reach, which the sim/AI rarely sets up
+  deliberately) via the store — see the grid rendering, art, hover zoom, a
+  card click resolving the prompt, and the Done button resolving it as
+  optional-decline. Playwright's existing `smoke.spec.ts` doesn't reach a
+  `choose-card` prompt, so it wasn't a regression risk here; a unit test for
+  `cardPickerOptions` itself (`lib/actionMatch.test.ts`) covers the
+  threshold, the "done" exclusion, and the on-table fallback.
+
 ## Verification performed
 
 `pnpm typecheck && pnpm lint && pnpm test` green across the whole monorepo
@@ -395,7 +434,8 @@ export) succeeds. `pnpm --filter @netrunner/web run e2e` (Playwright)
 passes both specs in `apps/web/e2e/smoke.spec.ts`, now wired into CI after
 the bot-vs-bot smoke job. Manual browser testing covered: Runner home →
 game → draw → run → ice encounter → resolve → log/board update; Corp home →
-game → hand rendering → install into a new remote → server rendering.
+game → hand rendering → install into a new remote → server rendering; the
+new card picker overlay (see above).
 Not covered by either automated or manual testing in this session: the
 discard-to-hand-size / access-trash-decision prompts, a full game reaching
 game-over in the live UI, and playing at Easy/Hard difficulty.
