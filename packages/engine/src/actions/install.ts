@@ -1,30 +1,12 @@
 import { getCard } from "@netrunner/data";
-import { getCardScript } from "../cards/registry.js";
 import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import { moveCard } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
-import {
-  breaksConsoleLimit,
-  corpDestinationViolation,
-  hasMemoryFor,
-  installCost,
-  payRunnerInstallCredits,
-} from "./installRules.js";
+import { breaksConsoleLimit, canMakeRoomFor, corpDestinationViolation, installCost } from "./installRules.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
 export { installCost };
-
-function applyOnInstall(
-  state: GameState,
-  cardId: InstanceId,
-  code: Parameters<typeof getCard>[0]
-): { state: GameState; events: GameEvent[] } {
-  const onInstall = getCardScript(code)?.onInstall;
-  if (!onInstall) return { state, events: [] };
-  return resolveEffect(state, onInstall, { selfId: cardId });
-}
 
 const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
 
@@ -58,6 +40,13 @@ function allInstalledIce(state: GameState): InstanceId[] {
   return Object.values(state.corp.servers).flatMap((s) => s.ice);
 }
 
+/**
+ * Whether the Runner can install `cardId` from the grip with the install
+ * action. A program that doesn't fit is still installable while trashing
+ * installed programs could make room for it (CR §8.5.6c). Trashing programs
+ * doesn't change what the install costs: the only install discount in this
+ * card pool comes from hardware.
+ */
 export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarget?: InstanceId): RuleViolation | null {
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
@@ -69,7 +58,7 @@ export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarge
   if (!canAfford(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) })) {
     return { message: "Cannot afford install cost" };
   }
-  if (!hasMemoryFor(state, card.code)) return { message: "Not enough memory units" };
+  if (!canMakeRoomFor(state, card.code)) return { message: "Not enough memory units" };
   if (breaksConsoleLimit(state, card.code)) return { message: "Limit 1 console per player" };
   if (def.subtypes.includes("Trojan")) {
     if (!hostTarget) return { message: "This program must be installed hosted on a piece of ice" };
@@ -96,27 +85,8 @@ export function applyClickInstall(
 
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);
   if (violation) return { state, events: [], error: violation };
-  const def = getCard(card.code);
-  let next = payClickCredit(state, "runner", CLICK_INSTALL_COST);
-  next = payRunnerInstallCredits(next, card.code);
-
-  // moveCard() takes care of the memory the program uses.
-  const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
-  next = moveCard(next, action.cardId, { kind: zoneKind });
-  if (def.subtypes.includes("Trojan") && action.hostTarget) {
-    const hostId = action.hostTarget;
-    next = {
-      ...next,
-      cards: {
-        ...next.cards,
-        [action.cardId]: { ...next.cards[action.cardId]!, hostedOn: hostId },
-        [hostId]: { ...next.cards[hostId]!, hosted: [...next.cards[hostId]!.hosted, action.cardId] },
-      },
-    };
-  }
-  const events: GameEvent[] = [{ kind: "installed", side: "runner", cardId: action.cardId }];
-  const onInstall = applyOnInstall(next, action.cardId, card.code);
-  next = onInstall.state;
-  events.push(...onInstall.events);
-  return { state: next, events };
+  // The install cost is paid once the Runner has trashed any programs it takes to make room (see `installRunnerCard`).
+  const hostTarget = getCard(card.code).subtypes.includes("Trojan") ? action.hostTarget : undefined;
+  const paid = payClickCredit(state, "runner", CLICK_INSTALL_COST);
+  return resolveEffect(paid, { kind: "installRunnerCard", cardId: action.cardId, ...(hostTarget ? { hostTarget } : {}) });
 }

@@ -1,12 +1,15 @@
-import { getCard } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { canPayRunnerCredits, gainCredits, payRunnerCredits, runnerSpendableCredits } from "../actions/costs.js";
 import {
   affordableCorpDestinations,
   agendaOrAssetInRoot,
   breaksConsoleLimit,
+  canMakeRoomFor,
   hasMemoryFor,
   installCost,
+  memoryCostOf,
+  memoryShortfall,
   payRunnerInstallCredits,
   placeCorpCard,
 } from "../actions/installRules.js";
@@ -127,6 +130,12 @@ function resolveOnInstall(state: GameState, cardId: InstanceId, events: GameEven
   if (!onInstall) return { state, events };
   const result = resolveEffect(state, onInstall, { selfId: cardId });
   return { state: result.state, events: [...events, ...result.events] };
+}
+
+/** ", trashing programs to free 1 MU" for a program that fits only once installed programs are trashed (CR §8.5.6c). */
+function makeRoomNote(state: GameState, code: CardCode): string {
+  const shortfall = memoryShortfall(state, code);
+  return shortfall > 0 ? `, trashing programs to free ${shortfall} MU` : "";
 }
 
 function iceLocation(state: GameState, iceId: InstanceId): { serverId: ServerId; index: number } | null {
@@ -369,7 +378,8 @@ export function resolveEffect(
       return { state: { ...state, rng: shuffled.state, corp: { ...state.corp, rd: shuffled.result } }, events: [{ kind: "rd-shuffled" }] };
     }
     case "chooseCards": {
-      const pool = effect.count > 0 ? cardPool(state, effect.pool, context) : [];
+      const over = effect.count <= 0 || (effect.until !== undefined && evaluateCondition(state, effect.until, context));
+      const pool = over ? [] : cardPool(state, effect.pool, context);
       if (pool.length === 0) return effect.afterwards ? resolveEffect(state, effect.afterwards, context) : { state, events: [] };
       const rest: Effect = { ...effect, count: effect.count - 1 };
       const options: { id: string; label: string; effect: Effect }[] = pool.map((id) => ({
@@ -385,7 +395,7 @@ export function resolveEffect(
         min: 1,
         max: 1,
         source: context.selfId ?? null,
-        text: effect.optional || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
+        text: effect.optional || effect.until !== undefined || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }
@@ -596,7 +606,7 @@ export function resolveEffect(
       if (!card) return { state, events: [] };
       const events: GameEvent[] = [{ kind: "revealed", cardId: effect.cardId, code: card.code }];
       const cost = installCost(state, card.code);
-      const canInstall = state.runner.madeSuccessfulRunThisTurn && canPayRunnerCredits(state, cost) && hasMemoryFor(state, card.code);
+      const canInstall = state.runner.madeSuccessfulRunThisTurn && canPayRunnerCredits(state, cost) && canMakeRoomFor(state, card.code);
       const title = getCard(card.code).title;
       const next = canInstall
         ? resolveEffect(
@@ -605,7 +615,7 @@ export function resolveEffect(
               kind: "choice",
               side: "runner",
               options: [
-                { id: "install", label: `Install ${title} (${cost}c)`, effect: { kind: "installStackCard", cardId: effect.cardId } },
+                { id: "install", label: `Install ${title} (${cost}c)${makeRoomNote(state, card.code)}`, effect: { kind: "installStackCard", cardId: effect.cardId } },
                 { id: "grip", label: `Add ${title} to your grip`, effect: { kind: "addStackCardToGrip", cardId: effect.cardId } },
               ],
             },
@@ -614,15 +624,9 @@ export function resolveEffect(
         : resolveEffect(state, { kind: "addStackCardToGrip", cardId: effect.cardId }, context);
       return { state: next.state, events: [...events, ...next.events] };
     }
-    case "installStackCard": {
-      const card = state.cards[effect.cardId];
-      if (!card) return { state, events: [] };
-      // moveCard() takes care of the memory the program uses.
-      let next = payRunnerInstallCredits(state, card.code);
-      next = moveCard(next, effect.cardId, { kind: "rig-program" });
-      const installed = resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
-      return { state: shuffleStack(installed.state), events: installed.events };
-    }
+    case "installStackCard":
+      // The stack is shuffled once the icebreaker is installed, after any trashing to make room for it.
+      return resolveEffect(state, { kind: "installRunnerCard", cardId: effect.cardId, afterwards: { kind: "shuffleStack" } }, context);
     case "addStackCardToGrip": {
       if (!state.cards[effect.cardId]) return { state, events: [] };
       const next = moveCard(state, effect.cardId, { kind: "grip" });
@@ -637,28 +641,62 @@ export function resolveEffect(
         if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
         if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
         if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
-        return canPayRunnerCredits(state, installCost(state, c.code)) && hasMemoryFor(state, c.code) && !breaksConsoleLimit(state, c.code);
+        return canPayRunnerCredits(state, installCost(state, c.code)) && canMakeRoomFor(state, c.code) && !breaksConsoleLimit(state, c.code);
       });
       if (eligible.length === 0) return { state, events: [] };
       const options = [
         ...eligible.map((id) => {
           const code = state.cards[id]!.code;
-          return { id, label: `${getCard(code).title} (${installCost(state, code)}c)`, effect: { kind: "installGripCard" as const, cardId: id } };
+          const label = `${getCard(code).title} (${installCost(state, code)}c)${makeRoomNote(state, code)}`;
+          return { id, label, effect: { kind: "installGripCard" as const, cardId: id } };
         }),
         { id: "decline", label: "Decline", effect: { kind: "sequence" as const, effects: [] } },
       ];
       return resolveEffect(state, { kind: "choice", side: effect.side, options }, context);
     }
-    case "installGripCard": {
+    case "installGripCard":
+      return resolveEffect(state, { kind: "installRunnerCard", cardId: effect.cardId }, context);
+    case "installRunnerCard": {
       const card = state.cards[effect.cardId];
       if (!card) return { state, events: [] };
-      const def = getCard(card.code);
-      const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
-      // moveCard() takes care of the memory a program uses.
-      let next = payRunnerInstallCredits(state, card.code);
-      next = moveCard(next, effect.cardId, { kind: zoneKind });
-      return resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
+      // Trashing to make room comes before paying (CR §8.5.16c-d). A card that fits asks nothing.
+      return resolveEffect(
+        state,
+        {
+          kind: "chooseCards",
+          side: "runner",
+          pool: { zone: "installedRunner", cardTypes: ["program"] },
+          action: { kind: "trash" },
+          count: state.runner.rig.programs.length,
+          until: { kind: "selfFitsInMemory" },
+          text: `Installing ${getCard(card.code).title} (${memoryCostOf(card.code)} MU): trash installed programs until it fits`,
+          afterwards: { ...effect, kind: "finishRunnerInstall" },
+        },
+        { selfId: effect.cardId }
+      );
     }
+    case "finishRunnerInstall": {
+      const card = state.cards[effect.cardId];
+      let installed: { state: GameState; events: GameEvent[] } = { state, events: [] };
+      // Only from where it waited, and only if it fits, which it does unless something changed the memory limit meanwhile.
+      if (card && (card.zone.kind === "grip" || card.zone.kind === "stack") && hasMemoryFor(state, card.code)) {
+        const typeCode = getCard(card.code).typeCode;
+        const zoneKind = typeCode === "program" ? "rig-program" : typeCode === "hardware" ? "rig-hardware" : "rig-resource";
+        // moveCard() takes care of the memory a program uses.
+        let next = moveCard(payRunnerInstallCredits(state, card.code), effect.cardId, { kind: zoneKind });
+        const hostId = effect.hostTarget;
+        if (hostId && next.cards[hostId]) {
+          next = updateCard(next, effect.cardId, (c) => ({ ...c, hostedOn: hostId }));
+          next = updateCard(next, hostId, (c) => ({ ...c, hosted: [...c.hosted, effect.cardId] }));
+        }
+        installed = resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
+      }
+      if (!effect.afterwards) return installed;
+      const after = resolveEffect(installed.state, effect.afterwards, context);
+      return { state: after.state, events: [...installed.events, ...after.events] };
+    }
+    case "shuffleStack":
+      return { state: shuffleStack(state), events: [] };
     case "runEffect": {
       let targets: ServerId[];
       if (typeof effect.servers === "object") {

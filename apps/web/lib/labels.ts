@@ -170,6 +170,24 @@ function abilityCostLabel(ability: CardAbility): string {
   return parts.join(", ");
 }
 
+/** The memory units installing `cardId`, a program, needs freed by trashing installed programs first (CR §8.5.6c): 0 when it fits. */
+function memoryToFree(view: PlayerView, cardId: InstanceId): number {
+  const code = view.cards[cardId]?.code;
+  const memory = view.runner?.memoryUnits;
+  if (!code || !memory) return 0;
+  const def = getCard(code as CardCode);
+  if (def.typeCode !== "program") return 0;
+  return Math.max(0, (def.memoryCost ?? 0) - (memory.available - memory.used));
+}
+
+/** "1 MU" for a program in the rig being chosen, e.g. which one to trash to make room. */
+function memoryOf(view: PlayerView, cardId: InstanceId): string | null {
+  const card = view.cards[cardId];
+  if (card?.zone.kind !== "rig-program" || !card.code) return null;
+  const def = getCard(card.code as CardCode);
+  return def.typeCode === "program" ? `${def.memoryCost ?? 0} MU` : null;
+}
+
 /** A credit price for the end of a button: "2c", or "free". */
 export function priceLabel(credits: number): string {
   return credits === 0 ? "free" : `${credits}c`;
@@ -225,10 +243,12 @@ export function describeAction(view: PlayerView, action: Action): string {
       return "Draw 1 card";
     case "click-install": {
       const title = titleOf(view, action.cardId);
-      if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}`;
+      const toFree = memoryToFree(view, action.cardId);
+      const room = toFree > 0 ? `, trashing programs to free ${toFree} MU` : "";
+      if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}${room}`;
       if (!action.destination) {
         const note = uniqueCopyNote(view, action.cardId, "installed");
-        return `Install ${title}${note ? `, ${note}` : ""}`;
+        return `Install ${title}${note ? `, ${note}` : ""}${room}`;
       }
       if ("newRemote" in action.destination) return `Install ${title} in a new remote server`;
       const replaced = replacedByInstall(view, action.cardId, action.destination.serverId);
@@ -323,8 +343,8 @@ export function describeAction(view: PlayerView, action: Action): string {
         if (option) {
           const runMatch = /^Run (.+)$/.exec(option.label);
           if (runMatch && runMatch[1]! in view.corp.servers) return `Run on ${serverLabel(runMatch[1] as ServerId)}`;
-          const place = placeOf(view, option.id as InstanceId);
-          return place ? `${option.label} (${place})` : option.label;
+          const detail = placeOf(view, option.id as InstanceId) ?? memoryOf(view, option.id as InstanceId);
+          return detail ? `${option.label} (${detail})` : option.label;
         }
       }
       return "Choose";
@@ -357,8 +377,10 @@ export function cardActionLabel(view: PlayerView, action: Action, credits: numbe
   const label = (title: string, ...details: (string | null | undefined)[]) => ({ title, detail: details.filter(Boolean).join(" · ") || undefined });
   const price = credits === null ? null : priceLabel(credits);
   switch (action.type) {
-    case "click-install":
-      return label("Install", installPlace(view, action), uniqueCopyNote(view, action.cardId, "installed"), price);
+    case "click-install": {
+      const toFree = memoryToFree(view, action.cardId);
+      return label("Install", installPlace(view, action), uniqueCopyNote(view, action.cardId, "installed"), price, toFree > 0 ? `trash programs to free ${toFree} MU` : null);
+    }
     case "play":
       return label("Play", price);
     case "rez": {

@@ -47,6 +47,14 @@ Entry format:
 - **Simplifications:** the card is placed before the Corp chooses what to trash, so a remote emptied by trashing isn't destroyed under it (the cost and on-install effects still wait). Affordability is checked with nothing trashed, so ice the Corp could only pay for after trashing ice isn't offered. Brân 1.0's install doesn't offer to trash.
 - **Status:** simplification.
 
+## Installing a program over full memory (CR §8.5.6c)
+
+- **Where:** `packages/engine/src/effects/resolve.ts` (`installRunnerCard`, `finishRunnerInstall`), `packages/engine/src/actions/installRules.ts` (`canMakeRoomFor`), `packages/engine/src/actions/install.ts`
+- **Rule:** CR §8.5.6c and §3.9.3b: installing a program, the Runner may first trash any number of installed programs, and must trash enough that the new program fits their memory limit. In CR §8.5.16 the trashing comes before the install cost is paid.
+- **What we do:** a program that fits installs without asking. One that doesn't is installable while trashing installed programs, hosted ones included, could make room; a `chooseCards` prompt then asks for one program at a time until it fits, and the cost is paid after that. The install action, Pantograph and Mutual Favor all install this way.
+- **Simplifications:** the Runner can't trash programs it doesn't need to, neither when the program already fits nor once it does. Nothing in this card pool rewards trashing your own program. While the Runner chooses, the card waits where it was (the grip, or the stack for Mutual Favor) rather than in the play area.
+- **Status:** simplification.
+
 ## Ansel 1.0 / Brân 1.0 install subroutines
 
 - **Where:** `packages/engine/src/cards/30038-ansel-1-0.ts`, `30039-bran-1-0.ts`, `packages/engine/src/effects/resolve.ts` (`hqOrArchives` pool; `install` and `installIceInwardOfSelf` card actions), `packages/engine/src/actions/installRules.ts` (`affordableCorpDestinations`, `placeCorpCard`)

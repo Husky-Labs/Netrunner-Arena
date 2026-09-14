@@ -31,6 +31,8 @@ export type Condition =
   | { kind: "installedIceAtLeast"; amount: number }
   /** At least one of HQ, R&D and Archives hasn't been run this turn — e.g. Red Team's "run a central server you have not run this turn". */
   | { kind: "centralServerNotRunThisTurn" }
+  /** True if the *source* card fits in the Runner's free memory units, as any card that isn't a program does — e.g. trashing programs to install one stops once it fits. */
+  | { kind: "selfFitsInMemory" }
   | { kind: "not"; condition: Condition };
 
 /** Where `chooseCards` finds the cards to choose from. */
@@ -145,7 +147,8 @@ export type Effect =
    * cards from HQ". A "choose-card" prompt asks for one card at a time
    * (each option's id is the card's instance id) until `count` are chosen
    * or the pool runs out; `optional` adds a "done" option for "you may",
-   * "up to" and "any number". `afterwards` resolves once choosing is over,
+   * "up to" and "any number"; `until` ends the choosing as soon as it holds,
+   * checked before each choice. `afterwards` resolves once choosing is over,
    * however it ended — e.g. shuffling R&D. `text` heads the prompt. An
    * action that itself asks for a choice (`chooseIceToSwapWith`) should
    * come with `count: 1`, since the choosing can't continue past it.
@@ -157,6 +160,7 @@ export type Effect =
       action: CardAction;
       count: number;
       optional?: boolean;
+      until?: Condition;
       text: string;
       afterwards?: Effect;
     }
@@ -177,6 +181,21 @@ export type Effect =
   | { kind: "installFromGrip"; side: Side; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   /** Internal continuation used by `installFromGrip`'s own generated choice options — not meant to appear in card scripts directly. */
   | { kind: "installGripCard"; cardId: InstanceId }
+  /**
+   * Installs a Runner card from where it waits (the grip, or the stack for
+   * Mutual Favor), paying its install cost, in CR §8.5.16's order. A program
+   * that doesn't fit first has the Runner trash installed programs, hosted
+   * ones included, one choice at a time until it does (CR §8.5.6c): a
+   * `chooseCards` over the rig's programs. Then the cost is paid, the card is
+   * installed (on `hostTarget`, for a Trojan) and its on-install effect
+   * resolves, then `afterwards`. Callers check first that it can be paid for
+   * and made room for (`canMakeRoomFor`).
+   */
+  | { kind: "installRunnerCard"; cardId: InstanceId; hostTarget?: InstanceId; afterwards?: Effect }
+  /** Internal continuation of `installRunnerCard`, once the card fits. */
+  | { kind: "finishRunnerInstall"; cardId: InstanceId; hostTarget?: InstanceId; afterwards?: Effect }
+  /** Shuffles the stack, e.g. once Mutual Favor's search is over. */
+  | { kind: "shuffleStack" }
   /**
    * Mutual Favor: "Search your stack for 1 icebreaker and reveal it
    * (shuffle after). If you made a successful run this turn, you may
