@@ -2,12 +2,10 @@
 
 import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
+import { confirmPhase, msUntilConfirmPhaseChange, pressConfirm, type PendingConfirm } from "../lib/confirmClick";
 import { describeAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
-
-/** How long End Turn waits for its confirming second click. */
-const END_TURN_CONFIRM_MS = 3000;
 
 /**
  * The bottom-right control cluster: one big contextual button plus a few
@@ -19,7 +17,9 @@ const END_TURN_CONFIRM_MS = 3000;
  *
  * End Turn spends every click left on credits, so with clicks left it takes
  * a second click to confirm: one stray click can't throw away the rest of
- * the turn.
+ * the turn. The confirm swaps in where End Turn was, dimmed, and ignores
+ * clicks until it lights up (`lib/confirmClick`), so a double-click can't
+ * pass it either.
  */
 export function TurnControls({
   view,
@@ -42,15 +42,28 @@ export function TurnControls({
   const currentStepLabel = useGameStore((s) => s.currentStepLabel);
   const store = useGameStore.getState;
   const clicks = humanSide === "corp" ? view.corp.clicks : view.runner.clicks;
-  const [confirmingEndTurn, setConfirmingEndTurn] = useState(false);
+  const [endTurnConfirm, setEndTurnConfirm] = useState<PendingConfirm>(null);
+  // When the confirm's phase was last worked out; the timer below moves it on.
+  const [phaseCheckedAt, setPhaseCheckedAt] = useState(0);
+  const endTurnPhase = confirmPhase(endTurnConfirm, phaseCheckedAt);
 
   // Any change in what's on screen drops a half-finished confirmation.
-  useEffect(() => setConfirmingEndTurn(false), [clicks, isHumanTurn, showEncounter, showPrompt]);
+  useEffect(() => setEndTurnConfirm(null), [clicks, isHumanTurn, showEncounter, showPrompt]);
+  // Re-render when the confirm lights up, and again when it lapses.
   useEffect(() => {
-    if (!confirmingEndTurn) return;
-    const timer = setTimeout(() => setConfirmingEndTurn(false), END_TURN_CONFIRM_MS);
+    const wait = msUntilConfirmPhaseChange(endTurnConfirm, phaseCheckedAt);
+    if (wait === null) return;
+    const timer = setTimeout(() => setPhaseCheckedAt(performance.now()), wait);
     return () => clearTimeout(timer);
-  }, [confirmingEndTurn]);
+  }, [endTurnConfirm, phaseCheckedAt]);
+
+  const pressEndTurn = () => {
+    const now = performance.now();
+    const { pending, confirmed } = pressConfirm(endTurnConfirm, now);
+    setPhaseCheckedAt(now);
+    setEndTurnConfirm(pending);
+    if (confirmed) store().endTurn();
+  };
 
   if (showPrompt || showEncounter) return null;
 
@@ -73,21 +86,15 @@ export function TurnControls({
           );
         })}
         {canEndTurn &&
-          (confirmingEndTurn ? (
-            <SmallButton
-              tone="accent"
-              onClick={() => {
-                setConfirmingEndTurn(false);
-                store().endTurn();
-              }}
-            >
+          (endTurnPhase === "idle" ? (
+            <SmallButton onClick={pressEndTurn}>End Turn</SmallButton>
+          ) : (
+            <SmallButton tone={endTurnPhase === "armed" ? "accent" : "arming"} ariaDisabled={endTurnPhase === "arming"} onClick={pressEndTurn}>
               <span className="block">Confirm end turn</span>
               <span className="block text-[10px] font-normal opacity-80">
                 spends {clicks} click{clicks === 1 ? "" : "s"} on credits
               </span>
             </SmallButton>
-          ) : (
-            <SmallButton onClick={() => setConfirmingEndTurn(true)}>End Turn</SmallButton>
           ))}
         <span className="text-center text-[10px] text-[#7a8296]">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining

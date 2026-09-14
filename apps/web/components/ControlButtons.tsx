@@ -7,22 +7,26 @@ const SMALL_BUTTON_TONES = {
   plain: "border-line text-[#e7e9ee] hover:border-accent",
   danger: "border-corp-red/60 font-semibold text-corp-red hover:bg-corp-red/15",
   accent: "border-accent font-semibold text-accent hover:bg-accent/15",
+  arming: "cursor-default border-line font-semibold text-accent/50",
 };
 
-/** The buttons `TurnControls` and `EncounterStage`'s run controls are made of. They size to their content; a column that wants them full width stretches them. `danger` is for Jack out, `accent` for confirming End Turn. */
+/** The buttons `TurnControls` and `EncounterStage`'s run controls are made of. They size to their content; a column that wants them full width stretches them. `danger` is for Jack out, `accent` for confirming End Turn, `arming` for that confirm in the moment before it takes a click (pair it with `ariaDisabled`). */
 export function SmallButton({
   children,
   onClick,
   tone = "plain",
+  ariaDisabled,
 }: {
   children: ReactNode;
   onClick: () => void;
   tone?: keyof typeof SMALL_BUTTON_TONES;
+  ariaDisabled?: boolean;
 }) {
   return (
     <button
       type="button"
-      className={`focus-ring rounded border bg-ink/85 px-3 py-1.5 text-xs backdrop-blur-sm ${SMALL_BUTTON_TONES[tone]}`}
+      aria-disabled={ariaDisabled || undefined}
+      className={`focus-ring rounded border bg-ink/85 px-3 py-1.5 text-xs backdrop-blur-sm transition-colors ${SMALL_BUTTON_TONES[tone]}`}
       onClick={onClick}
     >
       {children}
