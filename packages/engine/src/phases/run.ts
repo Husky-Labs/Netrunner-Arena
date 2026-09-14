@@ -219,7 +219,8 @@ export function applyNoRez(state: GameState): RunStep {
   if (state.run?.phase === "approach-server") return approachServer(state);
   if (!state.run || state.run.phase !== "approach-ice") return { state, events: [] };
   // CR §11.4: an unrezzed (or declined) approached ice is never encountered — go straight to Movement.
-  return { state: { ...state, run: { ...state.run, phase: "movement" } }, events: [{ kind: "declined-rez" }] };
+  const iceId = currentIce(state);
+  return { state: { ...state, run: { ...state.run, phase: "movement" } }, events: [{ kind: "declined-rez", ...(iceId ? { iceId } : {}) }] };
 }
 
 export function applyContinueEncounter(state: GameState): { state: GameState; events: GameEvent[] } {
@@ -242,9 +243,10 @@ export function applyContinueMovement(state: GameState): { state: GameState; eve
   if (!run || run.phase !== "movement") return { state, events: [] };
   const newIndex = run.approachIndex - 1;
   if (newIndex >= 0) {
+    const passedId = currentIce(state);
     return {
       state: { ...state, run: { ...run, phase: "approach-ice", approachIndex: newIndex } },
-      events: [{ kind: "passed-ice" }],
+      events: [{ kind: "passed-ice", ...(passedId ? { iceId: passedId } : {}) }],
     };
   }
   return { state: { ...state, run: { ...run, phase: "approach-server", approachIndex: newIndex } }, events: [] };

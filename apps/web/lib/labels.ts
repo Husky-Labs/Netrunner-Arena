@@ -3,6 +3,7 @@ import {
   evaluateCondition,
   getCardScript,
   isRemoteId,
+  ownerOfZone,
   type Action,
   type BreakAbility,
   type GameEvent,
@@ -11,6 +12,7 @@ import {
   type PlayerView,
   type PumpAbility,
   type ServerId,
+  type Side,
 } from "@netrunner/engine";
 
 export function serverLabel(serverId: ServerId): string {
@@ -364,17 +366,75 @@ export function describeBreakerAction(view: PlayerView, action: Action, breakCre
   return `Break ${subs} · ${cost}`;
 }
 
-function sideLabel(side: unknown): string {
-  return side === "corp" ? "Corp" : side === "runner" ? "Runner" : String(side);
+function who(side: unknown): string {
+  return side === "corp" ? "The Corp" : side === "runner" ? "The Runner" : "A player";
 }
 
-/** `code` is the identity an event itself carries, e.g. `accessed` naming a card that has since gone back into hiding. */
-function cardTitleForEvent(view: PlayerView, id: unknown, code: unknown): string | null {
-  if (typeof id !== "string") return null;
-  const card = view.cards[id as InstanceId];
-  if (!card) return null;
-  const known = card.code ?? (typeof code === "string" ? code : null);
-  return known ? getCard(known as CardCode).title : "a facedown card";
+function whose(side: unknown): string {
+  return side === "corp" ? "The Corp's" : side === "runner" ? "The Runner's" : "A player's";
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function wasOrWere(count: number): string {
+  return count === 1 ? "was" : "were";
+}
+
+/** "A", "A and B", "A, B and C". */
+function listLabel(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** Card text quoted inside a sentence, its own full stop dropped: `"Do 1 net damage"`. */
+function quote(text: string): string {
+  return `"${text.replace(/\.$/, "")}"`;
+}
+
+function numberField(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
+}
+
+/**
+ * A card's name as the viewer's own redacted view shows it now or, when that
+ * view hides it, from `code`: the identity an event carries for a card both
+ * players saw at the time (accessed, revealed, derezzed) that has since gone
+ * back into hiding. Otherwise `hidden`.
+ */
+function eventCardName(view: PlayerView, id: unknown, code: unknown, hidden = "a card"): string {
+  const seen = typeof id === "string" ? view.cards[id as InstanceId]?.code : null;
+  const known = seen ?? (typeof code === "string" ? code : null);
+  return known ? getCard(known as CardCode).title : hidden;
+}
+
+/**
+ * A card that went somewhere its owner's opponent can't see (drawn, put in HQ
+ * or R&D, discarded facedown) is named for its owner only. The opponent's view
+ * names it again once it resurfaces (installed and rezzed, say), and then the
+ * line would give away which draw it was.
+ */
+function ownCardName(view: PlayerView, id: unknown, owner: Side, hidden = "a card"): string {
+  return view.viewer === owner ? eventCardName(view, id, null, hidden) : hidden;
+}
+
+/** " (Pantograph)": the card behind an event that names its source. */
+function sourceSuffix(view: PlayerView, event: GameEvent): string {
+  const source = eventCardName(view, event.sourceId, event.sourceCode, "");
+  return source ? ` (${source})` : "";
+}
+
+function pointsSuffix(points: unknown): string {
+  return typeof points === "number" ? ` (${plural(points, "agenda point")})` : "";
+}
+
+function subroutineText(view: PlayerView, iceId: unknown, index: number): string | null {
+  const code = typeof iceId === "string" ? view.cards[iceId as InstanceId]?.code : null;
+  return (code && getCardScript(code as CardCode)?.subroutines?.[index]?.text) || null;
+}
+
+function upOrDown(amount: number): string {
+  return `went ${amount > 0 ? "up" : "down"} by ${Math.abs(amount)}`;
 }
 
 /** Every card instance one GameEvent is "about" — for highlighting whatever just changed, not just describing it in the log. */
@@ -384,53 +444,198 @@ export function eventCardIds(event: GameEvent): InstanceId[] {
   return ids.filter((id): id is InstanceId => typeof id === "string");
 }
 
-/** Event kinds whose hyphenated name reads badly as words. */
-const EVENT_WORDS: Record<string, string> = {
-  "approached-server": "approached the server",
-  "moved-to-hq": "moved to HQ",
-  "moved-to-rd": "moved to R&D",
-  "rd-shuffled": "R&D shuffled",
-  "added-to-grip": "added to the grip",
-  "archives-revealed": "Archives turned faceup",
-  "jacked-out": "Runner jacked out",
-};
-
 /**
- * Human-readable log line for one GameEvent. GameEvent is intentionally a
- * loose `{ kind: string; [key: string]: unknown }` bag (spec §7.2's effect
- * vocabulary emits dozens of kinds) — rather than a bespoke template per
- * kind, this renders the kind as words plus whichever of its own fields are
- * useful, which stays correct as new event kinds are added by card scripts.
- * A few common kinds that read badly that way get their own sentence.
+ * One GameEvent as a sentence for the log and the opponent's toasts: who did
+ * what, to which card, with amounts ("The Runner accessed Hedge Fund in HQ.").
+ * Null for events not worth a line: bookkeeping another line already covers
+ * (the breach, the run ending, the cards damage trashed), zero amounts, and a
+ * "Done" answer that picked nothing.
+ *
+ * Card names come from `view`, the viewer's redacted view as it is now, so a
+ * card hidden from the viewer reads "a card"; see `eventCardName` and
+ * `ownCardName` for the two exceptions. GameEvent is a loose bag, so a kind
+ * without a sentence here still gets a line from its name.
  */
-export function describeEvent(view: PlayerView, event: GameEvent): string {
-  const cardId = event.cardId ?? event.targetId ?? event.iceId ?? event.breakerId;
-  const title = cardTitleForEvent(view, cardId, event.code);
+export function describeEvent(view: PlayerView, event: GameEvent): string | null {
+  const amount = numberField(event.amount);
+  const server = typeof event.serverId === "string" ? serverLabel(event.serverId as ServerId) : null;
+  const card = (hidden = "a card") => eventCardName(view, event.cardId, event.code, hidden);
+  const cardId = typeof event.cardId === "string" ? (event.cardId as InstanceId) : null;
 
   switch (event.kind) {
-    case "trashed":
-      return `${sideLabel(typeof event.by === "string" ? event.by : event.side)} trashed ${title ?? "a card"}`;
-    case "damage-trashed":
-      return `Damage trashed ${title ?? "a card"} from the grip`;
-    case "flatlined":
-      return "Runner flatlined";
-    case "chose": {
-      const source = title ? ` (${title})` : "";
-      return `${sideLabel(event.side)} chose: ${String(event.label)}${source}`;
+    case "breach-begins":
+    case "breach-complete":
+    case "run-ends": // "run-complete" follows with how it went
+    case "corp-discard-ends":
+    case "damage-trashed": // the "damage" event that follows lists them
+      return null;
+
+    case "turn-begins":
+      return `${whose(event.side)} turn begins.`;
+    case "clicked-credit":
+      return `${who(event.side)} spent a click to gain 1 credit.`;
+    case "clicked-draw":
+      return `${who(event.side)} spent a click to draw a card.`;
+    case "corp-drew":
+      return `The Corp drew ${ownCardName(view, event.cardId, "corp")}.`;
+    case "runner-drew":
+      return `The Runner drew ${ownCardName(view, event.cardId, "runner")}.`;
+    case "corp-decked-out":
+      return "The Corp had to draw from an empty R&D.";
+    case "discard-required":
+      return `${who(event.side)} must discard ${plural(numberField(event.excess) ?? 1, "card")} down to maximum hand size.`;
+    case "discarded":
+      // The Corp discards facedown into Archives; the Runner's heap is faceup.
+      return `${who(event.side)} discarded ${event.side === "corp" ? ownCardName(view, event.cardId, "corp") : card()}.`;
+    case "played":
+      return `${who(event.side)} played ${card()}.`;
+
+    case "installed": {
+      if (event.side === "corp") {
+        const code = cardId ? view.cards[cardId]?.code : null;
+        const isIce = code ? getCard(code as CardCode).typeCode === "ice" : cardId ? view.cards[cardId]?.zone.kind === "server-ice" : false;
+        const where = server ? ` ${isIce ? "protecting" : "in"} ${server}` : "";
+        return `The Corp installed ${card(isIce ? "a piece of ice" : "a card")}${where}.`;
+      }
+      const hostId = cardId ? view.cards[cardId]?.hostedOn : null;
+      return `The Runner installed ${card()}${hostId ? ` on ${eventCardName(view, hostId, null, "a piece of ice")}` : ""}.`;
     }
+    case "rezzed":
+      return `The Corp rezzed ${card()}.`;
+    case "derezzed": {
+      const source = eventCardName(view, event.sourceId, null, "");
+      return source ? `${source} derezzed ${card("a piece of ice")}.` : `${card("A piece of ice")} was derezzed.`;
+    }
+    case "advanced": {
+      const place = cardId ? placeOf(view, cardId) : null;
+      return `The Corp advanced ${card()}${place ? ` in ${place}` : ""}.`;
+    }
+    case "scored":
+      return `The Corp scored ${card()}${pointsSuffix(event.agendaPoints)}.`;
+    case "scoring-locked":
+      return "The Corp can't score agendas for the rest of this turn.";
+    case "purged":
+      return "The Corp purged virus counters.";
+    case "ice-swapped": {
+      const [first, second] = Array.isArray(event.cardIds) ? event.cardIds : [];
+      return `${eventCardName(view, first, null, "A piece of ice")} and ${eventCardName(view, second, null, "a piece of ice")} swapped places.`;
+    }
+    case "used-ability": {
+      const zone = cardId ? view.cards[cardId]?.zone : undefined;
+      const ability = cardId && typeof event.abilityIndex === "number" ? abilityOf(view, cardId, event.abilityIndex) : undefined;
+      return `${zone ? who(ownerOfZone(zone)) : "A player"} used ${card()}${ability?.text ? `: ${quote(ability.text)}` : ""}.`;
+    }
+    case "chose": {
+      if (event.label === "Done") return null;
+      const source = eventCardName(view, event.cardId, null, "");
+      return `${who(event.side)} chose ${quote(String(event.label))}${source ? ` (${source})` : ""}.`;
+    }
+
+    case "run-initiated":
+      return `The Runner started a run on ${server ?? "a server"}.`;
+    case "approached":
+      // Emitted as rezzed ice is encountered, after the Corp's chance to rez it.
+      return `The Runner encountered ${eventCardName(view, event.iceId, null, "a piece of ice")}.`;
+    case "declined-rez":
+      return `The Corp didn't rez ${eventCardName(view, event.iceId, null, "the ice")}.`;
+    case "subroutine-resolved": {
+      const index = numberField(event.index) ?? 0;
+      const text = subroutineText(view, event.iceId, index);
+      const ice = eventCardName(view, event.iceId, null, "The ice");
+      return text ? `${ice} fired ${quote(text)}.` : `${ice} fired subroutine ${index + 1}.`;
+    }
+    case "subroutines-broken": {
+      const indices = Array.isArray(event.indices) ? event.indices.filter((i): i is number => typeof i === "number") : [];
+      const subs = indices.map((i) => {
+        const text = subroutineText(view, event.iceId, i);
+        return text ? quote(text) : `subroutine ${i + 1}`;
+      });
+      const ice = eventCardName(view, event.iceId, null, "the ice");
+      return `${eventCardName(view, event.breakerId, null, "The Runner")} broke ${subs.length > 0 ? listLabel(subs) : "nothing"} on ${ice}.`;
+    }
+    case "strength-pumped": {
+      if (!amount) return null;
+      const change = `${amount > 0 ? "+" : "−"}${Math.abs(amount)} strength`;
+      const breaker = event.breakerId !== event.targetId ? eventCardName(view, event.breakerId, null, "") : "";
+      return breaker
+        ? `${breaker} gave ${eventCardName(view, event.targetId, null, "the ice")} ${change}.`
+        : `${eventCardName(view, event.targetId, null, "A card")} got ${change}.`;
+    }
+    case "passed-ice":
+      return `The Runner passed ${eventCardName(view, event.iceId, null, "a piece of ice")}.`;
+    case "approached-server":
+      return `The Runner approached ${server ?? "the server"}.`;
+    case "jacked-out":
+      return "The Runner jacked out.";
+    case "archives-revealed":
+      return "The facedown cards in Archives were turned faceup.";
+    case "accessed":
+      return `The Runner accessed ${card()}${server ? ` in ${server}` : ""}.`;
+    case "stolen":
+      return `The Runner stole ${card()}${pointsSuffix(event.agendaPoints)}.`;
+    case "steal-prevented":
+      return `The Runner couldn't steal ${card()}.`;
+    case "trashed":
+      // `side` is whose card it was; `by` is who trashed it.
+      return `${who(typeof event.by === "string" ? event.by : event.side)} trashed ${card()}.`;
+    case "run-complete": {
+      const run = server ? `The run on ${server}` : "The run";
+      if (event.successful !== true) return `${run} was unsuccessful.`;
+      const count = numberField(event.accessCount) ?? 0;
+      const accessed = count === 0 ? "accessed nothing" : `accessed ${plural(count, "card")}`;
+      return `${run} was successful: the Runner ${accessed}${event.stoleAgenda === true ? " and stole an agenda" : ""}.`;
+    }
+
+    case "damage": {
+      const type = event.damageType === "meat" ? "meat" : "net";
+      const source = eventCardName(view, event.sourceId, event.sourceCode, "");
+      const dealt = source ? `${source} did ${amount ?? 0} ${type} damage` : `The Runner took ${amount ?? 0} ${type} damage`;
+      const trashed = (Array.isArray(event.cardIds) ? event.cardIds : []).map((id) => eventCardName(view, id, null));
+      return trashed.length > 0 ? `${dealt}; the Runner trashed ${listLabel(trashed)}.` : `${dealt}, with no cards in the grip to trash.`;
+    }
+    case "flatlined":
+      return "The Runner flatlined.";
+
+    case "gained-credits":
+      return amount ? `${who(event.side)} gained ${plural(amount, "credit")}.` : null;
+    case "lost-credits":
+      return amount ? `${who(event.side)} lost ${plural(amount, "credit")}.` : null;
+    case "paid-credits":
+      return amount ? `${who(event.side)} paid ${plural(amount, "credit")}.` : null;
+    case "credits-loaded":
+      return amount ? `${plural(amount, "credit")} ${wasOrWere(amount)} placed on ${card()}.` : null;
+    case "credits-taken":
+      return amount ? `${who(event.side)} took ${plural(amount, "credit")} from ${card()}.` : null;
+    case "gained-clicks":
+      return amount ? `${who(event.side)} gained ${plural(amount, "click")}.` : null;
+    case "lost-clicks":
+      return amount ? `${who(event.side)} lost ${plural(amount, "click")}.` : null;
+    case "tagged":
+      return amount ? `The Runner took ${plural(amount, "tag")}.` : null;
+    case "tag-removed": {
+      const removed = amount ?? 1; // the basic action's event carries no amount
+      return removed ? `The Runner removed ${plural(removed, "tag")}.` : null;
+    }
+    case "virus-counter-added":
+      return amount ? `${plural(amount, "virus counter")} ${wasOrWere(amount)} placed on ${card()}.` : null;
+    case "max-hand-size-modified":
+      return amount ? `${whose(event.side)} maximum hand size ${upOrDown(amount)}${sourceSuffix(view, event)}.` : null;
+    case "max-mu-modified":
+      return amount ? `The Runner's memory ${upOrDown(amount)}${sourceSuffix(view, event)}.` : null;
+
+    case "moved-to-hq":
+      return `${ownCardName(view, event.cardId, "corp", "A card")} was moved to HQ.`;
+    case "moved-to-rd":
+      return `${ownCardName(view, event.cardId, "corp", "A card")} was moved to R&D.`;
+    case "rd-shuffled":
+      return "R&D was shuffled.";
+    case "revealed":
+      return `${card("A card")} was revealed.`;
+    case "added-to-grip":
+      return `The Runner added ${ownCardName(view, event.cardId, "runner")} to the grip.`;
   }
 
-  const words = EVENT_WORDS[event.kind] ?? event.kind.replace(/-/g, " ").replace(/\brd\b/g, "R&D").replace(/\bhq\b/g, "HQ");
-  const bits: string[] = [];
-  if (typeof event.side === "string") bits.push(sideLabel(event.side));
-  if (typeof event.by === "string") bits.push(`by ${sideLabel(event.by)}`);
-  if (title) bits.push(title);
-  if (typeof event.amount === "number") bits.push(`x${event.amount}`);
-  if (typeof event.successful === "boolean") bits.push(event.successful ? "successful" : "unsuccessful");
-  if (typeof event.serverId === "string") bits.push(`on ${serverLabel(event.serverId as ServerId)}`);
-  if (typeof event.agendaPoints === "number") bits.push(`(${event.agendaPoints} agenda point${event.agendaPoints === 1 ? "" : "s"})`);
-  if (typeof event.accessCount === "number") bits.push(`· ${event.accessCount} card${event.accessCount === 1 ? "" : "s"} accessed`);
-  if (event.stoleAgenda === true) bits.push("· agenda stolen");
-  if (typeof event.index === "number" && event.kind === "subroutine-resolved") bits.push(`sub #${event.index + 1}`);
-  return bits.length > 0 ? `${words} — ${bits.join(" ")}` : words;
+  const words = event.kind.replace(/-/g, " ").replace(/\brd\b/g, "R&D").replace(/\bhq\b/g, "HQ");
+  const about = eventCardIds(event)[0];
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}${about ? `: ${eventCardName(view, about, event.code)}` : ""}.`;
 }

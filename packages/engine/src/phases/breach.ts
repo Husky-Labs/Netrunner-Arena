@@ -156,7 +156,9 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
   // from the Runner (top of R&D, HQ), and then nothing left in the Runner's
   // view says what they saw. It tells the Corp nothing its own view doesn't
   // already show.
-  const events: GameEvent[] = [{ kind: "accessed", cardId, code: card.code }];
+  const zone = card.zone;
+  const serverId = zone.kind === "server-root" || zone.kind === "server-ice" ? zone.serverId : ["hq", "rd", "archives"].includes(zone.kind) ? zone.kind : null;
+  const events: GameEvent[] = [{ kind: "accessed", cardId, code: card.code, ...(serverId ? { serverId } : {}) }];
   const withCount = state.run ? { ...state, run: { ...state.run, accessCount: state.run.accessCount + 1 } } : state;
 
   // Traps fire on access regardless of rez/facedown status — accessing
@@ -188,7 +190,8 @@ function accessCardEffects(
     // unless something (e.g. Ansel 1.0) is currently preventing it, in
     // which case the agenda is simply left where it is.
     if (state.run?.cannotStealOrTrashThisRun) {
-      events.push({ kind: "steal-prevented", cardId });
+      // Accessing revealed it; the code keeps its name in the log once it's hidden again.
+      events.push({ kind: "steal-prevented", cardId, code: state.cards[cardId]?.code });
       return { state, events };
     }
     let next = moveCard(state, cardId, { kind: "runner-score" });
