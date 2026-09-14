@@ -64,24 +64,30 @@ export function TurnControls({
         <span className={`text-center text-xs font-semibold uppercase tracking-wide ${humanSide === "corp" ? "text-corp-red" : "text-runner-blue"}`}>
           Choose an action
         </span>
-        {shownActions.map((action, i) => (
-          <SmallButton key={i} onClick={() => store().requestAction(action)}>
-            {describeAction(view, action)}
-          </SmallButton>
-        ))}
+        {shownActions.map((action, i) => {
+          // A trailing "(all 3 clicks)" goes on the detail line, so the pill stays short.
+          const label = describeAction(view, action);
+          const [, title = label, detail] = /^(.*?)(?: \((.*)\))?$/.exec(label) ?? [];
+          return (
+            <BigButton key={i} tone={humanSide} title={title} detail={detail} ariaLabel={label} onClick={() => store().requestAction(action)} />
+          );
+        })}
         {canEndTurn &&
           (confirmingEndTurn ? (
-            <BigButton
+            <SmallButton
               tone="accent"
-              title="Confirm end turn"
-              detail={`spends ${clicks} click${clicks === 1 ? "" : "s"} on credits`}
               onClick={() => {
                 setConfirmingEndTurn(false);
                 store().endTurn();
               }}
-            />
+            >
+              <span className="block">Confirm end turn</span>
+              <span className="block text-[10px] font-normal opacity-80">
+                spends {clicks} click{clicks === 1 ? "" : "s"} on credits
+              </span>
+            </SmallButton>
           ) : (
-            <BigButton tone={humanSide} title="End Turn" detail="click again to confirm" onClick={() => setConfirmingEndTurn(true)} />
+            <SmallButton onClick={() => setConfirmingEndTurn(true)}>End Turn</SmallButton>
           ))}
         <span className="text-center text-[10px] text-[#7a8296]">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining

@@ -88,7 +88,7 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
   return (
     <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-t border-line pt-2">
       {secondary.map((action, i) => (
-        <SmallButton key={i} danger={action.type === "jack-out"} onClick={() => store().requestAction(action)}>
+        <SmallButton key={i} tone={action.type === "jack-out" ? "danger" : "plain"} onClick={() => store().requestAction(action)}>
           {describeAction(view, action)}
         </SmallButton>
       ))}
