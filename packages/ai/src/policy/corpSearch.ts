@@ -128,7 +128,10 @@ function runnerGetsIn(runnerTurnState: GameState, serverId: ServerId): boolean {
   return false;
 }
 
-/** Whether the Corp can still score this agenda before the Runner's turn: enough clicks and credits left to finish advancing it. */
+/**
+ * Whether the Corp can still score this agenda before the Runner's turn: enough clicks and credits left to finish advancing it.
+ * Scoring itself is free, but the action phase ends at 0 clicks with no scoring window after it, so a click must be left over.
+ */
 function scorableThisTurn(corpView: PlayerView, card: { counters: { advancement: number } }, advancementCost: number): boolean {
   const needed = Math.max(0, advancementCost - card.counters.advancement);
   return corpView.corp.clicks >= needed + 1 && corpView.corp.credits >= needed;

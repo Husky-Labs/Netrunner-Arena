@@ -51,6 +51,8 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   // enough clicks+credits to fully advance it this turn (a fast-advance
   // line) — a rough check, not full fast-advance-chain reasoning. Agendas
   // have no install cost, so credits are unaffected by the install itself.
+  // The +1 isn't a score cost (scoring is free): the action phase ends at 0
+  // clicks, and no scoring window follows it, so a click must be left over.
   const advancementNeeded = def.advancementCost;
   const clicksAfterInstall = state.corp.clicks - 1;
   const canFastAdvance = clicksAfterInstall >= advancementNeeded + 1 && state.corp.credits >= advancementNeeded;

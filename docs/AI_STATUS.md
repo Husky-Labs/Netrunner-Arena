@@ -57,7 +57,6 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Before issue #2** (100-game trace, seed 1): the Corp installed 111 agendas, all behind one ice, and 97 were stolen from those remotes; it scored 13. HQ runs succeeded 99% of the time, 176 agendas were discarded to hand size, and with affordable ice on an approached remote the Corp declined to rez 154 times out of 272.
 - **Rebalancing `WEIGHTS`** (higher ice and advancement, lower cards in HQ): Corp from ~0% to ~14%, back when games ran ~64 turns.
 - **Relaxing `isUnprotectedAgendaInstall`** (before the search) to veto only a fully naked install with no clicks left: worse, Corp 14% → 8% over 50 games. Reverted; the gate's doc comment records it.
-- **Charging the 1-click score cost:** no measurable change (Corp 10.0% → 10.5% over 200 games).
 - **Before 2026-09-13** games ran 66.7 turns, with the Corp decking itself in 180 of 200. The Runner never ran, and the Corp mostly clicked for credits (an engine bug charged rez costs at install). The run bonus and the install-cost fix brought games to ~22 turns.
 - **Issues #3, #5 and #6** (Ansel/Brân installs, Overclock run credits, installing over cards) didn't move the numbers. Over 100 games the Corp answered all 310 install trash prompts with Done.
 

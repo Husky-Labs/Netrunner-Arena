@@ -16,8 +16,8 @@ Entry format:
 
 - **Where:** `packages/engine/src/phases/turn.ts` (`advance`), `packages/engine/src/actions/rezScore.ts`
 - **Rule:** CR §5.6.1b, §5.6.2a and §5.6.3b give the Corp a window to rez non-ice cards and score agendas in the draw phase (before the mandatory draw) and the discard phase, not only the action phase.
-- **What we do:** `rez` and `score` are legal whenever it's the Corp's turn with no prompt pending, but `advance()` runs the draw phase and a discard phase with nothing to discard straight through, so those two windows are never offered. It only matters if something changes between them and the action phase. The likely card is Nico Campaign (3 credits when the Corp's turn begins), depending on where that window sits relative to "when your turn begins" in CR §5.6.1, which hasn't been checked. This under-offers a window, never over-offers one.
-- **Status:** open, low impact. Fix: pause `advance()` in `corp-draw` before the draw and at the end of `corp-discard`.
+- **What we do:** `rez` and `score` are legal whenever it's the Corp's turn with no prompt pending, and scoring costs nothing, but `advance()` runs the draw phase and a discard phase with nothing to discard straight through, so those two windows are never offered. The one that matters is after the last click: an agenda advanced with the Corp's last click can't be scored until its next turn, so finishing and scoring in one turn needs a click left over (the Corp AI's fast-advance checks assume this). Otherwise it only matters if something changes between the windows and the action phase, e.g. Nico Campaign (3 credits when the Corp's turn begins), depending on where that window sits relative to "when your turn begins" in CR §5.6.1, which hasn't been checked. This under-offers a window, never over-offers one.
+- **Status:** open. Fix: pause `advance()` in `corp-draw` before the draw and at the end of `corp-discard`; that needs a way to pass the window (there's no pass action, and the web End Turn spends clicks on credits).
 
 ## Rez windows during a run
 
