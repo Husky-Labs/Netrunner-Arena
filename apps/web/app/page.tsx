@@ -18,6 +18,7 @@ import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { HoverZoom } from "../components/HoverZoom";
 import { RunnerPiles } from "../components/Piles";
+import { PileViewer } from "../components/PileViewer";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
@@ -55,6 +56,7 @@ export default function Page() {
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
   const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
   const runBeatsShowing = useGameStore((s) => s.runBeats.length > 0);
+  const openPile = useGameStore((s) => s.openPile);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -262,6 +264,7 @@ export default function Page() {
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}
+      {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge={showEncounter ? "right" : "left"} />}
 
       {runConfirm && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
