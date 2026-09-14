@@ -1,4 +1,5 @@
-import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
+import type { CardCode } from "@netrunner/data";
+import type { GameState, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
   accessedTrashCost,
@@ -7,7 +8,10 @@ import {
   describeEvent,
   installChoiceLabel,
   installMenuDetail,
+  matchupLabel,
   runnerCreditsLabel,
+  seedNote,
+  winReason,
 } from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
@@ -254,5 +258,41 @@ describe("log lines", () => {
     } as unknown as PlayerView;
     expect(describeAction(choosing, { type: "resolve-prompt", optionId: TITHE })).toBe("Tithe (Remote 1)");
     expect(describeAction(choosing, { type: "resolve-prompt", optionId: "done" })).toBe("Done");
+  });
+});
+
+describe("game over", () => {
+  const finished = (winner: GameState["winner"], corpPoints: number, runnerPoints: number) =>
+    ({ winner, corp: { agendaPoints: corpPoints }, runner: { agendaPoints: runnerPoints } }) as unknown as GameState;
+  const flatlined = [{ event: { kind: "flatlined", cause: "damage" } }];
+  const identities = { corp: "30077" as CardCode, runner: "30076" as CardCode };
+
+  it("gives the Runner's real total when a steal goes past 7", () => {
+    expect(winReason(finished("runner", 3, 8), [])).toBe("The Runner stole 8 agenda points.");
+    expect(winReason(finished("runner", 3, 7), [])).toBe("The Runner stole 7 agenda points.");
+  });
+
+  it("gives the Corp's real total when a score goes past 7", () => {
+    expect(winReason(finished("corp", 9, 2), [])).toBe("The Corp scored 9 agenda points.");
+  });
+
+  it("calls a Corp win a flatline when the log has one or the Corp is short of 7", () => {
+    const flatline = "The Runner was flatlined: more damage than cards in their grip.";
+    expect(winReason(finished("corp", 4, 5), [])).toBe(flatline);
+    expect(winReason(finished("corp", 7, 5), flatlined)).toBe(flatline);
+  });
+
+  it("calls a Runner win short of 7 the Corp decking out", () => {
+    expect(winReason(finished("runner", 2, 6), [])).toBe("The Corp had to draw from an empty R&D.");
+  });
+
+  it("names both identities, Corp first", () => {
+    expect(matchupLabel(identities)).toBe("The Syndicate: Profit over Principle vs. The Catalyst: Convention Breaker");
+  });
+
+  it("keeps the repro string in card codes", () => {
+    expect(seedNote({ seed: 2002, humanSide: "corp", difficulty: "normal", identities })).toBe(
+      "seed=2002 you=corp vs ai=normal corp=30077 runner=30076"
+    );
   });
 });

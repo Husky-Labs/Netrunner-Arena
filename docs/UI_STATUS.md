@@ -8,7 +8,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 - **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability), optional seed, and the unofficial-fan-project notice.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no scrolling. Your side is always at the bottom; the table mirrors when you play Corp.
-- **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won and the score, with Rematch (same side, difficulty, seed and identities), Review the table, New game, and a copyable seed/side/difficulty string.
+- **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won (with the winner's real agenda total) and the score, with Rematch (same side, difficulty, seed and identities), Review the table, New game, and both identities by name over a copyable seed/side/difficulty string with identity codes. From then on every hidden card is shown (`lib/reveal.ts`): the opponent's hand and face-down installs. R&D and the Stack stay face down.
 
 ## The table
 

@@ -1,3 +1,4 @@
+import type { Difficulty } from "@netrunner/ai";
 import { getCard, type CardCode } from "@netrunner/data";
 import {
   evaluateCondition,
@@ -11,7 +12,9 @@ import {
   type PlayerView,
   type PumpAbility,
   type ServerId,
+  type Side,
 } from "@netrunner/engine";
+import type { IdentityChoice } from "./deck";
 
 export function serverLabel(serverId: ServerId): string {
   if (serverId === "hq") return "HQ";
@@ -439,4 +442,38 @@ export function describeEvent(view: PlayerView, event: GameEvent): string {
   if (event.stoleAgenda === true) bits.push("· agenda stolen");
   if (typeof event.index === "number" && event.kind === "subroutine-resolved") bits.push(`sub #${event.index + 1}`);
   return bits.length > 0 ? `${words} — ${bits.join(" ")}` : words;
+}
+
+function agendaPointsLabel(points: number): string {
+  return `${points} agenda point${points === 1 ? "" : "s"}`;
+}
+
+/**
+ * How a finished game was won, in a sentence. An agenda win gives the
+ * winner's real total, which can pass 7 (a 2-pointer taken at 6 makes 8).
+ * A Corp win short of 7 points, or with a flatline in the log, was a
+ * flatline; a Runner win short of 7 was the Corp drawing from an empty R&D.
+ */
+export function winReason(state: GameState, log: readonly { event: GameEvent }[]): string {
+  if (state.winner === "corp") {
+    if (log.some((entry) => entry.event.kind === "flatlined") || state.corp.agendaPoints < 7) {
+      return "The Runner was flatlined: more damage than cards in their grip.";
+    }
+    return `The Corp scored ${agendaPointsLabel(state.corp.agendaPoints)}.`;
+  }
+  if (state.winner === "runner") {
+    if (state.runner.agendaPoints >= 7) return `The Runner stole ${agendaPointsLabel(state.runner.agendaPoints)}.`;
+    return "The Corp had to draw from an empty R&D.";
+  }
+  return "Neither side won.";
+}
+
+/** Both identities by name, Corp first: "The Syndicate: Profit over Principle vs. The Catalyst: Convention Breaker". */
+export function matchupLabel(identities: IdentityChoice): string {
+  return `${getCard(identities.corp).title} vs. ${getCard(identities.runner).title}`;
+}
+
+/** The game-over repro string for bug reports. Card codes, not names, so it names each identity exactly. */
+export function seedNote(game: { seed: number; humanSide: Side; difficulty: Difficulty; identities: IdentityChoice }): string {
+  return `seed=${game.seed} you=${game.humanSide} vs ai=${game.difficulty} corp=${game.identities.corp} runner=${game.identities.runner}`;
 }

@@ -3,6 +3,7 @@
 import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
+import { revealedView } from "../lib/reveal";
 import { useGameStore } from "../lib/store";
 import { tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
@@ -42,8 +43,6 @@ export default function Page() {
   const gameState = useGameStore((s) => s.gameState);
   const humanSide = useGameStore((s) => s.humanSide);
   const difficulty = useGameStore((s) => s.difficulty);
-  const seed = useGameStore((s) => s.seed);
-  const identities = useGameStore((s) => s.identities);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
   const selectCard = useGameStore((s) => s.selectCard);
@@ -59,7 +58,13 @@ export default function Page() {
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
 
-  const humanView = useMemo(() => (gameState ? view(gameState, humanSide) : null), [gameState, humanSide]);
+  // Once the game is over and its last run has played out, every hidden card
+  // is shown, for looking over what the opponent was holding.
+  const revealAll = phase === "gameover" && !runBeatsShowing;
+  const humanView = useMemo(
+    () => (gameState ? (revealAll ? revealedView(gameState, humanSide) : view(gameState, humanSide)) : null),
+    [gameState, humanSide, revealAll]
+  );
   const actions = useMemo(() => (gameState ? legalActions(gameState, humanSide) : []), [gameState, humanSide]);
   const highlighted = useMemo(() => new Set(highlightedCardIds), [highlightedCardIds]);
   const legal = useMemo(() => legalCardIds(actions), [actions]);
@@ -287,7 +292,6 @@ export default function Page() {
         <GameOverScreen
           state={gameState}
           log={log}
-          seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty} corp=${identities.corp} runner=${identities.runner}`}
           onReview={() => setReviewingTable(true)}
         />
       )}

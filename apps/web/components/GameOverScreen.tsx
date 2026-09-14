@@ -1,45 +1,26 @@
 "use client";
 
 import type { GameState } from "@netrunner/engine";
+import { matchupLabel, seedNote, winReason } from "../lib/labels";
 import { useGameStore, type LogEntry } from "../lib/store";
-
-/** How the game was won, in a sentence. */
-export function winReason(state: GameState, log: readonly LogEntry[]): string {
-  if (state.winner === "corp") {
-    if (log.some((entry) => entry.event.kind === "flatlined") || state.corp.agendaPoints < 7) {
-      return "The Runner was flatlined: more damage than cards in their grip.";
-    }
-    return "The Corp scored 7 agenda points.";
-  }
-  if (state.winner === "runner") {
-    if (state.runner.agendaPoints >= 7) return "The Runner stole 7 agenda points.";
-    return "The Corp had to draw from an empty R&D.";
-  }
-  return "Neither side won.";
-}
 
 /**
  * Game over (spec §10.4), shown over the final table rather than instead of
- * it: how the game was won, the final score, a copyable seed for bug
- * reports, and the ways on — play the same game again, look over the table
- * and the history first, or go back to pick a new game. `page.tsx` holds it
- * back until the last run's outcome has played, so a winning steal is seen
- * before the result. The full action-log-as-JSON export is still deferred —
- * see docs/UI_STATUS.md.
+ * it: how the game was won, the final score, both identities by name over a
+ * copyable seed string for bug reports, and the ways on — play the same game
+ * again, look over the table (every hidden card shown, see `page.tsx`) and
+ * the history first, or go back to pick a new game. `page.tsx` holds it back
+ * until the last run's outcome has played, so a winning steal is seen before
+ * the result. The full action-log-as-JSON export is still deferred — see
+ * docs/UI_STATUS.md.
  */
-export function GameOverScreen({
-  state,
-  log,
-  seedNote,
-  onReview,
-}: {
-  state: GameState;
-  log: readonly LogEntry[];
-  seedNote: string;
-  onReview: () => void;
-}) {
+export function GameOverScreen({ state, log, onReview }: { state: GameState; log: readonly LogEntry[]; onReview: () => void }) {
   const goHome = useGameStore((s) => s.goHome);
   const rematch = useGameStore((s) => s.rematch);
+  const seed = useGameStore((s) => s.seed);
+  const humanSide = useGameStore((s) => s.humanSide);
+  const difficulty = useGameStore((s) => s.difficulty);
+  const identities = useGameStore((s) => s.identities);
   const winner = state.winner;
 
   return (
@@ -57,7 +38,12 @@ export function GameOverScreen({
           Corp {state.corp.agendaPoints}/7 agenda points — Runner {state.runner.agendaPoints}/7 agenda points, turn{" "}
           {state.turn.turnNumber}.
         </p>
-        <code className="rounded border border-line bg-ink px-3 py-2 text-xs text-[#c3c9d6]">{seedNote}</code>
+        <div className="flex flex-col items-center gap-1">
+          <p className="text-sm text-[#e7e9ee]">{matchupLabel(identities)}</p>
+          <code className="rounded border border-line bg-ink px-3 py-2 text-xs text-[#c3c9d6]">
+            {seedNote({ seed, humanSide, difficulty, identities })}
+          </code>
+        </div>
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110" onClick={rematch}>
             Rematch
