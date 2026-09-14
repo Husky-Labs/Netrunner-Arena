@@ -15,7 +15,7 @@ import { CardText } from "./CardText";
  * shrink its own cards to fit instead of scrolling:
  * - board: installed cards and piles, `--card-w`
  * - hand: the human's own fanned hand, `--hand-card-w`
- * - stage: the current ice during a run, `--stage-card-w`, also capped by the height `EncounterStage` has left for it
+ * - stage: the current ice during a run, `--stage-card-w`, which `tableMetrics` sizes to fit the resting `EncounterStage`
  * - menu: the selected card in `ActionMenu`, as wide as the menu at most and capped by the height the menu has left for it
  * - zoom: the hover preview, `--zoom-w`
  * - large: fixed-width overlays (access)
@@ -25,7 +25,7 @@ export type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
 const SIZES: Record<CardSize, { image: "medium" | "large"; width: string; fixedAspect: boolean }> = {
   board: { image: "medium", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
   hand: { image: "large", width: "w-[var(--hand-card-w,12rem)]", fixedAspect: true },
-  stage: { image: "large", width: "w-[min(var(--stage-card-w,12rem),calc(100cqh/1.4))]", fixedAspect: true },
+  stage: { image: "large", width: "w-[var(--stage-card-w,12rem)]", fixedAspect: true },
   menu: { image: "large", width: "w-[min(100cqw,calc(100cqh/1.4))]", fixedAspect: true },
   zoom: { image: "large", width: "w-[var(--zoom-w,18rem)]", fixedAspect: false },
   large: { image: "large", width: "w-48", fixedAspect: false },

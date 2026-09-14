@@ -5,6 +5,8 @@ import {
   HAND_LIFT_GAP,
   RIG_LAYOUT,
   SERVER_LAYOUT,
+  STAGE_CHROME_HEIGHT,
+  STAGE_LAYOUT,
   fitCardWidth,
   largestFitting,
   readoutMetrics,
@@ -158,5 +160,46 @@ describe("tableMetrics", () => {
 
   it("falls back to laptop-sized defaults before the first measurement", () => {
     expect(tableMetrics(0, 0)).toEqual(tableMetrics(1280, 800));
+  });
+});
+
+describe("encounter stage", () => {
+  const COMMON_SIZES = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]] as const;
+  const { inset, bandGap } = STAGE_LAYOUT;
+  // Measured in the browser: Ansel 1.0's three subroutines and a breaker with a
+  // Break button for each take 292px beside the ice. Two more breakers for
+  // other kinds of ice add a one-line row each (26px, plus the 6px gap).
+  const THREE_SUB_ICE_WITH_THREE_BREAKERS = 292 + 2 * (26 + 6);
+
+  it("grows tall enough for a 3-subroutine ice and its break buttons at common window sizes", () => {
+    for (const [w, h] of COMMON_SIZES) {
+      const m = tableMetrics(w, h);
+      expect(m.stageMaxHeight - STAGE_CHROME_HEIGHT, `${w}×${h}`).toBeGreaterThanOrEqual(THREE_SUB_ICE_WITH_THREE_BREAKERS);
+    }
+  });
+
+  it("stops above the bottom band, so your readout and hand stay clear", () => {
+    for (const [w, h] of [...COMMON_SIZES, [2560, 1440]] as const) {
+      const m = tableMetrics(w, h);
+      const stageBottom = m.topBandHeight + inset + m.stageMaxHeight;
+      expect(stageBottom, `${w}×${h}`).toBeLessThanOrEqual(h - m.bottomBandHeight - bandGap);
+    }
+  });
+
+  it("sizes the ice card so the stage at rest, filling the opponent's half, holds it", () => {
+    for (const [w, h] of COMMON_SIZES) {
+      const m = tableMetrics(w, h);
+      const restBody = m.halfHeight - 2 * inset - STAGE_CHROME_HEIGHT;
+      expect(m.stageCardWidth * CARD_ASPECT, `${w}×${h}`).toBeLessThanOrEqual(restBody + 1);
+    }
+    expect(tableMetrics(2560, 1440).stageCardWidth).toBe(220);
+  });
+
+  it("can always grow past its resting height, and fit the ice card, down to a 480px-tall window", () => {
+    for (const h of [480, 500, 600, 720, 1080, 1440]) {
+      const m = tableMetrics(1280, h);
+      expect(m.stageMaxHeight).toBeGreaterThanOrEqual(Math.floor(m.halfHeight - 2 * inset));
+      expect(m.stageMaxHeight - STAGE_CHROME_HEIGHT).toBeGreaterThanOrEqual(m.stageCardWidth * CARD_ASPECT);
+    }
   });
 });

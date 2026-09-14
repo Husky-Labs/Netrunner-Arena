@@ -50,13 +50,13 @@ function BreakerRow({
 
   return (
     <div
-      className={`flex flex-col gap-1.5 rounded border p-2 ${selected ? "border-runner-blue" : "border-line"} ${
-        breaker.worksOnThisIce ? "bg-ink/60" : "bg-ink/30 opacity-60"
+      className={`flex flex-col gap-1.5 rounded border ${selected ? "border-runner-blue" : "border-line"} ${
+        breaker.worksOnThisIce ? "bg-ink/60 p-2" : "bg-ink/30 px-2 py-1 opacity-60"
       }`}
       onMouseEnter={() => useGameStore.getState().setHoveredCard(breaker.breakerId)}
       onMouseLeave={() => clearHover(breaker.breakerId)}
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <button type="button" className="focus-ring text-left text-xs font-semibold text-runner-blue hover:underline" onClick={onToggleSelect}>
           {title}
         </button>
@@ -65,6 +65,8 @@ function BreakerRow({
             Strength {breaker.strength} · needs {iceStrength}
           </span>
         )}
+        {/* A breaker for another kind of ice takes one line: its name and what it breaks. */}
+        {!breaker.worksOnThisIce && breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
       </div>
       {rowActions.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -80,7 +82,7 @@ function BreakerRow({
           ))}
         </div>
       )}
-      {breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
+      {breaker.worksOnThisIce && breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
     </div>
   );
 }
@@ -94,6 +96,9 @@ function BreakerRow({
  * with its own buttons. Nothing has to be found and clicked on the board
  * first, and a breaker that can't act says why (`encounterBreakers`).
  * Continue/Jack out live in `EncounterStage`'s footer.
+ *
+ * It takes its content's height, which the stage grows to fit up to its
+ * limit; past that the right-hand column scrolls while the ice stays put.
  *
  * `encounterBreakers` reads the full `GameState`, not the view. That's safe:
  * it only runs mid-encounter, when the ice is rezzed and everything it reads
@@ -130,7 +135,7 @@ export function EncounterView({
   const breakers = status ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce)) : [];
 
   return (
-    <div className="flex h-full min-h-0 gap-4">
+    <div className="flex min-h-0 gap-4">
       <div className="flex-shrink-0">
         <AnimatePresence mode="wait">
           {iceCard && (
