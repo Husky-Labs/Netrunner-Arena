@@ -81,7 +81,7 @@ export function ChoiceButton({
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 } & PassThrough) {
   return (
     <button

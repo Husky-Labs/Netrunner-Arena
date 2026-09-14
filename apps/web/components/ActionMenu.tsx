@@ -2,8 +2,9 @@
 
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, priceLabel } from "../lib/labels";
+import { armMenu, isStrayMenuClick, type MenuArming } from "../lib/menuArming";
 import { useGameStore } from "../lib/store";
 import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
@@ -71,6 +72,9 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * menu: below it, the hand fan (stacked above this overlay) covers it in a
  * short window, and over the table it would hide the ice a Trojan's place
  * highlights. Any other set of actions is a column of equal, smaller buttons.
+ * Its buttons ignore the pointer for a moment after it opens (see
+ * lib/menuArming.ts): a card's menu can open with a button right under the
+ * pointer, and the second click of a double-click would press it.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -119,6 +123,19 @@ export function ActionMenu({
   // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
   useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
+  // Re-armed whenever the menu opens or switches to another card, before the browser can deliver another click.
+  const arming = useRef<MenuArming>(armMenu(Infinity));
+  useLayoutEffect(() => {
+    arming.current = armMenu(performance.now());
+  }, [cardId]);
+  /** Every button in the menu goes through this, so the rest of the double-click that opened the menu can't press one. */
+  const guard =
+    (handler: (event: MouseEvent<HTMLButtonElement>) => void) =>
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (isStrayMenuClick(arming.current, event.detail, performance.now())) return;
+      handler(event);
+    };
+
   useEffect(() => {
     if (!listOpen) return;
     if (focusFirstPlace.current) listRef.current?.querySelector("button")?.focus();
@@ -159,11 +176,11 @@ export function ActionMenu({
         title,
         detail,
         ariaLabel: `${describeAction(view, action)}${credits === null ? "" : ` · ${priceLabel(credits)}`}`,
-        onClick: () => {
+        onClick: guard(() => {
           setTargetPreview(null);
           useGameStore.getState().requestAction(action);
           onClose();
-        },
+        }),
         ...previewHandlers(actionTarget(action)),
       },
     };
@@ -179,7 +196,7 @@ export function ActionMenu({
             <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
             {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
           </div>
-          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={guard(onClose)}>
             Close
           </button>
         </div>
@@ -229,12 +246,12 @@ export function ActionMenu({
             ariaLabel={`Install ${def?.title ?? "this card"}: choose where`}
             aria-expanded={listOpen}
             aria-controls={listId}
-            onClick={(event) => {
+            onClick={guard((event) => {
               if (listOpen) return closeList();
               // A click with no pointer behind it came from the keyboard: start on the first place.
               focusFirstPlace.current = event.detail === 0;
               setListOpenFor(cardId);
-            }}
+            })}
           />
         </div>
       ) : items.length === 1 ? (
