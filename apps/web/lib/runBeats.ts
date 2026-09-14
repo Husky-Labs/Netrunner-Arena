@@ -187,3 +187,23 @@ export function runResultText(beat: Extract<RunBeat, { kind: "result" }>, endedB
   const headline = beat.outcome === "successful" ? "Run successful" : beat.outcome === "failed" ? "Run failed" : "Jacked out";
   return { headline, detail: parts.join(" · ") };
 }
+
+/**
+ * Where `RunResult` shows a beat: mid-table, or set aside in a compact column
+ * at the table's left edge while the human has a decision up (the trash
+ * decision in `AccessPanel`, or any `PromptBar` prompt). On a multi-card
+ * access the next card's decision opens while the last card's beat is still
+ * up; set aside, that card stays readable without covering the decision or
+ * the table cards a prompt asks you to click.
+ */
+export function runBeatPlacement(view: Pick<PlayerView, "viewer" | "pendingPrompt" | "winner">): "center" | "aside" {
+  return view.winner === null && view.pendingPrompt?.player === view.viewer ? "aside" : "center";
+}
+
+/** The grid for accessed cards set aside: one column of cards while two fit down the edge, then more columns of smaller cards. */
+export function asideCardLayout(count: number): { columns: 1 | 2 | 3; cardWidthRem: number } {
+  if (count <= 2) return { columns: 1, cardWidthRem: 7 };
+  if (count <= 4) return { columns: 2, cardWidthRem: 5.5 };
+  if (count <= 6) return { columns: 2, cardWidthRem: 4.5 };
+  return { columns: 3, cardWidthRem: 4 };
+}

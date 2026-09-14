@@ -3,9 +3,10 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { PlayerView, ServerId } from "@netrunner/engine";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
 import { accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
+import { asideCardLayout, runBeatPlacement } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -48,12 +49,15 @@ function AccessedCardView({
   card,
   serverId,
   size,
+  asideWidthRem,
   reduceMotion,
 }: {
   view: PlayerView;
   card: AccessedCard;
   serverId: ServerId;
   size: "stage" | "hand";
+  /** The card's width when its beat is set aside at the table's edge, where it's drawn small and doesn't fly; null mid-table. */
+  asideWidthRem: number | null;
   reduceMotion: boolean;
 }) {
   // Measured once, as the card appears: it flies in from the server and out
@@ -66,20 +70,29 @@ function AccessedCardView({
   if (!base) return null;
   const { stamp, caption } = accessOutcomeText(card.outcome, serverId);
   const title = card.code ? getCard(card.code).title : "Unknown card";
+  const aside = asideWidthRem !== null;
+  // The flight path is measured from the middle of the window, so a card set aside slides in from the edge instead.
+  const slide = { opacity: 0, x: -24 };
 
   return (
     <motion.div
-      className="flex flex-col items-center gap-2"
-      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.3, rotateY: 90, x: path.from?.x ?? 0, y: path.from?.y ?? 0 }}
+      className={`flex flex-col items-center ${aside ? "gap-1" : "gap-2"}`}
+      initial={reduceMotion ? { opacity: 0 } : aside ? slide : { opacity: 0, scale: 0.3, rotateY: 90, x: path.from?.x ?? 0, y: path.from?.y ?? 0 }}
       animate={{ opacity: 1, scale: 1, rotateY: 0, x: 0, y: 0 }}
-      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.3, x: path.to?.x ?? 0, y: path.to?.y ?? 0 }}
+      exit={reduceMotion ? { opacity: 0 } : aside ? slide : { opacity: 0, scale: 0.3, x: path.to?.x ?? 0, y: path.to?.y ?? 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.4, ease: "easeOut" }}
     >
-      <div className="relative rounded-lg shadow-[0_16px_50px_rgba(0,0,0,0.8)]">
-        <CardView card={{ ...base, code: card.code }} size={size} zoomable={false} />
+      <div
+        className="relative rounded-lg shadow-[0_16px_50px_rgba(0,0,0,0.8)]"
+        // Set aside, the hand size is narrowed to fit the column.
+        style={aside ? ({ "--hand-card-w": `${asideWidthRem}rem` } as CSSProperties) : undefined}
+      >
+        <CardView card={{ ...base, code: card.code }} size={aside ? "hand" : size} zoomable={false} />
         {stamp && (
           <motion.span
-            className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded border-2 bg-ink/85 px-3 py-1 text-lg font-black uppercase tracking-widest ${STAMP_TONE[card.outcome.kind]}`}
+            className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded bg-ink/85 font-black uppercase ${
+              aside ? "border px-1.5 py-0.5 text-[10px] tracking-wide" : "border-2 px-3 py-1 text-lg tracking-widest"
+            } ${STAMP_TONE[card.outcome.kind]}`}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: reduceMotion ? 0 : 0.2, delay: reduceMotion ? 0 : 0.4, ease: "easeOut" }}
@@ -88,14 +101,49 @@ function AccessedCardView({
           </motion.span>
         )}
       </div>
-      <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-[#e7e9ee]">
-        <span className="font-semibold">{title}</span> · {caption}
-      </span>
+      {aside ? (
+        <span
+          className="rounded-md border border-line bg-panel/95 px-1.5 py-1 text-center text-[10px] leading-snug text-[#e7e9ee]"
+          style={{ width: `${asideWidthRem}rem` }}
+        >
+          <span className="block font-semibold">{title}</span>
+          {caption}
+        </span>
+      ) : (
+        <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-[#e7e9ee]">
+          <span className="font-semibold">{title}</span> · {caption}
+        </span>
+      )}
     </motion.div>
   );
 }
 
-function AccessBeatView({ view, beat, reduceMotion }: { view: PlayerView; beat: Extract<RunBeat, { kind: "access" }>; reduceMotion: boolean }) {
+const ASIDE_COLUMNS = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3" } as const;
+
+function AccessBeatView({
+  view,
+  beat,
+  aside,
+  reduceMotion,
+}: {
+  view: PlayerView;
+  beat: Extract<RunBeat, { kind: "access" }>;
+  aside: boolean;
+  reduceMotion: boolean;
+}) {
+  const asideLayout = aside ? asideCardLayout(beat.cards.length) : null;
+  const cards = beat.cards.map((card, index) => (
+    // Keyed by position too: an access can reach the same card twice.
+    <AccessedCardView
+      key={`${card.cardId}-${index}`}
+      view={view}
+      card={card}
+      serverId={beat.serverId}
+      size={beat.cards.length > 2 ? "hand" : "stage"}
+      asideWidthRem={asideLayout?.cardWidthRem ?? null}
+      reduceMotion={reduceMotion}
+    />
+  ));
   return (
     <>
       <motion.span
@@ -107,19 +155,11 @@ function AccessBeatView({ view, beat, reduceMotion }: { view: PlayerView; beat: 
       >
         Accessed from {serverLabel(beat.serverId)}
       </motion.span>
-      <div className="flex flex-wrap items-start justify-center gap-6 [perspective:1200px]">
-        {beat.cards.map((card, index) => (
-          // Keyed by position too: an access can reach the same card twice.
-          <AccessedCardView
-            key={`${card.cardId}-${index}`}
-            view={view}
-            card={card}
-            serverId={beat.serverId}
-            size={beat.cards.length > 2 ? "hand" : "stage"}
-            reduceMotion={reduceMotion}
-          />
-        ))}
-      </div>
+      {asideLayout ? (
+        <div className={`grid items-start gap-2 ${ASIDE_COLUMNS[asideLayout.columns]}`}>{cards}</div>
+      ) : (
+        <div className="flex flex-wrap items-start justify-center gap-6 [perspective:1200px]">{cards}</div>
+      )}
     </>
   );
 }
@@ -130,10 +170,32 @@ const RESULT_TONE = {
   "jacked-out": { text: "text-[#c3c9d6]", rule: "via-[#c3c9d6]/60" },
 } as const;
 
-function ResultBannerView({ view, beat, reduceMotion }: { view: PlayerView; beat: Extract<RunBeat, { kind: "result" }>; reduceMotion: boolean }) {
+function ResultBannerView({
+  view,
+  beat,
+  aside,
+  reduceMotion,
+}: {
+  view: PlayerView;
+  beat: Extract<RunBeat, { kind: "result" }>;
+  aside: boolean;
+  reduceMotion: boolean;
+}) {
   const iceCode = beat.endedBy ? view.cards[beat.endedBy]?.code : null;
   const { headline, detail } = runResultText(beat, iceCode ? getCard(iceCode as CardCode).title : null);
   const tone = RESULT_TONE[beat.outcome];
+  const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: reduceMotion ? 0 : 0.25 } };
+
+  // Set aside, the banner is a small panel rather than a band across the table.
+  if (aside) {
+    return (
+      <motion.div className="flex flex-col items-center gap-1 rounded-lg border border-line bg-panel/95 px-3 py-2 text-center" {...fade}>
+        <span className={`text-sm font-black uppercase tracking-[0.15em] ${tone.text}`}>{headline}</span>
+        <span className="text-[11px] text-[#c3c9d6]">{detail}</span>
+      </motion.div>
+    );
+  }
+
   const rule = (
     <motion.div
       className={`h-px w-2/3 bg-gradient-to-r from-transparent ${tone.rule} to-transparent`}
@@ -144,13 +206,7 @@ function ResultBannerView({ view, beat, reduceMotion }: { view: PlayerView; beat
   );
 
   return (
-    <motion.div
-      className="flex w-full flex-col items-center gap-2 bg-gradient-to-r from-transparent via-ink/90 to-transparent py-6"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.25 }}
-    >
+    <motion.div className="flex w-full flex-col items-center gap-2 bg-gradient-to-r from-transparent via-ink/90 to-transparent py-6" {...fade}>
       {rule}
       <motion.span
         className={`text-3xl font-black uppercase tracking-[0.2em] ${tone.text}`}
@@ -216,7 +272,17 @@ function BeatFrame({
 }
 
 /**
- * The outcome of a run, shown in the middle of the table: each batch of
+ * Where each place sits. Set aside is the table's left edge (`Toasts` have
+ * the right), above `AccessPanel`'s dim and `AiReveal` but under
+ * `CardPicker`, `Toasts`, `HoverZoom` and `PromptBar`.
+ */
+const STAGE_CLASS = {
+  center: "pointer-events-none fixed inset-0 z-[70] flex items-center justify-center",
+  aside: "pointer-events-none fixed inset-y-0 left-3 z-[38] flex max-w-[15rem] items-center",
+} as const;
+
+/**
+ * The outcome of a run, in one of `RunResult`'s places: each batch of
  * accessed cards flies out of the server with a stamp saying what became of
  * it, then a banner says whether the run succeeded. Plays the store's
  * `runBeats` queue one beat at a time. Cards the human accessed on their own
@@ -226,26 +292,27 @@ function BeatFrame({
  * and the cards, Dismiss or Escape move on sooner. Reduced motion drops the
  * animation, not the timing. The rest of the table stays usable throughout.
  */
-export function RunResult({ view }: { view: PlayerView }) {
+function BeatStage({ view, placement }: { view: PlayerView; placement: "center" | "aside" }) {
   const head = useGameStore((s) => s.runBeats[0] ?? null);
   const advance = useGameStore((s) => s.advanceRunBeat);
   const pause = useGameStore((s) => s.pauseRunBeat);
   const resume = useGameStore((s) => s.resumeRunBeat);
   const reduceMotion = useReducedMotion() ?? false;
+  const shown = runBeatPlacement(view) === placement;
 
   useEffect(() => {
-    if (!head) return;
+    if (!head || !shown) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") advance();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [head, advance]);
+  }, [head, shown, advance]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center">
+    <div className={STAGE_CLASS[placement]}>
       <AnimatePresence mode="wait">
-        {head && (
+        {head && shown && (
           <BeatFrame
             key={head.id}
             clickable={head.kind === "access"}
@@ -255,13 +322,30 @@ export function RunResult({ view }: { view: PlayerView }) {
             reduceMotion={reduceMotion}
           >
             {head.kind === "access" ? (
-              <AccessBeatView view={view} beat={head} reduceMotion={reduceMotion} />
+              <AccessBeatView view={view} beat={head} aside={placement === "aside"} reduceMotion={reduceMotion} />
             ) : (
-              <ResultBannerView view={view} beat={head} reduceMotion={reduceMotion} />
+              <ResultBannerView view={view} beat={head} aside={placement === "aside"} reduceMotion={reduceMotion} />
             )}
           </BeatFrame>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * Run outcomes, mid-table, or set aside in a compact column at the table's
+ * left edge while the human has a decision up (`runBeatPlacement`). On a
+ * multi-card access the last card's beat is still up when the next card's
+ * trash decision or a prompt opens; set aside, it stays readable without
+ * covering the decision. Each place animates its own beats, so a beat that
+ * leaves one place fades out there instead of jumping across the table.
+ */
+export function RunResult({ view }: { view: PlayerView }) {
+  return (
+    <>
+      <BeatStage view={view} placement="center" />
+      <BeatStage view={view} placement="aside" />
+    </>
   );
 }
