@@ -368,13 +368,17 @@ function sideLabel(side: unknown): string {
   return side === "corp" ? "Corp" : side === "runner" ? "Runner" : String(side);
 }
 
-/** `code` is the identity an event itself carries, e.g. `accessed` naming a card that has since gone back into hiding. */
+/**
+ * `code` is the identity an event itself carries, e.g. `accessed` naming a
+ * card that has since gone back into hiding — where the view lists it by its
+ * place in the pile, not by this id.
+ */
 function cardTitleForEvent(view: PlayerView, id: unknown, code: unknown): string | null {
   if (typeof id !== "string") return null;
   const card = view.cards[id as InstanceId];
-  if (!card) return null;
-  const known = card.code ?? (typeof code === "string" ? code : null);
-  return known ? getCard(known as CardCode).title : "a facedown card";
+  const known = card?.code ?? (typeof code === "string" ? code : null);
+  if (known) return getCard(known as CardCode).title;
+  return card ? "a facedown card" : null;
 }
 
 /** Every card instance one GameEvent is "about" — for highlighting whatever just changed, not just describing it in the log. */

@@ -1,10 +1,12 @@
 import { asCardCode } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
+import { apply } from "../../src/actions/apply.js";
 import { newCardInstance } from "../../src/state/card.js";
 import { newGame, type GameState } from "../../src/state/game.js";
-import { allocateInstanceId } from "../../src/state/ids.js";
+import { allocateInstanceId, type InstanceId, type ServerId } from "../../src/state/ids.js";
 import { view } from "../../src/state/view.js";
-import { testSetup } from "../helpers/testGame.js";
+import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 /** Installs a piece of ice directly into a server for test purposes (no install action exists until M4). */
 function installTestIce(state: GameState, code: string, rezzed: boolean): GameState {
@@ -19,11 +21,17 @@ function installTestIce(state: GameState, code: string, rezzed: boolean): GameSt
   };
 }
 
+/** `state` with the Runner mid-access on `cardId`, deciding whether to trash it — the moment `view()` shows them the card. */
+function accessing(state: GameState, cardId: InstanceId): GameState {
+  return { ...state, pendingPrompt: { player: "runner", kind: "access-trash-decision", options: ["trash", "skip"], min: 1, max: 1, source: cardId } };
+}
+
 describe("view() redaction (spec §3.4, §9.1)", () => {
   it("hides Corp HQ contents from the Runner", () => {
     const state = newGame(testSetup());
     const runnerView = view(state, "runner");
-    for (const id of state.corp.hq) {
+    expect(runnerView.corp.hq).toHaveLength(state.corp.hq.length);
+    for (const id of runnerView.corp.hq) {
       expect(runnerView.cards[id]!.code).toBeNull();
     }
   });
@@ -31,7 +39,8 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
   it("hides R&D order/identity from the Runner", () => {
     const state = newGame(testSetup());
     const runnerView = view(state, "runner");
-    for (const id of state.corp.rd) {
+    expect(runnerView.corp.rd).toHaveLength(state.corp.rd.length);
+    for (const id of runnerView.corp.rd) {
       expect(runnerView.cards[id]!.code).toBeNull();
     }
   });
@@ -39,7 +48,7 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
   it("hides the Runner's grip and stack from the Corp", () => {
     const state = newGame(testSetup());
     const corpView = view(state, "corp");
-    for (const id of [...state.runner.grip, ...state.runner.stack]) {
+    for (const id of [...corpView.runner.grip, ...corpView.runner.stack]) {
       expect(corpView.cards[id]!.code).toBeNull();
     }
   });
@@ -76,25 +85,23 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
     // uniformly hidden, regardless of which physical cards they actually are.
     const viewA = view(stateA, "runner");
     const viewB = view(stateB, "runner");
-    const hqCodesA = stateA.corp.hq.map((id) => viewA.cards[id]!.code);
-    const hqCodesB = stateB.corp.hq.map((id) => viewB.cards[id]!.code);
-    expect(hqCodesA).toEqual(hqCodesA.map(() => null));
-    expect(hqCodesB).toEqual(hqCodesB.map(() => null));
+    const hiddenA = [...viewA.corp.hq, ...viewA.corp.rd].map((id) => viewA.cards[id]);
+    const hiddenB = [...viewB.corp.hq, ...viewB.corp.rd].map((id) => viewB.cards[id]);
+    expect(hiddenA).toEqual(hiddenB);
+    expect(hiddenA.every((card) => card!.code === null)).toBe(true);
   });
 
   it("reveals the card the Runner is deciding whether to trash, and only that card", () => {
     const base = newGame(testSetup());
-    const [accessedId, otherId] = base.corp.rd;
-    const state: GameState = {
-      ...base,
-      pendingPrompt: { player: "runner", kind: "access-trash-decision", options: ["trash", "skip"], min: 1, max: 1, source: accessedId! },
-    };
+    const state = accessing(base, base.corp.rd[0]!);
     const runnerView = view(state, "runner");
-    expect(runnerView.cards[accessedId!]!.code).toBe(state.cards[accessedId!]!.code);
-    expect(runnerView.cards[otherId!]!.code).toBeNull();
+    // R&D's top card, named by its place.
+    expect(runnerView.pendingPrompt!.source).toBe("rd-0");
+    expect(runnerView.cards["rd-0" as InstanceId]!.code).toBe(state.cards[base.corp.rd[0]!]!.code);
+    expect(runnerView.cards["rd-1" as InstanceId]!.code).toBeNull();
     // Any other prompt sourced from a hidden card reveals nothing.
     const otherPrompt: GameState = { ...state, pendingPrompt: { ...state.pendingPrompt!, kind: "effect-choice" } };
-    expect(view(otherPrompt, "runner").cards[accessedId!]!.code).toBeNull();
+    expect(view(otherPrompt, "runner").cards["rd-0" as InstanceId]!.code).toBeNull();
   });
 
   it("keeps advancement counters visible even on a hidden card (they're public tokens)", () => {
@@ -104,5 +111,72 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
     const runnerView = view(state, "runner");
     expect(runnerView.cards[iceId]!.code).toBeNull();
     expect(runnerView.cards[iceId]!.counters.advancement).toBe(2);
+  });
+});
+
+describe("ids can't follow a card the viewer can't see (spec §9.1)", () => {
+  it("a card the Runner saw can't be picked out of HQ, or out of R&D once it's shuffled in", () => {
+    const base = newGame(testSetup());
+    const agenda = putInHand(base, "corp", "30067"); // Offworld Office
+    const sprint = putInHand(agenda.state, "corp", "30041");
+    const mentions = (value: unknown) => JSON.stringify(value).includes(`"${agenda.cardId}"`);
+
+    // Shown to the Runner on access, the agenda is a place in HQ, not an id.
+    const seen = view(accessing(sprint.state, agenda.cardId), "runner");
+    expect(seen.pendingPrompt!.source).toMatch(/^hq-\d+$/);
+    expect(seen.cards[seen.pendingPrompt!.source!]!.code).toBe("30067");
+    expect(mentions(seen)).toBe(false);
+
+    // Sprint shuffles it into R&D. The Corp's choice doesn't name it to the Runner either.
+    let s = apply(sprint.state, { type: "play", cardId: sprint.cardId }).state;
+    expect(mentions(view(s, "runner"))).toBe(false);
+    s = apply(s, { type: "resolve-prompt", optionId: agenda.cardId }).state;
+    s = apply(s, { type: "resolve-prompt", optionId: (s.pendingPrompt!.options as { id: string }[])[0]!.id }).state;
+    expect(s.corp.rd).toContain(agenda.cardId);
+
+    const after = view(s, "runner");
+    expect(mentions(after)).toBe(false);
+    expect(after.corp.rd).toEqual(after.corp.rd.map((_, i) => `rd-${i}`));
+    // However the shuffle came out, the Runner sees the same thing.
+    const reordered: GameState = { ...s, corp: { ...s.corp, rd: [...s.corp.rd].reverse(), hq: [...s.corp.hq].reverse() } };
+    expect(view(reordered, "runner")).toEqual(after);
+  });
+
+  it("a card installed facedown from HQ gets an id nothing has used for it, and keeps it in place", () => {
+    const base = newGame(testSetup());
+    const agenda = putInHand(base, "corp", "30067");
+    const install = apply(agenda.state, { type: "click-install", cardId: agenda.cardId, destination: { newRemote: true } });
+    expect(install.error).toBeUndefined();
+    const cardId = installedId(install);
+    // Not even the engine's own records, like an `accessed` event, can tie it back to its time in HQ.
+    expect(cardId).not.toBe(agenda.cardId);
+    expect(JSON.stringify(install.state)).not.toContain(`"${agenda.cardId}"`);
+    expect(JSON.stringify(install.events)).not.toContain(`"${agenda.cardId}"`);
+
+    const remoteId = Object.keys(install.state.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
+    let s = apply(install.state, { type: "click-advance", cardId }).state;
+    s = fastForwardToRunnerTurn(s);
+    for (const side of ["corp", "runner"] as const) {
+      expect(view(s, side).corp.servers[remoteId]!.root).toEqual([cardId]);
+    }
+    expect(view(s, "runner").cards[cardId]).toMatchObject({ code: null, counters: { advancement: 1 } });
+    expect(view(s, "corp").cards[cardId]!.code).toBe("30067");
+  });
+
+  it("a player's own cards and public cards keep their ids", () => {
+    const base = fastForwardToRunnerTurn(newGame(testSetup()));
+    expect(view(base, "corp").corp.hq).toEqual(base.corp.hq);
+    expect(view(base, "corp").corp.rd).toEqual(base.corp.rd);
+    expect(view(base, "runner").runner.grip).toEqual(base.runner.grip);
+    expect(view(base, "runner").runner.stack).toEqual(base.runner.stack);
+
+    // A Runner card goes from the grip into the rig face up, under the same id, seen by both.
+    const program = putInHand(base, "runner", "30007"); // Fermenter
+    const installed = apply(program.state, { type: "click-install", cardId: program.cardId });
+    expect(installed.state.runner.rig.programs).toEqual([program.cardId]);
+    for (const side of ["corp", "runner"] as const) {
+      expect(view(installed.state, side).runner.rig.programs).toEqual([program.cardId]);
+      expect(view(installed.state, side).cards[program.cardId]!.code).toBe("30007");
+    }
   });
 });

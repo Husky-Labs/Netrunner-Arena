@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { effectiveStrength } from "../../src/phases/run.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
 
 function withAdvancementCounters(state: ReturnType<typeof buildIceScenario>["state"], cardId: string, amount: number) {
@@ -29,9 +29,9 @@ describe("30063 Pharos", () => {
     const placed = putInHand(state, "corp", "30063");
     const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
     if (installed.error) throw new Error(installed.error.message);
-    const advanced = apply(installed.state, { type: "click-advance", cardId: placed.cardId });
+    const advanced = apply(installed.state, { type: "click-advance", cardId: installedId(installed) });
     expect(advanced.error).toBeUndefined();
-    expect(advanced.state.cards[placed.cardId]!.counters.advancement).toBe(1);
+    expect(advanced.state.cards[installedId(installed)]!.counters.advancement).toBe(1);
   });
 
   it("subroutines: tag, end the run, end the run", () => {

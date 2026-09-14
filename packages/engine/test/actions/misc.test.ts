@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("advance, trash-resource, remove-tag, purge (CR §5.2.6f-h, §5.2.7f)", () => {
   it("advance costs 1 click + 1 credit and adds an advancement counter", () => {
     const base = newGame(testSetup());
-    const { state: withCard, cardId } = putInHand(base, "corp", "30044"); // agenda
-    const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } }).state;
-    const before = installed.corp.credits;
-    const result = apply(installed, { type: "click-advance", cardId });
+    const placed = putInHand(base, "corp", "30044"); // agenda
+    const install = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+    const cardId = installedId(install);
+    const before = install.state.corp.credits;
+    const result = apply(install.state, { type: "click-advance", cardId });
     expect(result.error).toBeUndefined();
     expect(result.state.cards[cardId]!.counters.advancement).toBe(1);
     expect(result.state.corp.credits).toBe(before - 1);
@@ -18,9 +19,10 @@ describe("advance, trash-resource, remove-tag, purge (CR §5.2.6f-h, §5.2.7f)",
   it("can advance a non-agenda card whose text says it can be advanced", () => {
     const fresh = newGame(testSetup());
     const base = { ...fresh, corp: { ...fresh.corp, credits: 10 } };
-    const { state: withCard, cardId } = putInHand(base, "corp", "30063"); // Pharos, ice with "you can advance this"
-    const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } }).state;
-    const result = apply(installed, { type: "click-advance", cardId });
+    const placed = putInHand(base, "corp", "30063"); // Pharos, ice with "you can advance this"
+    const install = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+    const cardId = installedId(install);
+    const result = apply(install.state, { type: "click-advance", cardId });
     expect(result.error).toBeUndefined();
     expect(result.state.cards[cardId]!.counters.advancement).toBe(1);
   });
@@ -28,9 +30,10 @@ describe("advance, trash-resource, remove-tag, purge (CR §5.2.6f-h, §5.2.7f)",
   it("rejects advancing a non-agenda card with no advancement text (CR §5.2.6f)", () => {
     const fresh = newGame(testSetup());
     const base = { ...fresh, corp: { ...fresh.corp, credits: 10 } };
-    const { state: withCard, cardId } = putInHand(base, "corp", "30038"); // Ansel 1.0, plain bioroid ice
-    const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } }).state;
-    const result = apply(installed, { type: "click-advance", cardId });
+    const placed = putInHand(base, "corp", "30038"); // Ansel 1.0, plain bioroid ice
+    const install = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+    const cardId = installedId(install);
+    const result = apply(install.state, { type: "click-advance", cardId });
     expect(result.error).toBeDefined();
     expect(result.state.cards[cardId]!.counters.advancement).toBe(0);
   });

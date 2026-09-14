@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installTithe() {
@@ -11,7 +11,7 @@ function installTithe() {
   const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
   const remoteId = Object.keys(installed.state.corp.servers).find((k) => k.startsWith("remote-"))!;
-  return { state: fastForwardToRunnerTurn(installed.state), cardId, remoteId };
+  return { state: fastForwardToRunnerTurn(installed.state), cardId: installedId(installed), remoteId };
 }
 
 describe("30073 Tithe", () => {

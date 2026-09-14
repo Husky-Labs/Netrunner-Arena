@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("30069 Send a Message", () => {
   it("rezzes the unrezzed ice the Corp chooses at no cost when scored", () => {
@@ -10,15 +10,16 @@ describe("30069 Send a Message", () => {
     const ice = putInHand(state, "corp", "30073"); // Tithe
     const installed = apply(ice.state, { type: "click-install", cardId: ice.cardId, destination: { newRemote: true } });
     if (installed.error) throw new Error(installed.error.message);
+    const iceId = installedId(installed);
 
     const { state: prepared, cardId } = installAndPrepareToScore(installed.state, "30069");
     const creditsBefore = prepared.corp.credits;
     const scored = apply(prepared, { type: "score", cardId });
     expect(scored.error).toBeUndefined();
-    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice.cardId, "done"]);
+    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([iceId, "done"]);
 
-    const result = apply(scored.state, { type: "resolve-prompt", optionId: ice.cardId });
-    expect(result.state.cards[ice.cardId]!.rezzed).toBe(true);
+    const result = apply(scored.state, { type: "resolve-prompt", optionId: iceId });
+    expect(result.state.cards[iceId]!.rezzed).toBe(true);
     expect(result.state.corp.credits).toBe(creditsBefore); // ignoring all costs
   });
 

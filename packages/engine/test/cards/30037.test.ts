@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 function installNico() {
   const base = newGame(testSetup());
@@ -9,7 +9,7 @@ function installNico() {
   const { state: withCard, cardId } = putInHand(rich, "corp", "30037");
   const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  return { state: installed.state, cardId };
+  return { state: installed.state, cardId: installedId(installed) };
 }
 
 function toNextCorpTurn(state: ReturnType<typeof newGame>) {

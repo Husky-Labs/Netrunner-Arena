@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 function installInNewRemote(state: ReturnType<typeof newGame>, side: "corp", code: string) {
   const { state: withCard, cardId } = putInHand(state, side, code);
   const result = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (result.error) throw new Error(`test setup failed: ${result.error.message}`);
   const remoteId = Object.keys(result.state.corp.servers).find((id) => id.startsWith("remote-"))!;
-  return { state: result.state, cardId, remoteId };
+  return { state: result.state, cardId: installedId(result), remoteId };
 }
 
 describe("rez and score (CR §5.6.1b, §1.18)", () => {
