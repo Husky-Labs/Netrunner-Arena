@@ -25,7 +25,16 @@ import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { describeAction, eventCardIds } from "./labels";
-import { runBeatDurationMs, runBeatsFromEvents, type RunBeat } from "./runBeats";
+import {
+  holdRunBeatTimer,
+  releaseRunBeatTimer,
+  runBeatDurationMs,
+  runBeatsFromEvents,
+  runBeatTimerDueInMs,
+  startRunBeatTimer,
+  type RunBeat,
+  type RunBeatTimer,
+} from "./runBeats";
 
 export interface LogEntry {
   event: GameEvent;
@@ -111,7 +120,7 @@ interface GameStore {
   skipSubroutineReveal(): void;
   /** Takes down the run outcome on screen before its timer does, or the one waiting for the human. */
   advanceRunBeat(): void;
-  /** Holds the AI's accessed cards on screen while the pointer is over them. `id` is the beat's, so a late call for a beat already gone does nothing. */
+  /** Holds the AI's accessed cards on screen while the pointer is over them, for at most `RUN_BEAT_MAX_HOLD_MS` in all, so a resting pointer can't stall the AI's turn. `id` is the beat's, so a late call for a beat already gone does nothing. */
   pauseRunBeat(id: number): void;
   /** Lets a paused beat carry on with the time it had left. */
   resumeRunBeat(id: number): void;
@@ -133,20 +142,17 @@ function clearPlaybackTimer(): void {
 }
 
 /** Separate from `playbackTimerId`: a run outcome can still be on screen while the human starts a subroutine reveal, which uses that one. */
-let runBeatTimerId: ReturnType<typeof setTimeout> | null = null;
+let runBeatTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-/** When the running beat timer fires, to work out what's left if it's paused. */
-let runBeatEndsAt = 0;
-
-/** The beat whose timer the pointer is holding, and how long it had left. */
-let pausedRunBeat: { id: number; remainingMs: number } | null = null;
+/** The countdown of the beat on screen, when it has one, and which beat that is. */
+let runBeatClock: { id: number; timer: RunBeatTimer } | null = null;
 
 function clearRunBeatTimer(): void {
-  if (runBeatTimerId !== null) {
-    clearTimeout(runBeatTimerId);
-    runBeatTimerId = null;
+  if (runBeatTimeoutId !== null) {
+    clearTimeout(runBeatTimeoutId);
+    runBeatTimeoutId = null;
   }
-  pausedRunBeat = null;
+  runBeatClock = null;
 }
 
 /**
@@ -482,17 +488,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   pauseRunBeat(id) {
     const head = get().runBeats[0];
     // Result banners keep their pace, and the human's own accesses have no timer to pause.
-    if (head?.id !== id || head.kind !== "access" || runBeatTimerId === null) return;
-    clearTimeout(runBeatTimerId);
-    runBeatTimerId = null;
-    pausedRunBeat = { id, remainingMs: Math.max(0, runBeatEndsAt - Date.now()) };
+    if (head?.id !== id || head.kind !== "access" || runBeatClock?.id !== id) return;
+    const held = holdRunBeatTimer(runBeatClock.timer, Date.now());
+    if (held !== runBeatClock.timer) setRunBeatClock(set, get, id, held);
   },
 
   resumeRunBeat(id) {
-    if (pausedRunBeat?.id !== id) return;
-    const { remainingMs } = pausedRunBeat;
-    pausedRunBeat = null;
-    startRunBeatTimer(set, get, remainingMs);
+    if (runBeatClock?.id !== id) return;
+    const released = releaseRunBeatTimer(runBeatClock.timer, Date.now());
+    if (released !== runBeatClock.timer) setRunBeatClock(set, get, id, released);
   },
 
   endTurn() {
@@ -704,12 +708,18 @@ function scheduleRunBeatAdvance(set: (partial: Partial<GameStore>) => void, get:
   clearRunBeatTimer();
   const head = get().runBeats[0];
   const duration = head ? runBeatDurationMs(head) : null;
-  if (duration !== null) startRunBeatTimer(set, get, duration);
+  if (head && duration !== null) setRunBeatClock(set, get, head.id, startRunBeatTimer(duration, Date.now()));
 }
 
-function startRunBeatTimer(set: (partial: Partial<GameStore>) => void, get: () => GameStore, ms: number): void {
-  runBeatEndsAt = Date.now() + ms;
-  runBeatTimerId = setTimeout(() => showNextRunBeat(set, get), ms);
+/** Sets the beat's countdown and the one timeout that acts on it: the beat ending if it's running, or its hold running out if a hover stopped it. */
+function setRunBeatClock(set: (partial: Partial<GameStore>) => void, get: () => GameStore, id: number, timer: RunBeatTimer): void {
+  if (runBeatTimeoutId !== null) clearTimeout(runBeatTimeoutId);
+  runBeatClock = { id, timer };
+  runBeatTimeoutId = setTimeout(() => {
+    runBeatTimeoutId = null;
+    if (timer.state === "running") showNextRunBeat(set, get);
+    else setRunBeatClock(set, get, id, releaseRunBeatTimer(timer, Date.now()));
+  }, runBeatTimerDueInMs(timer, Date.now()));
 }
 
 /** Takes down the outcome on screen and shows the next one, or, with none left, lets the AI's paused playback carry on. */

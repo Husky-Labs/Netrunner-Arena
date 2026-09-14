@@ -3,7 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { PlayerView, ServerId } from "@netrunner/engine";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
 import { accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
@@ -175,23 +175,40 @@ function ResultBannerView({ view, beat, reduceMotion }: { view: PlayerView; beat
 function BeatFrame({
   clickable,
   onAdvance,
-  onPointerEnter,
-  onPointerLeave,
+  onHold,
+  onRelease,
   reduceMotion,
   children,
 }: {
   clickable: boolean;
   onAdvance: () => void;
-  onPointerEnter: () => void;
-  onPointerLeave: () => void;
+  onHold: () => void;
+  onRelease: () => void;
   reduceMotion: boolean;
   children: ReactNode;
 }) {
   const isPresent = useIsPresent();
   const catchesClicks = isPresent ? "pointer-events-auto" : "pointer-events-none";
+  // Where the pointer came in. A beat appearing under a resting pointer isn't
+  // a deliberate hover, so only moving from there holds it.
+  const entry = useRef<{ x: number; y: number } | null>(null);
   return (
-    // React's enter and leave follow the children that take the pointer (the cards, Dismiss), not this click-through box.
-    <div className="pointer-events-none flex w-full flex-col items-center gap-3" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    // React's pointer events follow the children that take the pointer (the cards, Dismiss), not this click-through box.
+    <div
+      className="pointer-events-none flex w-full flex-col items-center gap-3"
+      onPointerEnter={(event) => {
+        entry.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerMove={(event) => {
+        if (entry.current?.x === event.clientX && entry.current.y === event.clientY) return;
+        entry.current = null;
+        onHold();
+      }}
+      onPointerLeave={() => {
+        entry.current = null;
+        onRelease();
+      }}
+    >
       <div role="status" className={`flex w-full flex-col items-center gap-3 ${clickable ? "" : "pointer-events-none"}`}>
         <div className={clickable ? `${catchesClicks} flex cursor-pointer flex-col items-center gap-3` : "contents"} onClick={clickable ? onAdvance : undefined}>
           {children}
@@ -222,8 +239,9 @@ function BeatFrame({
  * `runBeats` queue one beat at a time. Cards the human accessed on their own
  * run stay until clicked, dismissed with the button or Escape, or the human
  * takes another action. Everything else times out on its own: the AI's
- * accessed cards hold while the pointer is over them, result banners don't,
- * and the cards, Dismiss or Escape move on sooner. Reduced motion drops the
+ * accessed cards hold while the pointer is moved over them, for up to
+ * `RUN_BEAT_MAX_HOLD_MS` in all, result banners don't, and the cards,
+ * Dismiss or Escape move on sooner. Reduced motion drops the
  * animation, not the timing. The rest of the table stays usable throughout.
  */
 export function RunResult({ view }: { view: PlayerView }) {
@@ -250,8 +268,8 @@ export function RunResult({ view }: { view: PlayerView }) {
             key={head.id}
             clickable={head.kind === "access"}
             onAdvance={advance}
-            onPointerEnter={() => pause(head.id)}
-            onPointerLeave={() => resume(head.id)}
+            onHold={() => pause(head.id)}
+            onRelease={() => resume(head.id)}
             reduceMotion={reduceMotion}
           >
             {head.kind === "access" ? (
