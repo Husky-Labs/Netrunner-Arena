@@ -3,7 +3,7 @@
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { useEffect, useId, useRef, useState } from "react";
-import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, priceLabel } from "../lib/labels";
+import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, installTrashes, priceLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
@@ -19,11 +19,6 @@ function statLine(def: CardDef): string {
   if ("advancementCost" in def) stats.push(`Adv ${def.advancementCost}`);
   if ("agendaPoints" in def) stats.push(`${def.agendaPoints} AP`);
   return stats.length > 0 ? `${kind} — ${stats.join(", ")}` : kind;
-}
-
-/** A card elsewhere on the table that `action` lands on — marked there while its button is hovered, since a label like "unrezzed ice (HQ, 2nd from outside)" is slow to map onto the table. */
-function actionTarget(action: Action): InstanceId | null {
-  return action.type === "click-install" ? (action.hostTarget ?? null) : null;
 }
 
 /**
@@ -101,7 +96,7 @@ export function ActionMenu({
   view: PlayerView;
   cardId: InstanceId;
   actions: Action[];
-  /** Why `actions` is empty, in plain language (e.g. "Only 1 of 4 required credits available.") — from `explainCardUnavailable`, computed by `page.tsx` since it needs full `GameState`, not the `PlayerView` this component otherwise sticks to. Null when there's nothing more specific to say than the generic message below. */
+  /** Why `actions` is empty, in plain language (e.g. "Costs 4c and you have 1c.") — from `explainCardUnavailable`, computed by `page.tsx` since it needs full `GameState`, not the `PlayerView` this component otherwise sticks to. Null when there's nothing more specific to say than the generic message below. */
   noActionsReason: string | null;
   onClose: () => void;
 }) {
@@ -139,12 +134,24 @@ export function ActionMenu({
     setTargetPreview(null);
   };
 
-  const previewHandlers = (target: InstanceId | null) =>
+  /**
+   * A card elsewhere on the table that `action` lands on (a Trojan's host ice) or trashes (the asset an agenda
+   * replaces) — marked there while its button is hovered, since a label like "unrezzed ice (HQ, 2nd from
+   * outside)" is slow to map onto the table.
+   */
+  const actionTarget = (action: Action): { id: InstanceId; trashes: boolean } | null => {
+    if (action.type !== "click-install") return null;
+    if (action.hostTarget) return { id: action.hostTarget, trashes: false };
+    const trashed = installTrashes(view, action);
+    return trashed ? { id: trashed, trashes: true } : null;
+  };
+
+  const previewHandlers = (target: { id: InstanceId; trashes: boolean } | null) =>
     target
       ? {
-          onMouseEnter: () => setTargetPreview(target),
+          onMouseEnter: () => setTargetPreview(target.id, target.trashes),
           onMouseLeave: () => setTargetPreview(null),
-          onFocus: () => setTargetPreview(target),
+          onFocus: () => setTargetPreview(target.id, target.trashes),
           onBlur: () => setTargetPreview(null),
         }
       : {};
@@ -200,7 +207,12 @@ export function ActionMenu({
                     key={i}
                     type="button"
                     aria-label={button.ariaLabel}
-                    className="focus-ring flex items-baseline justify-between gap-2 rounded-md border border-accent/50 bg-panel px-2.5 py-1 text-left text-sm text-[#e7e9ee] shadow-md transition-colors hover:border-accent hover:bg-[#322e25] hover:text-accent"
+                    // A place that trashes a card already there is a warning, not one more place.
+                    className={`focus-ring flex items-baseline justify-between gap-2 rounded-md border bg-panel px-2.5 py-1 text-left text-sm shadow-md transition-colors ${
+                      actionTarget(action)?.trashes
+                        ? "border-corp-red/60 text-corp-red hover:border-corp-red hover:bg-corp-red/15"
+                        : "border-accent/50 text-[#e7e9ee] hover:border-accent hover:bg-[#322e25] hover:text-accent"
+                    }`}
                     onClick={button.onClick}
                     {...previewHandlers(actionTarget(action))}
                   >

@@ -3,6 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId, type Side } from "@netrunner/engine";
 import type { CSSProperties } from "react";
+import { breakerStrength } from "../lib/labels";
 import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, rigSize, serverRowSize, type ServerColumnShape } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
@@ -124,6 +125,7 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
                 key={id}
                 card={card}
                 badge={hostTitle ? `on ${hostTitle}` : null}
+                strength={breakerStrength(view, id)}
                 selected={selectedCardId === id}
                 highlighted={highlightedCardIds.has(id)}
                 legal={legalCardIds.has(id)}

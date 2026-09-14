@@ -24,7 +24,7 @@ import {
 import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
-import { describeAction, eventCardIds } from "./labels";
+import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
 import { runBeatDurationMs, runBeatsFromEvents, type RunBeat } from "./runBeats";
 
 export interface LogEntry {
@@ -70,8 +70,10 @@ interface GameStore {
   selectedCardId: InstanceId | null;
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
-  /** The card an action button in the open card menu would target (a Trojan's host ice), marked on the table while that button is hovered or focused. */
+  /** The card an action button in the open card menu would target (a Trojan's host ice, or the card an install trashes), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
+  /** Whether that action trashes `targetPreviewId`, which marks it as a warning. */
+  targetPreviewTrashes: boolean;
   runConfirm: { serverId: ServerId; damage: number; gripSize: number } | null;
   warnedLethalThisGame: boolean;
   botRngs: BotRngs;
@@ -106,7 +108,7 @@ interface GameStore {
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
   setHoveredCard(id: InstanceId | null): void;
-  setTargetPreview(id: InstanceId | null): void;
+  setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
   skipAiPlayback(): void;
@@ -292,6 +294,12 @@ function aiChoiceEvent(before: GameState, action: Action): GameEvent | null {
   return { kind: "chose", side: prompt.player, label: option.label, ...(prompt.source ? { cardId: prompt.source } : {}) };
 }
 
+/** The opponent's-turn readout while the AI has moves queued (`aiPlaybackLabel`): its current move, or, when the result on screen is the human's own run's and waits to be dismissed, that. */
+export function aiPlaybackStatus(s: GameStore): string {
+  const head = s.runBeats[0];
+  return aiPlaybackLabel(s.currentStepLabel, head !== undefined && runBeatDurationMs(head) === null);
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   phase: "home",
   humanSide: "runner",
@@ -303,6 +311,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   selectedCardId: null,
   hoveredCardId: null,
   targetPreviewId: null,
+  targetPreviewTrashes: false,
   runConfirm: null,
   warnedLethalThisGame: false,
   botRngs: { corp: seedRng(1), runner: seedRng(2) },
@@ -400,8 +409,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ hoveredCardId: id });
   },
 
-  setTargetPreview(id) {
-    set({ targetPreviewId: id });
+  setTargetPreview(id, trashes = false) {
+    set({ targetPreviewId: id, targetPreviewTrashes: id !== null && trashes });
   },
 
   rewindToTurnStart() {

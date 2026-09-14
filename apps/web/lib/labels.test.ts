@@ -2,11 +2,14 @@ import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
   accessedTrashCost,
+  aiPlaybackLabel,
+  breakerStrength,
   cardActionLabel,
   describeAction,
   describeEvent,
   installChoiceLabel,
   installMenuDetail,
+  installTrashes,
   runnerCreditsLabel,
 } from "./labels";
 
@@ -54,6 +57,75 @@ describe("Trojan install labels", () => {
     expect(describeAction(hostView(), { type: "click-install", cardId: TROJAN, hostTarget: SOLO })).toBe(
       "Install Tranquilizer on unrezzed ice (Remote 1)"
     );
+  });
+});
+
+describe("what an install trashes, for marking it on the table", () => {
+  const OFFWORLD = "c-offworld" as InstanceId;
+  const NICO = "c-nico" as InstanceId;
+  const TITHE = "c-tithe" as InstanceId;
+  const REMOTE = "remote-0" as ServerId;
+  const view = {
+    cards: {
+      [OFFWORLD]: { id: OFFWORLD, code: "30067" },
+      [NICO]: { id: NICO, code: "30037" },
+      [TITHE]: { id: TITHE, code: "30073" },
+    },
+    corp: { servers: { [REMOTE]: { kind: "remote", remoteId: REMOTE, ice: [], root: [NICO] } } },
+  } as unknown as PlayerView;
+
+  it("names the asset an agenda replaces, and nothing for a new remote or for ice", () => {
+    expect(installTrashes(view, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } })).toBe(NICO);
+    expect(installTrashes(view, { type: "click-install", cardId: OFFWORLD, destination: { newRemote: true } })).toBeNull();
+    expect(installTrashes(view, { type: "click-install", cardId: TITHE, destination: { serverId: REMOTE } })).toBeNull();
+  });
+});
+
+describe("icebreaker strength on the table", () => {
+  const ECHELON = "c-echelon" as InstanceId;
+  const CLEAVER = "c-cleaver" as InstanceId;
+  const LEECH = "c-leech" as InstanceId;
+
+  function rigView(strengthBoosts: Record<string, number> | null): PlayerView {
+    return {
+      cards: {
+        [ECHELON]: { id: ECHELON, code: "30025", zone: { kind: "rig-program" } },
+        [CLEAVER]: { id: CLEAVER, code: "30006", zone: { kind: "rig-program" } },
+        [LEECH]: { id: LEECH, code: "30008", zone: { kind: "rig-program" } },
+      },
+      runner: { rig: { programs: [ECHELON, CLEAVER, LEECH], hardware: [], resources: [] } },
+      run: strengthBoosts ? { strengthBoosts } : null,
+    } as unknown as PlayerView;
+  }
+
+  it("counts Echelon's +1 for each installed icebreaker, and this run's boosts", () => {
+    expect(breakerStrength(rigView(null), ECHELON)).toBe(2);
+    expect(breakerStrength(rigView({ [ECHELON]: 2 }), ECHELON)).toBe(4);
+    expect(breakerStrength(rigView(null), CLEAVER)).toBe(3);
+  });
+
+  it("has no strength to show for a program that isn't an icebreaker", () => {
+    expect(breakerStrength(rigView(null), LEECH)).toBeNull();
+  });
+});
+
+describe("basic action and turn labels", () => {
+  it("says a purge costs 3 clicks, not all of them", () => {
+    expect(describeAction({} as PlayerView, { type: "click-purge" })).toBe("Purge virus counters (3 clicks)");
+  });
+
+  it("says when the Corp may trash a resource, and its price, in plain words", () => {
+    const TELEWORK = "c-telework" as InstanceId;
+    const view = { cards: { [TELEWORK]: { id: TELEWORK, code: "30027" } } } as unknown as PlayerView;
+    const action = { type: "click-trash-resource", targetId: TELEWORK } as const;
+    expect(describeAction(view, action)).toBe("Trash Telework Contract (Runner is tagged) · 2c");
+    expect(cardActionLabel(view, action, null)).toEqual({ title: "Trash", detail: "Runner is tagged · 2c" });
+  });
+
+  it("tells the player to dismiss their result when that's what the AI's turn is waiting on", () => {
+    expect(aiPlaybackLabel("Rez Tithe (1c)", false)).toBe("Rez Tithe (1c)");
+    expect(aiPlaybackLabel(null, false)).toBe("thinking…");
+    expect(aiPlaybackLabel("Rez Tithe (1c)", true)).toBe("Dismiss the result to continue");
   });
 });
 

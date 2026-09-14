@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  effectiveBreakerStrength,
   evaluateCondition,
   getCardScript,
   isRemoteId,
@@ -102,6 +103,17 @@ function boostAmount(view: PlayerView, ability: PumpAbility): number {
   return ability.strengthBoost + ability.strengthBoostPerInstalledIcebreaker * icebreakers;
 }
 
+/** An installed icebreaker's strength right now, counting this run's boosts and its per-icebreaker bonus (Echelon); null for any other card. Everything it counts is public. */
+export function breakerStrength(view: PlayerView, cardId: InstanceId): number | null {
+  const card = view.cards[cardId];
+  if (card?.zone.kind !== "rig-program" || !card.code) return null;
+  if (!getCard(card.code as CardCode).subtypes.includes("Icebreaker")) return null;
+  return effectiveBreakerStrength(view as unknown as GameState, cardId);
+}
+
+/** What the Corp's basic action to trash a resource while the Runner is tagged costs, besides a click. */
+const TRASH_RESOURCE_CREDITS = 2;
+
 /** The chosen subroutines of the ice being encountered, by number and text: `sub 2 ("End the run.")`. */
 function subroutinesLabel(view: PlayerView, indices: readonly number[]): string {
   const run = view.run;
@@ -200,6 +212,17 @@ export function installMenuDetail(prices: readonly (number | null)[]): string {
   return `${places} · ${low === high ? priceLabel(low) : `${low}–${high}c`}`;
 }
 
+/** The card an install trashes to make room (the asset an agenda replaces in a remote), for marking it on the table; null when it trashes nothing. */
+export function installTrashes(view: PlayerView, action: Extract<Action, { type: "click-install" }>): InstanceId | null {
+  return action.destination && "serverId" in action.destination ? replacedByInstall(view, action.cardId, action.destination.serverId) : null;
+}
+
+/** What the opponent's-turn readout says while the AI has moves queued: the move on screen, or, while the AI waits for the human to dismiss their own run's result, that. */
+export function aiPlaybackLabel(stepLabel: string | null, waitingForDismiss: boolean): string {
+  if (waitingForDismiss) return "Dismiss the result to continue";
+  return stepLabel ?? "thinking…";
+}
+
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
 export function describeAction(view: PlayerView, action: Action): string {
   switch (action.type) {
@@ -224,11 +247,11 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "click-advance":
       return `Advance ${titleOf(view, action.cardId)}`;
     case "click-trash-resource":
-      return `Trash ${titleOf(view, action.targetId)} (tag response)`;
+      return `Trash ${titleOf(view, action.targetId)} (Runner is tagged) · ${priceLabel(TRASH_RESOURCE_CREDITS)}`;
     case "click-remove-tag":
       return "Remove 1 tag";
     case "click-purge":
-      return "Purge virus counters (all 3 clicks)";
+      return "Purge virus counters (3 clicks)";
     case "play":
       return `Play ${titleOf(view, action.cardId)}`;
     case "rez": {
@@ -328,7 +351,7 @@ export function cardActionLabel(view: PlayerView, action: Action, credits: numbe
       return label("Use", ability?.text, ability && abilityCostLabel(ability));
     }
     case "click-trash-resource":
-      return label("Trash", "tag response");
+      return label("Trash", "Runner is tagged", priceLabel(TRASH_RESOURCE_CREDITS));
     default:
       return label(describeAction(view, action));
   }

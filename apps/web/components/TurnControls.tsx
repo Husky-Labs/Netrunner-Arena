@@ -3,7 +3,7 @@
 import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
 import { describeAction } from "../lib/labels";
-import { useGameStore } from "../lib/store";
+import { aiPlaybackStatus, useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 
 /** How long End Turn waits for its confirming second click. */
@@ -40,6 +40,7 @@ export function TurnControls({
 }) {
   const pendingAiStepCount = useGameStore((s) => s.pendingAiSteps.length);
   const currentStepLabel = useGameStore((s) => s.currentStepLabel);
+  const aiStatus = useGameStore(aiPlaybackStatus);
   const store = useGameStore.getState;
   const clicks = humanSide === "corp" ? view.corp.clicks : view.runner.clicks;
   const [confirmingEndTurn, setConfirmingEndTurn] = useState(false);
@@ -65,7 +66,7 @@ export function TurnControls({
           Choose an action
         </span>
         {shownActions.map((action, i) => {
-          // A trailing "(all 3 clicks)" goes on the detail line, so the pill stays short.
+          // A trailing "(3 clicks)" goes on the detail line, so the pill stays short.
           const label = describeAction(view, action);
           const [, title = label, detail] = /^(.*?)(?: \((.*)\))?$/.exec(label) ?? [];
           return (
@@ -106,7 +107,7 @@ export function TurnControls({
           onClick={() => store().skipAiPlayback()}
         >
           <span key={currentStepLabel} className="label-enter truncate text-[#e7e9ee]">
-            {currentStepLabel ?? "thinking…"}
+            {aiStatus}
           </span>
           <span className="flex-shrink-0 text-accent">Skip ▸</span>
         </button>

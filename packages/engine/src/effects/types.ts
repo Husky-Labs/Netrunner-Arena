@@ -42,8 +42,8 @@ export type CardPool =
   | { zone: "installedRunner"; cardTypes?: readonly ("program" | "hardware" | "resource")[] }
   | { zone: "installedCorp"; excludeInstalledThisTurn?: boolean }
   | { zone: "installedIce"; unrezzedOnly?: boolean; excludeId?: InstanceId }
-  /** The other cards, root and ice, in the server the source card (EffectContext.selfId) is installed in. */
-  | { zone: "selfServer" }
+  /** The other cards, root and ice, in the server the source card (EffectContext.selfId) is installed in; with `iceOnly`, just its ice. */
+  | { zone: "selfServer"; iceOnly?: boolean }
   /** HQ (never the card resolving the effect) and Archives, faceup and facedown — only `cardTypes`, if given. */
   | { zone: "hqOrArchives"; cardTypes?: readonly ("agenda" | "asset" | "upgrade" | "ice")[] };
 
@@ -132,6 +132,7 @@ export type Effect =
   | {
       kind: "choice";
       side: Side;
+      /** A label, like `text`, may say `{advancement}`: the source card's advancement counters when the prompt comes up (Clearinghouse's damage). */
       options: readonly { id: string; label: string; effect: Effect }[];
       /** Heads the prompt when "choose one" would say too little — e.g. "Jailbreak: choose a server to run". */
       text?: string;

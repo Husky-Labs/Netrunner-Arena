@@ -76,7 +76,7 @@ function cardPool(state: GameState, pool: CardPool, context: EffectContext): Ins
       const zone = context.selfId ? state.cards[context.selfId]?.zone : undefined;
       if (!zone || (zone.kind !== "server-ice" && zone.kind !== "server-root")) return [];
       const server = state.corp.servers[zone.serverId];
-      return server ? [...server.root, ...server.ice].filter((id) => id !== context.selfId) : [];
+      return server ? [...(pool.iceOnly ? [] : server.root), ...server.ice].filter((id) => id !== context.selfId) : [];
     }
     case "hqOrArchives": {
       const ids = [...state.corp.hq.filter((id) => id !== context.selfId), ...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
@@ -450,18 +450,21 @@ export function resolveEffect(
             selfId: effect.cardId,
             ...(context.midSubroutineResolution ? { midSubroutineResolution: true } : {}),
           };
+          // Only ice is offered, and only when installing ice: each piece trashed lowers the cost by 1.
+          // Trashing anything else gains nothing, so no other install asks.
           const zone = next.cards[effect.cardId]!.zone;
-          const server = zone.kind === "server-ice" || zone.kind === "server-root" ? serverName(zone.serverId) : "the server";
+          const iceHere: CardPool = { zone: "selfServer", iceOnly: true };
+          const server = zone.kind === "server-ice" ? serverName(zone.serverId) : "the server";
           const chosen = resolveEffect(
             next,
             {
               kind: "chooseCards",
               side: effect.side,
-              pool: { zone: "selfServer" },
+              pool: iceHere,
               action: { kind: "trash" },
-              count: cardPool(next, { zone: "selfServer" }, installContext).length,
+              count: zone.kind === "server-ice" ? cardPool(next, iceHere, installContext).length : 0,
               optional: true,
-              text: `Installing in ${server}: you may trash cards already there first`,
+              text: `Installing ice on ${server}: you may trash ice already there first, for 1c less each`,
               afterwards: { kind: "finishCorpInstall" },
             },
             installContext
@@ -702,6 +705,8 @@ export function resolveEffect(
           },
         });
       }
+      // Without the Pay option there's nothing to decide, so the Corp isn't asked.
+      if (options.length === 0) return { state, events: [] };
       options.push({ id: "decline", label: "Decline", effect: { kind: "sequence", effects: [] } });
       return resolveEffect(state, { kind: "choice", side: "corp", options }, context);
     }
@@ -722,16 +727,19 @@ export function resolveEffect(
       return { state: { ...state, run: { ...state.run, cannotStealOrTrashThisRun: true } }, events: [] };
     }
     case "choice": {
+      // `{advancement}` is how many advancement counters the source card has now (Clearinghouse's damage).
+      const advancement = String(selfCounters(state, context)?.advancement ?? 0);
+      const fill = (text: string) => text.replace(/\{advancement\}/g, advancement);
       const prompt: Prompt = {
         player: effect.side,
         // A distinct kind for a choice that paused mid-subroutine-
         // resolution — see EffectContext.midSubroutineResolution's comment.
         kind: context.midSubroutineResolution ? "effect-choice-subroutine" : "effect-choice",
-        options: effect.options,
+        options: effect.options.map((option) => ({ ...option, label: fill(option.label) })),
         min: 1,
         max: 1,
         source: context.selfId ?? null,
-        ...(effect.text ? { text: effect.text } : {}),
+        ...(effect.text ? { text: fill(effect.text) } : {}),
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }

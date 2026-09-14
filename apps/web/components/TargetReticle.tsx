@@ -21,6 +21,8 @@ interface Box {
  */
 export function TargetReticle() {
   const targetId = useGameStore((s) => s.targetPreviewId);
+  // Red rather than the accent when the action trashes the card (an agenda installed over an asset).
+  const trashes = useGameStore((s) => s.targetPreviewTrashes);
   const [box, setBox] = useState<Box | null>(null);
 
   useLayoutEffect(() => {
@@ -42,7 +44,7 @@ export function TargetReticle() {
   if (!box) return null;
   return (
     <div
-      className="card-target pointer-events-none fixed z-[21] rounded-md"
+      className={`card-target pointer-events-none fixed z-[21] rounded-md ${trashes ? "card-target-trash" : ""}`}
       style={{ left: box.left - 3, top: box.top - 3, width: box.width + 6, height: box.height + 6 }}
       aria-hidden
     />

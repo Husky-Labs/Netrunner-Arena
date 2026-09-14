@@ -76,7 +76,7 @@ function AccessedCardView({
       transition={{ duration: reduceMotion ? 0 : 0.4, ease: "easeOut" }}
     >
       <div className="relative rounded-lg shadow-[0_16px_50px_rgba(0,0,0,0.8)]">
-        <CardView card={{ ...base, code: card.code }} size={size} zoomable={false} />
+        <CardView card={{ ...base, code: card.code }} size={size} zoomable={false} showRezState={false} />
         {stamp && (
           <motion.span
             className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded border-2 bg-ink/85 px-3 py-1 text-lg font-black uppercase tracking-widest ${STAMP_TONE[card.outcome.kind]}`}

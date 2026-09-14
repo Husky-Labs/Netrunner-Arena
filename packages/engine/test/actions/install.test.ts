@@ -110,7 +110,7 @@ describe("click-install (CR §8.5)", () => {
     expect(result.events).toContainEqual({ kind: "trashed", side: "corp", cardId: nico.cardId, by: "corp" });
   });
 
-  it("lets the Corp trash an upgrade in the server first, if it chooses to", () => {
+  it("doesn't ask about trashing when installing into a server's root, where trashing lowers no cost", () => {
     const base = newGame(testSetup());
     const manegarm = putInHand(base, "corp", "30042"); // Manegarm Skunkworks, an upgrade
     const nico = putInHand(manegarm.state, "corp", "30037");
@@ -118,52 +118,50 @@ describe("click-install (CR §8.5)", () => {
     const remoteId = findRemoteId(s.corp.servers);
     s = apply(s, { type: "click-install", cardId: nico.cardId, destination: { serverId: remoteId } }).state;
 
-    expect(legalActions(s, "corp")).toEqual([
-      { type: "resolve-prompt", optionId: manegarm.cardId },
-      { type: "resolve-prompt", optionId: "done" },
-    ]);
-    s = answer(s, manegarm.cardId);
     expect(s.pendingPrompt).toBeNull();
-    expect(s.corp.servers[remoteId]!.root).toEqual([nico.cardId]);
-    expect(s.corp.archivesFaceDown).toEqual([manegarm.cardId]);
+    expect(s.corp.servers[remoteId]!.root).toEqual([manegarm.cardId, nico.cardId]);
   });
 
   it("sends a rezzed card to Archives faceup and an unrezzed one facedown", () => {
     const base = newGame(testSetup());
-    const nico = putInHand(base, "corp", "30037");
-    const manegarm = putInHand(nico.state, "corp", "30042");
-    const offworld = putInHand(manegarm.state, "corp", "30067");
-    let s = apply(offworld.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } }).state;
+    // Enough clicks that the turn doesn't end and ask for a discard.
+    const nico = putInHand({ ...base, corp: { ...base.corp, clicks: 5, credits: 10 } }, "corp", "30037");
+    const palisade = putInHand(nico.state, "corp", "30072");
+    const offworld = putInHand(palisade.state, "corp", "30067");
+    const tithe = putInHand(offworld.state, "corp", "30073");
+    let s = apply(tithe.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } }).state;
     const remoteId = findRemoteId(s.corp.servers);
-    s = answer(apply(s, { type: "click-install", cardId: manegarm.cardId, destination: { serverId: remoteId } }).state, "done");
+    s = apply(s, { type: "click-install", cardId: palisade.cardId, destination: { serverId: remoteId } }).state;
     s = { ...s, cards: { ...s.cards, [nico.cardId]: { ...s.cards[nico.cardId]!, rezzed: true } } };
 
     s = apply(s, { type: "click-install", cardId: offworld.cardId, destination: { serverId: remoteId } }).state;
-    s = answer(s, manegarm.cardId);
     expect(s.corp.archivesFaceUp).toEqual([nico.cardId]);
-    expect(s.corp.archivesFaceDown).toEqual([manegarm.cardId]);
-    expect(s.corp.servers[remoteId]!.root).toEqual([offworld.cardId]);
+    s = answer(apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: remoteId } }).state, palisade.cardId);
+    expect(s.corp.archivesFaceDown).toEqual([palisade.cardId]);
+    expect(s.corp.servers[remoteId]).toMatchObject({ ice: [tithe.cardId], root: [offworld.cardId] });
   });
 
-  it("leaves the server as it was when the Corp trashes nothing", () => {
+  it("offers only the ice already there when installing ice, and leaves the server as it was when the Corp trashes nothing", () => {
     const base = newGame(testSetup());
     // A fourth click, so the turn doesn't end and ask for a discard.
     const manegarm = putInHand({ ...base, corp: { ...base.corp, clicks: 4 } }, "corp", "30042");
     const palisade = putInHand(manegarm.state, "corp", "30072");
-    const nico = putInHand(palisade.state, "corp", "30037");
-    let s = apply(nico.state, { type: "click-install", cardId: manegarm.cardId, destination: { newRemote: true } }).state;
+    const tithe = putInHand(palisade.state, "corp", "30073");
+    let s = apply(tithe.state, { type: "click-install", cardId: manegarm.cardId, destination: { newRemote: true } }).state;
     const remoteId = findRemoteId(s.corp.servers);
-    s = answer(apply(s, { type: "click-install", cardId: palisade.cardId, destination: { serverId: remoteId } }).state, "done");
+    // The first ice finds only an upgrade there: nothing to ask.
+    s = apply(s, { type: "click-install", cardId: palisade.cardId, destination: { serverId: remoteId } }).state;
+    expect(s.pendingPrompt).toBeNull();
     const credits = s.corp.credits;
 
-    s = apply(s, { type: "click-install", cardId: nico.cardId, destination: { serverId: remoteId } }).state;
-    expect(promptOptionIds(s)).toEqual([manegarm.cardId, palisade.cardId, "done"]);
+    s = apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: remoteId } }).state;
+    expect(promptOptionIds(s)).toEqual([palisade.cardId, "done"]);
     s = answer(s, "done");
     expect(s.pendingPrompt).toBeNull();
-    expect(s.corp.servers[remoteId]).toMatchObject({ ice: [palisade.cardId], root: [manegarm.cardId, nico.cardId] });
+    expect(s.corp.servers[remoteId]).toMatchObject({ ice: [palisade.cardId, tithe.cardId], root: [manegarm.cardId] });
     expect(s.corp.archivesFaceUp).toEqual([]);
     expect(s.corp.archivesFaceDown).toEqual([]);
-    expect(s.corp.credits).toBe(credits);
+    expect(s.corp.credits).toBe(credits - 1); // one piece of ice was already protecting it
   });
 
   it("rejects installing an agenda into a central server", () => {
