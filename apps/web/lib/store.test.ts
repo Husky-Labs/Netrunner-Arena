@@ -161,7 +161,7 @@ describe("canRewind", () => {
   });
 
   it("is true while a game is being played, the AI's turn included", () => {
-    store().startGame("corp", "easy", 8008);
+    startGame("corp", 8008);
     expect(canRewind(store())).toBe(true);
 
     endHumanTurn();
