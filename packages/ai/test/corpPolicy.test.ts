@@ -52,4 +52,28 @@ describe("Corp policy: installing over cards in a server (CR §8.5.6)", () => {
       expect(chooseGameAction(state, "corp", [replace, newRemote], "hard", seedRng(seed)).action).toEqual(newRemote);
     }
   });
+
+  it("won't trash its own unrezzed asset to install another asset in its place (issue #34)", () => {
+    const nico = intoHq(baselineGame(), "30037"); // Nico Campaign
+    const whitespace = intoHq(nico.state, "30074"); // Whitespace
+    const spinDoctor = intoHq(whitespace.state, "30053"); // Spin Doctor
+    let state = install(spinDoctor.state, nico.cardId, { newRemote: true });
+    const remoteId = Object.keys(state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
+    state = install(state, whitespace.cardId, { serverId: remoteId });
+    state = apply(state, { type: "resolve-prompt", optionId: "done" }).state;
+    expect(state.cards[nico.cardId]!.zone).toEqual({ kind: "server-root", serverId: remoteId });
+    expect(state.cards[nico.cardId]!.rezzed).toBe(false);
+
+    const replace: Action = { type: "click-install", cardId: spinDoctor.cardId, destination: { serverId: remoteId } };
+    const newRemote: Action = { type: "click-install", cardId: spinDoctor.cardId, destination: { newRemote: true } };
+    const actions = legalActions(state, "corp");
+    expect(actions).toContainEqual(replace);
+
+    for (const difficulty of ["easy", "normal", "hard"] as const) {
+      for (let seed = 1; seed <= 10; seed++) {
+        expect(chooseGameAction(state, "corp", [replace, newRemote], difficulty, seedRng(seed)).action).toEqual(newRemote);
+        expect(chooseGameAction(state, "corp", actions, difficulty, seedRng(seed)).action).not.toEqual(replace);
+      }
+    }
+  });
 });
