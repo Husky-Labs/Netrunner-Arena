@@ -42,8 +42,35 @@ function shuffleStack(state: GameState): GameState {
   return { ...state, rng: shuffled.state, runner: { ...state.runner, stack: shuffled.result } };
 }
 
+/** "a or b or c" → "a, b or c". */
+function orList(words: readonly string[]): string {
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+}
+
+/** One card a `chooseCards` pool would offer, as a noun phrase — for "why can't I play this?" (e.g. "an installed program or hardware"). */
+export function describeCardPool(pool: CardPool): string {
+  switch (pool.zone) {
+    case "hq":
+      return "another card in HQ";
+    case "archives":
+      return "a card in Archives";
+    case "rdNonAgenda":
+      return "a non-agenda card in R&D";
+    case "installedRunner":
+      return `an installed ${orList(pool.cardTypes ?? ["program", "hardware", "resource"])}`;
+    case "installedCorp":
+      return pool.excludeInstalledThisTurn ? "an installed card you didn't install this turn" : "an installed card";
+    case "installedIce":
+      return `${pool.excludeId ? "another" : "a"} ${pool.unrezzedOnly ? "unrezzed " : ""}piece of installed ice`;
+    case "selfServer":
+      return "another card in this server";
+    case "hqOrArchives":
+      return `${pool.cardTypes ? `an ${orList(pool.cardTypes)}` : "a card"} in HQ or Archives`;
+  }
+}
+
 /** The cards a `chooseCards` pool offers right now. */
-function cardPool(state: GameState, pool: CardPool, context: EffectContext): InstanceId[] {
+export function cardPool(state: GameState, pool: CardPool, context: EffectContext): InstanceId[] {
   switch (pool.zone) {
     case "hq":
       return state.corp.hq.filter((id) => id !== context.selfId);

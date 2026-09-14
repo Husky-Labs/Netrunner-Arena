@@ -29,6 +29,13 @@ describe("explainCardUnavailable — UI hint for an empty action list", () => {
     expect(explainCardUnavailable(state, "runner", cardId)).toBe("Not enough memory units");
   });
 
+  it("names the missing target when a card has nothing to choose (Seamless Launch on turn 1)", () => {
+    const { state, cardId } = putInHand(newGame(testSetup()), "corp", "30040");
+    expect(explainCardUnavailable(state, "corp", cardId)).toBe(
+      "No legal target: needs an installed card you didn't install this turn"
+    );
+  });
+
   it("says nothing extra when it isn't this side's turn to act", () => {
     const base = newGame(testSetup()); // Corp goes first (CR §2.4) — it's not the Runner's turn yet
     expect(base.turn.activePlayer).toBe("corp");
