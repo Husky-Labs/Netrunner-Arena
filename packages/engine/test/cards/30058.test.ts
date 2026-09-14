@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installAlone() {
@@ -10,7 +10,7 @@ function installAlone() {
   const placed = putInHand(state, "corp", "30058");
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  const rezzed = apply(installed.state, { type: "rez", cardId: placed.cardId }).state;
+  const rezzed = apply(installed.state, { type: "rez", cardId: installedId(installed) }).state;
   const remoteId = Object.keys(rezzed.corp.servers).find((k) => k.startsWith("remote-"))!;
   const s = fastForwardToRunnerTurn(rezzed);
   return { state: s, remoteId: remoteId as never };
@@ -22,13 +22,14 @@ function installWithAgenda() {
   const placed = putInHand(state, "corp", "30058");
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  const rezzed = apply(installed.state, { type: "rez", cardId: placed.cardId }).state;
+  const amazeId = installedId(installed);
+  const rezzed = apply(installed.state, { type: "rez", cardId: amazeId }).state;
   const remoteId = Object.keys(rezzed.corp.servers).find((k) => k.startsWith("remote-"))!;
   const agendaCard = putInHand(rezzed, "corp", "30067");
   const installedAgenda = apply(agendaCard.state, { type: "click-install", cardId: agendaCard.cardId, destination: { serverId: remoteId as never } });
   if (installedAgenda.error) throw new Error(installedAgenda.error.message);
   const s = fastForwardToRunnerTurn(finishInstall(installedAgenda.state));
-  return { state: s, remoteId: remoteId as never, amazeId: placed.cardId };
+  return { state: s, remoteId: remoteId as never, amazeId };
 }
 
 /** AMAZE Amusements alone in one remote, an unrelated agenda alone in a second remote — for testing that AMAZE's effect doesn't leak into an unrelated later run once it's gone. */
@@ -36,8 +37,8 @@ function installAmazeAndAgendaInSeparateRemotes() {
   let state = newGame(testSetup());
   state = { ...state, corp: { ...state.corp, credits: 20 } };
   const amaze = putInHand(state, "corp", "30058");
-  let s = apply(amaze.state, { type: "click-install", cardId: amaze.cardId, destination: { newRemote: true } }).state;
-  s = apply(s, { type: "rez", cardId: amaze.cardId }).state;
+  const installedAmaze = apply(amaze.state, { type: "click-install", cardId: amaze.cardId, destination: { newRemote: true } });
+  let s = apply(installedAmaze.state, { type: "rez", cardId: installedId(installedAmaze) }).state;
   const amazeServer = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))!;
 
   const agenda = putInHand(s, "corp", "30067");

@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installAndAdvance(count: number) {
   let state = newGame(testSetup());
   state = { ...state, corp: { ...state.corp, credits: 20 } };
   const placed = putInHand(state, "corp", "30061");
-  let s = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } }).state;
-  s = apply(s, { type: "rez", cardId: placed.cardId }).state;
+  const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+  const cardId = installedId(installed);
+  let s = apply(installed.state, { type: "rez", cardId }).state;
   for (let i = 0; i < count; i++) {
-    s = apply(s, { type: "click-advance", cardId: placed.cardId }).state;
+    s = apply(s, { type: "click-advance", cardId }).state;
   }
-  return { state: s, cardId: placed.cardId };
+  return { state: s, cardId };
 }
 
 function toNextCorpTurn(state: ReturnType<typeof installAndAdvance>["state"]) {
@@ -38,6 +39,14 @@ describe("30061 Clearinghouse", () => {
     expect(s.pendingPrompt?.kind).toBe("effect-choice");
     const options = s.pendingPrompt!.options as { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["keep", "trash-for-damage"]);
+  });
+
+  it("says how much meat damage trashing it would do, from its counters when it asks", () => {
+    const { state } = installAndAdvance(2);
+    const s = toNextCorpTurn(state);
+    expect(s.pendingPrompt?.text).toBe("Clearinghouse: trash it to do 2 meat damage?");
+    const options = s.pendingPrompt!.options as { id: string; label: string }[];
+    expect(options.find((o) => o.id === "trash-for-damage")?.label).toBe("Trash to do 2 meat damage");
   });
 
   it("deals meat damage equal to hosted advancement counters and trashes itself when that option is chosen", () => {

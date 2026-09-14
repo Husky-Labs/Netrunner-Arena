@@ -3,7 +3,8 @@
 import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
-import { useGameStore } from "../lib/store";
+import { revealedView } from "../lib/reveal";
+import { canRewind, useGameStore } from "../lib/store";
 import { tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
@@ -18,6 +19,7 @@ import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { HoverZoom } from "../components/HoverZoom";
 import { RunnerPiles } from "../components/Piles";
+import { PileViewer } from "../components/PileViewer";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunPathOverlay } from "../components/RunPathOverlay";
@@ -42,8 +44,6 @@ export default function Page() {
   const gameState = useGameStore((s) => s.gameState);
   const humanSide = useGameStore((s) => s.humanSide);
   const difficulty = useGameStore((s) => s.difficulty);
-  const seed = useGameStore((s) => s.seed);
-  const identities = useGameStore((s) => s.identities);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
   const selectCard = useGameStore((s) => s.selectCard);
@@ -51,15 +51,23 @@ export default function Page() {
   const confirmPendingRun = useGameStore((s) => s.confirmPendingRun);
   const cancelPendingRun = useGameStore((s) => s.cancelPendingRun);
   const rewindToTurnStart = useGameStore((s) => s.rewindToTurnStart);
+  const rewindOffered = useGameStore(canRewind);
   const goHome = useGameStore((s) => s.goHome);
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
   const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
   const runBeatsShowing = useGameStore((s) => s.runBeats.length > 0);
+  const openPile = useGameStore((s) => s.openPile);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
 
-  const humanView = useMemo(() => (gameState ? view(gameState, humanSide) : null), [gameState, humanSide]);
+  // Once the game is over and its last run has played out, every hidden card
+  // is shown, for looking over what the opponent was holding.
+  const revealAll = phase === "gameover" && !runBeatsShowing;
+  const humanView = useMemo(
+    () => (gameState ? (revealAll ? revealedView(gameState, humanSide) : view(gameState, humanSide)) : null),
+    [gameState, humanSide, revealAll]
+  );
   const actions = useMemo(() => (gameState ? legalActions(gameState, humanSide) : []), [gameState, humanSide]);
   const highlighted = useMemo(() => new Set(highlightedCardIds), [highlightedCardIds]);
   const legal = useMemo(() => legalCardIds(actions), [actions]);
@@ -137,11 +145,21 @@ export default function Page() {
   // Each half picks its own card size to fit what's in it (see ServerRow/
   // RigArea); everything else is sized from the window by `tableMetrics`.
   //
+  // Each row is placed by `row-start-*`, since the page order is the Tab
+  // order rather than the rows': the top band, your hand, an open card menu,
+  // the turn controls, a prompt, and then the table.
+  //
   // `overflow-clip`, not `overflow-hidden`: the hand deliberately runs past
   // the bottom edge, and an `overflow: hidden` box is still a scroll
   // container that focus changes and scroll-into-view can scroll — which
   // happened after a run ended, shoving the whole table up by the hand's
   // hidden height with no way for the player to scroll it back.
+  //
+  // `grid-cols-[minmax(0,1fr)]`, not the implicit `auto` column: that one is
+  // at least as wide as its widest row's content, and the server row's cards
+  // are sized from the row's own width. A window narrowed after the cards had
+  // grown kept the column (and the top band's buttons and the rightmost
+  // servers) past its right edge.
   //
   // When the game ends the table stays: the last run's outcome plays out,
   // then the result comes up over it, and it can be put aside to look over
@@ -149,7 +167,7 @@ export default function Page() {
   return (
     <main
       ref={tableRef}
-      className="table-bg relative grid h-dvh w-full overflow-clip"
+      className="table-bg relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] overflow-clip"
       style={
         {
           ...tableCssVars(metrics),
@@ -160,16 +178,17 @@ export default function Page() {
       {/* Click-through except for its contents: the band spans the full width
           above the selected card's menu, and its empty middle used to swallow
           clicks on that menu's Close button. */}
-      <div className="pointer-events-none relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
-        <div className="pointer-events-auto">
+      <div className="pointer-events-none relative z-[25] row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
+        {/* On a narrow window the readout gives way (`min-w-0`: its name truncates, then its tiles run under the buttons) and the buttons never do, so History and ⚙ stay on screen. */}
+        <div className="pointer-events-auto min-w-0">
           <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
         </div>
-        <div className="pointer-events-auto flex items-start gap-3">
+        <div className="pointer-events-auto flex flex-shrink-0 items-start gap-3">
           {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
             onHistory={() => setHistoryOpen(true)}
-            onRewind={rewindToTurnStart}
+            onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
           />
         </div>
@@ -178,21 +197,7 @@ export default function Page() {
         <HandPeek view={humanView} side={opponentSide} />
       </div>
 
-      <section className={`relative min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
-        {humanSide === "runner" ? servers("down") : rig("down")}
-        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
-      </section>
-
-      <div className="midline mx-8" aria-hidden />
-
-      <section
-        className={`relative min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
-        style={{ paddingRight: controlsReserve }}
-      >
-        {humanSide === "runner" ? rig("up") : servers("up")}
-      </section>
-
-      <div className="relative z-[30] flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
+      <div className="relative z-[30] row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
         <div className="mb-3 flex-shrink-0">
           <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />
         </div>
@@ -212,29 +217,6 @@ export default function Page() {
         </div>
       </div>
 
-      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
-        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
-        {!gameOver && (
-          <TurnControls
-            view={humanView}
-            humanSide={humanSide}
-            isHumanTurn={isHumanTurn}
-            showPrompt={showPrompt}
-            showEncounter={showEncounter}
-            basicActions={basicActions}
-            canEndTurn={canEndTurn}
-          />
-        )}
-      </div>
-
-      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
-      <Toasts view={humanView} log={log} humanSide={humanSide} />
-      <AiReveal view={humanView} opponentSide={opponentSide} />
-      <RunResult view={humanView} />
-      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
-
-      <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
-
       {/* A selected card's contextual menu floats over the whole table,
           pinned to the top of the viewport with a capped height so it never
           reaches down to the hand, where a selected card rises from. The dim
@@ -242,7 +224,8 @@ export default function Page() {
           different card switches straight to its menu; only the panel itself
           is interactive. See ActionMenu's own comment for the placements that
           were tried and abandoned. The dim lifts while one of its buttons is
-          previewing its target, so the reticle's card shows at full brightness. */}
+          previewing its target, so the reticle's card shows at full brightness.
+          Right after the hand in the page, so Tab reaches it from a hand card. */}
       {menuOpen && selectedCardId && (
         <div
           className={`pointer-events-none fixed inset-0 z-20 flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
@@ -258,10 +241,49 @@ export default function Page() {
           </div>
         </div>
       )}
-      <TargetReticle />
+
+      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
+        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
+        {!gameOver && (
+          <TurnControls
+            view={humanView}
+            humanSide={humanSide}
+            isHumanTurn={isHumanTurn}
+            showPrompt={showPrompt}
+            showEncounter={showEncounter}
+            basicActions={basicActions}
+            canEndTurn={canEndTurn}
+          />
+        )}
+      </div>
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}
+      {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge={showEncounter ? "right" : "left"} />}
+
+      <section className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
+        {/* Before the cards, so Tab reaches the run's controls first. */}
+        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
+        {humanSide === "runner" ? servers("down") : rig("down")}
+      </section>
+
+      <div className="midline row-start-3 mx-8" aria-hidden />
+
+      <section
+        className={`relative row-start-4 min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
+        style={{ paddingRight: controlsReserve }}
+      >
+        {humanSide === "runner" ? rig("up") : servers("up")}
+      </section>
+
+      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
+      <Toasts view={humanView} log={log} humanSide={humanSide} />
+      <AiReveal view={humanView} opponentSide={opponentSide} />
+      <RunResult view={humanView} />
+      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
+
+      <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <TargetReticle />
 
       {runConfirm && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
@@ -287,7 +309,6 @@ export default function Page() {
         <GameOverScreen
           state={gameState}
           log={log}
-          seedNote={`seed=${seed} you=${humanSide} vs ai=${difficulty} corp=${identities.corp} runner=${identities.runner}`}
           onReview={() => setReviewingTable(true)}
         />
       )}

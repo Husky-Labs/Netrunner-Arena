@@ -1,12 +1,15 @@
-import { getCard } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import { drawForCorp, drawForRunner } from "../actions/draw.js";
 import { canPayRunnerCredits, gainCredits, payRunnerCredits, runnerSpendableCredits } from "../actions/costs.js";
 import {
   affordableCorpDestinations,
   agendaOrAssetInRoot,
   breaksConsoleLimit,
+  canMakeRoomFor,
   hasMemoryFor,
   installCost,
+  memoryCostOf,
+  memoryShortfall,
   payRunnerInstallCredits,
   placeCorpCard,
 } from "../actions/installRules.js";
@@ -20,7 +23,7 @@ import type { ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
 import { getServer, moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
-import { evaluateCondition, type EffectContext } from "./conditions.js";
+import { centralsNotRunThisTurn, evaluateCondition, type EffectContext } from "./conditions.js";
 import type { CardPool, Effect } from "./types.js";
 
 export { evaluateCondition };
@@ -42,8 +45,35 @@ function shuffleStack(state: GameState): GameState {
   return { ...state, rng: shuffled.state, runner: { ...state.runner, stack: shuffled.result } };
 }
 
+/** "a or b or c" → "a, b or c". */
+function orList(words: readonly string[]): string {
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+}
+
+/** One card a `chooseCards` pool would offer, as a noun phrase — for "why can't I play this?" (e.g. "an installed program or hardware"). */
+export function describeCardPool(pool: CardPool): string {
+  switch (pool.zone) {
+    case "hq":
+      return "another card in HQ";
+    case "archives":
+      return "a card in Archives";
+    case "rdNonAgenda":
+      return "a non-agenda card in R&D";
+    case "installedRunner":
+      return `an installed ${orList(pool.cardTypes ?? ["program", "hardware", "resource"])}`;
+    case "installedCorp":
+      return pool.excludeInstalledThisTurn ? "an installed card you didn't install this turn" : "an installed card";
+    case "installedIce":
+      return `${pool.excludeId ? "another" : "a"} ${pool.unrezzedOnly ? "unrezzed " : ""}piece of installed ice`;
+    case "selfServer":
+      return "another card in this server";
+    case "hqOrArchives":
+      return `${pool.cardTypes ? `an ${orList(pool.cardTypes)}` : "a card"} in HQ or Archives`;
+  }
+}
+
 /** The cards a `chooseCards` pool offers right now. */
-function cardPool(state: GameState, pool: CardPool, context: EffectContext): InstanceId[] {
+export function cardPool(state: GameState, pool: CardPool, context: EffectContext): InstanceId[] {
   switch (pool.zone) {
     case "hq":
       return state.corp.hq.filter((id) => id !== context.selfId);
@@ -76,7 +106,7 @@ function cardPool(state: GameState, pool: CardPool, context: EffectContext): Ins
       const zone = context.selfId ? state.cards[context.selfId]?.zone : undefined;
       if (!zone || (zone.kind !== "server-ice" && zone.kind !== "server-root")) return [];
       const server = state.corp.servers[zone.serverId];
-      return server ? [...server.root, ...server.ice].filter((id) => id !== context.selfId) : [];
+      return server ? [...(pool.iceOnly ? [] : server.root), ...server.ice].filter((id) => id !== context.selfId) : [];
     }
     case "hqOrArchives": {
       const ids = [...state.corp.hq.filter((id) => id !== context.selfId), ...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown];
@@ -100,6 +130,12 @@ function resolveOnInstall(state: GameState, cardId: InstanceId, events: GameEven
   if (!onInstall) return { state, events };
   const result = resolveEffect(state, onInstall, { selfId: cardId });
   return { state: result.state, events: [...events, ...result.events] };
+}
+
+/** ", trashing programs to free 1 MU" for a program that fits only once installed programs are trashed (CR §8.5.6c). */
+function makeRoomNote(state: GameState, code: CardCode): string {
+  const shortfall = memoryShortfall(state, code);
+  return shortfall > 0 ? `, trashing programs to free ${shortfall} MU` : "";
 }
 
 function iceLocation(state: GameState, iceId: InstanceId): { serverId: ServerId; index: number } | null {
@@ -152,15 +188,25 @@ export function endRun(state: GameState, successful: boolean): { state: GameStat
  * Runner's grip. If the grip has fewer cards than the damage dealt, the
  * whole grip is trashed and the Runner is flatlined immediately (spec §5.4)
  * — a continuous state check, not deferred to a phase boundary. Every
- * trashed card still gets its own event, so the log shows the damage.
+ * trashed card gets its own event, then a `damage` event sums it up for the
+ * log: the kind and amount, the card that dealt it, and what was trashed
+ * (none when the grip was already empty). The source's code rides along
+ * because a trap accessed in a remote goes back to being unrezzed, and every
+ * card that deals damage was visible to both players when it did.
  */
-function dealDamage(state: GameState, amount: number): { state: GameState; events: GameEvent[] } {
+function dealDamage(
+  state: GameState,
+  amount: number,
+  damageType: "net" | "meat",
+  context: EffectContext
+): { state: GameState; events: GameEvent[] } {
   if (amount <= 0) return { state, events: [] };
   const flatlined = amount > state.runner.grip.length;
   let current = state;
   const events: GameEvent[] = [];
   let remaining = [...state.runner.grip];
   const toTrash = Math.min(amount, remaining.length);
+  const trashed: InstanceId[] = [];
   for (let i = 0; i < toTrash; i++) {
     const draw = nextInt(current.rng, remaining.length);
     current = { ...current, rng: draw.state };
@@ -168,7 +214,16 @@ function dealDamage(state: GameState, amount: number): { state: GameState; event
     remaining = remaining.filter((id) => id !== cardId);
     current = moveCard(current, cardId, { kind: "heap" });
     events.push({ kind: "damage-trashed", cardId });
+    trashed.push(cardId);
   }
+  const source = context.selfId ? state.cards[context.selfId] : undefined;
+  events.push({
+    kind: "damage",
+    damageType,
+    amount,
+    cardIds: trashed,
+    ...(source ? { sourceId: source.id, sourceCode: source.code } : {}),
+  });
   if (flatlined) {
     return { state: { ...current, winner: "corp" }, events: [...events, { kind: "flatlined", cause: "damage" }] };
   }
@@ -270,9 +325,9 @@ export function resolveEffect(
       };
     }
     case "netDamage":
-      return dealDamage(state, effect.amount);
+      return dealDamage(state, effect.amount, "net", context);
     case "netDamageThenEndRunIfOddCost": {
-      const result = dealDamage(state, effect.amount);
+      const result = dealDamage(state, effect.amount, "net", context);
       const trashedIds = result.events.filter((e) => e.kind === "damage-trashed").map((e) => e.cardId as InstanceId);
       const oddCostTrashed = trashedIds.some((id) => {
         const card = state.cards[id]; // read from the pre-damage state — the card is in the heap now
@@ -287,13 +342,13 @@ export function resolveEffect(
     }
     case "netDamagePerSelfAdvancementCounter": {
       const advancement = selfCounters(state, context)?.advancement ?? 0;
-      return dealDamage(state, effect.base + advancement);
+      return dealDamage(state, effect.base + advancement, "net", context);
     }
     case "meatDamage":
-      return dealDamage(state, effect.amount);
+      return dealDamage(state, effect.amount, "meat", context);
     case "meatDamagePerSelfAdvancementCounter": {
       const advancement = selfCounters(state, context)?.advancement ?? 0;
-      return dealDamage(state, effect.base + advancement);
+      return dealDamage(state, effect.base + advancement, "meat", context);
     }
     case "drawCards":
       return effect.side === "corp" ? drawForCorp(state, effect.amount) : drawForRunner(state, effect.amount);
@@ -328,21 +383,22 @@ export function resolveEffect(
         effect.side === "corp"
           ? { ...state, corp: { ...state.corp, handSizeModifier: state.corp.handSizeModifier + effect.amount } }
           : { ...state, runner: { ...state.runner, handSizeModifier: state.runner.handSizeModifier + effect.amount } };
-      return { state: next, events: [{ kind: "max-hand-size-modified", side: effect.side, amount: effect.amount }] };
+      return { state: next, events: [{ kind: "max-hand-size-modified", side: effect.side, amount: effect.amount, sourceId: context.selfId }] };
     }
     case "modifyMaxMemoryUnits": {
       const next: GameState = {
         ...state,
         runner: { ...state.runner, memoryUnits: { ...state.runner.memoryUnits, available: state.runner.memoryUnits.available + effect.amount } },
       };
-      return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount }] };
+      return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount, sourceId: context.selfId }] };
     }
     case "shuffleRD": {
       const shuffled = shuffle(state.corp.rd, state.rng);
       return { state: { ...state, rng: shuffled.state, corp: { ...state.corp, rd: shuffled.result } }, events: [{ kind: "rd-shuffled" }] };
     }
     case "chooseCards": {
-      const pool = effect.count > 0 ? cardPool(state, effect.pool, context) : [];
+      const over = effect.count <= 0 || (effect.until !== undefined && evaluateCondition(state, effect.until, context));
+      const pool = over ? [] : cardPool(state, effect.pool, context);
       if (pool.length === 0) return effect.afterwards ? resolveEffect(state, effect.afterwards, context) : { state, events: [] };
       const rest: Effect = { ...effect, count: effect.count - 1 };
       const options: { id: string; label: string; effect: Effect }[] = pool.map((id) => ({
@@ -358,7 +414,7 @@ export function resolveEffect(
         min: 1,
         max: 1,
         source: context.selfId ?? null,
-        text: effect.optional || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
+        text: effect.optional || effect.until !== undefined || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }
@@ -450,18 +506,21 @@ export function resolveEffect(
             selfId: effect.cardId,
             ...(context.midSubroutineResolution ? { midSubroutineResolution: true } : {}),
           };
+          // Only ice is offered, and only when installing ice: each piece trashed lowers the cost by 1.
+          // Trashing anything else gains nothing, so no other install asks.
           const zone = next.cards[effect.cardId]!.zone;
-          const server = zone.kind === "server-ice" || zone.kind === "server-root" ? serverName(zone.serverId) : "the server";
+          const iceHere: CardPool = { zone: "selfServer", iceOnly: true };
+          const server = zone.kind === "server-ice" ? serverName(zone.serverId) : "the server";
           const chosen = resolveEffect(
             next,
             {
               kind: "chooseCards",
               side: effect.side,
-              pool: { zone: "selfServer" },
+              pool: iceHere,
               action: { kind: "trash" },
-              count: cardPool(next, { zone: "selfServer" }, installContext).length,
+              count: zone.kind === "server-ice" ? cardPool(next, iceHere, installContext).length : 0,
               optional: true,
-              text: `Installing in ${server}: you may trash cards already there first`,
+              text: `Installing ice on ${server}: you may trash ice already there first, for 1c less each`,
               afterwards: { kind: "finishCorpInstall" },
             },
             installContext
@@ -516,8 +575,10 @@ export function resolveEffect(
     case "derezHostIce": {
       const hostId = context.selfId ? state.cards[context.selfId]?.hostedOn : null;
       if (!hostId) return { state, events: [] };
+      const host = state.cards[hostId];
       const next = updateCard(state, hostId, (c) => ({ ...c, rezzed: false }));
-      return { state: next, events: [{ kind: "derezzed", cardId: hostId }] };
+      // Rezzed ice was faceup to both players; its code keeps its name in the log once it's facedown again.
+      return { state: next, events: [{ kind: "derezzed", cardId: hostId, sourceId: context.selfId, ...(host?.rezzed ? { code: host.code } : {}) }] };
     }
     case "loadCreditsToSelf": {
       if (!context.selfId) return { state, events: [] };
@@ -543,7 +604,7 @@ export function resolveEffect(
       return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
     }
     case "netDamageEqualToAgendaPointsScoredThisTurn":
-      return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
+      return dealDamage(state, state.corp.agendaPointsScoredThisTurn, "net", context);
     case "lockScoringThisTurn":
       return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
     case "searchStackForIcebreaker": {
@@ -569,7 +630,7 @@ export function resolveEffect(
       if (!card) return { state, events: [] };
       const events: GameEvent[] = [{ kind: "revealed", cardId: effect.cardId, code: card.code }];
       const cost = installCost(state, card.code);
-      const canInstall = state.runner.madeSuccessfulRunThisTurn && canPayRunnerCredits(state, cost) && hasMemoryFor(state, card.code);
+      const canInstall = state.runner.madeSuccessfulRunThisTurn && canPayRunnerCredits(state, cost) && canMakeRoomFor(state, card.code);
       const title = getCard(card.code).title;
       const next = canInstall
         ? resolveEffect(
@@ -578,7 +639,7 @@ export function resolveEffect(
               kind: "choice",
               side: "runner",
               options: [
-                { id: "install", label: `Install ${title} (${cost}c)`, effect: { kind: "installStackCard", cardId: effect.cardId } },
+                { id: "install", label: `Install ${title} (${cost}c)${makeRoomNote(state, card.code)}`, effect: { kind: "installStackCard", cardId: effect.cardId } },
                 { id: "grip", label: `Add ${title} to your grip`, effect: { kind: "addStackCardToGrip", cardId: effect.cardId } },
               ],
             },
@@ -587,15 +648,9 @@ export function resolveEffect(
         : resolveEffect(state, { kind: "addStackCardToGrip", cardId: effect.cardId }, context);
       return { state: next.state, events: [...events, ...next.events] };
     }
-    case "installStackCard": {
-      const card = state.cards[effect.cardId];
-      if (!card) return { state, events: [] };
-      // moveCard() takes care of the memory the program uses.
-      let next = payRunnerInstallCredits(state, card.code);
-      next = moveCard(next, effect.cardId, { kind: "rig-program" });
-      const installed = resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
-      return { state: shuffleStack(installed.state), events: installed.events };
-    }
+    case "installStackCard":
+      // The stack is shuffled once the icebreaker is installed, after any trashing to make room for it.
+      return resolveEffect(state, { kind: "installRunnerCard", cardId: effect.cardId, afterwards: { kind: "shuffleStack" } }, context);
     case "addStackCardToGrip": {
       if (!state.cards[effect.cardId]) return { state, events: [] };
       const next = moveCard(state, effect.cardId, { kind: "grip" });
@@ -610,28 +665,62 @@ export function resolveEffect(
         if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
         if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
         if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
-        return canPayRunnerCredits(state, installCost(state, c.code)) && hasMemoryFor(state, c.code) && !breaksConsoleLimit(state, c.code);
+        return canPayRunnerCredits(state, installCost(state, c.code)) && canMakeRoomFor(state, c.code) && !breaksConsoleLimit(state, c.code);
       });
       if (eligible.length === 0) return { state, events: [] };
       const options = [
         ...eligible.map((id) => {
           const code = state.cards[id]!.code;
-          return { id, label: `${getCard(code).title} (${installCost(state, code)}c)`, effect: { kind: "installGripCard" as const, cardId: id } };
+          const label = `${getCard(code).title} (${installCost(state, code)}c)${makeRoomNote(state, code)}`;
+          return { id, label, effect: { kind: "installGripCard" as const, cardId: id } };
         }),
         { id: "decline", label: "Decline", effect: { kind: "sequence" as const, effects: [] } },
       ];
       return resolveEffect(state, { kind: "choice", side: effect.side, options }, context);
     }
-    case "installGripCard": {
+    case "installGripCard":
+      return resolveEffect(state, { kind: "installRunnerCard", cardId: effect.cardId }, context);
+    case "installRunnerCard": {
       const card = state.cards[effect.cardId];
       if (!card) return { state, events: [] };
-      const def = getCard(card.code);
-      const zoneKind = def.typeCode === "program" ? "rig-program" : def.typeCode === "hardware" ? "rig-hardware" : "rig-resource";
-      // moveCard() takes care of the memory a program uses.
-      let next = payRunnerInstallCredits(state, card.code);
-      next = moveCard(next, effect.cardId, { kind: zoneKind });
-      return resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
+      // Trashing to make room comes before paying (CR §8.5.16c-d). A card that fits asks nothing.
+      return resolveEffect(
+        state,
+        {
+          kind: "chooseCards",
+          side: "runner",
+          pool: { zone: "installedRunner", cardTypes: ["program"] },
+          action: { kind: "trash" },
+          count: state.runner.rig.programs.length,
+          until: { kind: "selfFitsInMemory" },
+          text: `Installing ${getCard(card.code).title} (${memoryCostOf(card.code)} MU): trash installed programs until it fits`,
+          afterwards: { ...effect, kind: "finishRunnerInstall" },
+        },
+        { selfId: effect.cardId }
+      );
     }
+    case "finishRunnerInstall": {
+      const card = state.cards[effect.cardId];
+      let installed: { state: GameState; events: GameEvent[] } = { state, events: [] };
+      // Only from where it waited, and only if it fits, which it does unless something changed the memory limit meanwhile.
+      if (card && (card.zone.kind === "grip" || card.zone.kind === "stack") && hasMemoryFor(state, card.code)) {
+        const typeCode = getCard(card.code).typeCode;
+        const zoneKind = typeCode === "program" ? "rig-program" : typeCode === "hardware" ? "rig-hardware" : "rig-resource";
+        // moveCard() takes care of the memory a program uses.
+        let next = moveCard(payRunnerInstallCredits(state, card.code), effect.cardId, { kind: zoneKind });
+        const hostId = effect.hostTarget;
+        if (hostId && next.cards[hostId]) {
+          next = updateCard(next, effect.cardId, (c) => ({ ...c, hostedOn: hostId }));
+          next = updateCard(next, hostId, (c) => ({ ...c, hosted: [...c.hosted, effect.cardId] }));
+        }
+        installed = resolveOnInstall(next, effect.cardId, [{ kind: "installed", side: "runner", cardId: effect.cardId }]);
+      }
+      if (!effect.afterwards) return installed;
+      const after = resolveEffect(installed.state, effect.afterwards, context);
+      return { state: after.state, events: [...installed.events, ...after.events] };
+    }
+    case "shuffleStack":
+      return { state: shuffleStack(state), events: [] };
     case "runEffect": {
       let targets: ServerId[];
       if (typeof effect.servers === "object") {
@@ -641,8 +730,7 @@ export function resolveEffect(
       } else if (effect.servers === "hqOrRd") {
         targets = ["hq", "rd"];
       } else {
-        const ran = new Set(state.runner.ranServersThisTurn);
-        targets = (["hq", "rd", "archives"] as ServerId[]).filter((s) => !ran.has(s));
+        targets = centralsNotRunThisTurn(state);
       }
       if (targets.length === 0) return { state, events: [] };
       const resolvedAccessBonus =
@@ -702,6 +790,8 @@ export function resolveEffect(
           },
         });
       }
+      // Without the Pay option there's nothing to decide, so the Corp isn't asked.
+      if (options.length === 0) return { state, events: [] };
       options.push({ id: "decline", label: "Decline", effect: { kind: "sequence", effects: [] } });
       return resolveEffect(state, { kind: "choice", side: "corp", options }, context);
     }
@@ -722,16 +812,19 @@ export function resolveEffect(
       return { state: { ...state, run: { ...state.run, cannotStealOrTrashThisRun: true } }, events: [] };
     }
     case "choice": {
+      // `{advancement}` is how many advancement counters the source card has now (Clearinghouse's damage).
+      const advancement = String(selfCounters(state, context)?.advancement ?? 0);
+      const fill = (text: string) => text.replace(/\{advancement\}/g, advancement);
       const prompt: Prompt = {
         player: effect.side,
         // A distinct kind for a choice that paused mid-subroutine-
         // resolution — see EffectContext.midSubroutineResolution's comment.
         kind: context.midSubroutineResolution ? "effect-choice-subroutine" : "effect-choice",
-        options: effect.options,
+        options: effect.options.map((option) => ({ ...option, label: fill(option.label) })),
         min: 1,
         max: 1,
         source: context.selfId ?? null,
-        ...(effect.text ? { text: effect.text } : {}),
+        ...(effect.text ? { text: fill(effect.text) } : {}),
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }

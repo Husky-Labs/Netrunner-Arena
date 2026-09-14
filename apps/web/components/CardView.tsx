@@ -3,6 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Counters, InstanceId, RedactedCard } from "@netrunner/engine";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { cardTokens, type TokenKind } from "../lib/tokens";
 import { CardText } from "./CardText";
@@ -15,7 +16,7 @@ import { CardText } from "./CardText";
  * shrink its own cards to fit instead of scrolling:
  * - board: installed cards and piles, `--card-w`
  * - hand: the human's own fanned hand, `--hand-card-w`
- * - stage: the current ice during a run, `--stage-card-w`, also capped by the height `EncounterStage` has left for it
+ * - stage: the current ice during a run, `--stage-card-w`, which `tableMetrics` sizes to fit the resting `EncounterStage`
  * - menu: the selected card in `ActionMenu`, as wide as the menu at most and capped by the height the menu has left for it
  * - zoom: the hover preview, `--zoom-w`
  * - large: fixed-width overlays (access)
@@ -23,9 +24,10 @@ import { CardText } from "./CardText";
 export type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
 
 const SIZES: Record<CardSize, { image: "medium" | "large"; width: string; fixedAspect: boolean }> = {
-  board: { image: "medium", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
+  // Large too: a board card on a sparse table is wider than the medium image, and twice that on a 2x screen.
+  board: { image: "large", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
   hand: { image: "large", width: "w-[var(--hand-card-w,12rem)]", fixedAspect: true },
-  stage: { image: "large", width: "w-[min(var(--stage-card-w,12rem),calc(100cqh/1.4))]", fixedAspect: true },
+  stage: { image: "large", width: "w-[var(--stage-card-w,12rem)]", fixedAspect: true },
   menu: { image: "large", width: "w-[min(100cqw,calc(100cqh/1.4))]", fixedAspect: true },
   zoom: { image: "large", width: "w-[var(--zoom-w,18rem)]", fixedAspect: false },
   large: { image: "large", width: "w-48", fixedAspect: false },
@@ -39,7 +41,8 @@ interface CardViewProps {
   /** Whether hovering/focusing this card shows it in `HoverZoom`. Off for cards that are already shown large. */
   zoomable?: boolean;
   className?: string;
-  onClick?: () => void;
+  /** Makes the card a button. Without it the card is an image, and not a tab stop. */
+  onClick?: (() => void) | undefined;
   selected?: boolean;
   /** Briefly pulses the border — this card is what the just-revealed log/AI step was about. */
   highlighted?: boolean;
@@ -47,6 +50,20 @@ interface CardViewProps {
   legal?: boolean;
   /** A short note across the bottom of the card, e.g. what's hosted on it ("+ Botulus") or what it's hosted on ("on Diviner"). Also read out as part of its name. */
   badge?: string | null;
+  /** Replaces the card's own accessible name, for a card that stands for something else: a pile's top card, which opens the pile, or a prompt option ("Choose Hedge Fund (in Archives)"). */
+  ariaLabel?: string | undefined;
+  /** An installed icebreaker's strength right now, drawn on the card and read out with its name. Highlighted when it isn't the printed strength. */
+  strength?: number | null;
+  /** Whether to tag an unrezzed installed card "unrezzed". Off where the card is shown for another reason, like the result of accessing it. */
+  showRezState?: boolean;
+}
+
+/** What a card hidden from the viewer is called: where it is is all there is to say. */
+function hiddenCardTitle(card: RedactedCard): string {
+  const zone = card.zone;
+  if (zone.kind === "server-ice") return `Unrezzed ice on ${serverLabel(zone.serverId)}`;
+  if (zone.kind === "server-root") return `Face-down card in ${serverLabel(zone.serverId)}`;
+  return "Face-down card";
 }
 
 /** Glyph and colors per token kind. The glyph means a token is never told apart by color alone. `︎` keeps ☣ and ⚡ as text rather than color emoji. */
@@ -97,12 +114,28 @@ function clearHover(id: InstanceId) {
  * redaction) always renders as a plain card back — never a broken image
  * request for something the viewer isn't allowed to know about.
  *
- * Always a `<button>`, even when there's nothing to click: non-clickable
- * cards use `aria-disabled` rather than `disabled`, because browsers don't
- * reliably deliver mouse events to disabled buttons, and hover is how every
- * face-up card opens `HoverZoom`.
+ * A card with `onClick` is a `<button>`, and a tab stop whose focus opens
+ * `HoverZoom` like hovering does. Any other card is an image
+ * (`role="img"`), not focusable: a button that does nothing is noise to a
+ * keyboard or screen-reader player. Hovering a face-up one still zooms it.
+ * The clickable button carries `data-card-id`, so `ActionMenu` can hand focus
+ * back to the card that opened it.
  */
-export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge }: CardViewProps) {
+export function CardView({
+  card,
+  size = "board",
+  rotated = false,
+  zoomable = true,
+  className,
+  onClick,
+  selected,
+  highlighted,
+  legal,
+  badge,
+  ariaLabel,
+  strength = null,
+  showRezState = true,
+}: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const isFaceDown = card.code === null;
   const sizing = SIZES[size];
@@ -142,7 +175,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
   let face: ReactNode;
   let title: string;
   if (isFaceDown) {
-    title = "Face-down card";
+    title = hiddenCardTitle(card);
     face = (
       <div className="flex h-full w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[8px] tracking-widest text-[#7a8296]">
         NETRUNNER
@@ -181,15 +214,25 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       </div>
     );
   }
-  // Tokens are part of what the card is right now, so they're in its name ("Nico Campaign, 6 credits").
-  const label = [title, ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  // Strength and tokens are part of what the card is right now, so they're in its name ("Echelon, strength 4", "Nico Campaign, 6 credits").
+  const label = ariaLabel ?? [title, ...(strength !== null ? [`strength ${strength}`] : []), ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  const printed = card.code ? getCard(card.code as CardCode) : null;
+  const strengthChanged = strength !== null && printed !== null && "strength" in printed && strength !== (printed.strength ?? 0);
 
   // On a sideways card these sit on the unrotated wrapper so they stay readable.
   const badges = (
     <>
       <CardTokens counters={card.counters} />
-      {!isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
+      {showRezState && !isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
         <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-[#9aa3b8]">unrezzed</span>
+      )}
+      {strength !== null && (
+        <span
+          className={`pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/90 px-1 text-[clamp(9px,11cqw,14px)] font-bold leading-tight ${strengthChanged ? "text-accent" : "text-[#e7e9ee]"}`}
+          aria-hidden
+        >
+          Str {strength}
+        </span>
       )}
       {badge && (
         <span
@@ -202,20 +245,24 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
     </>
   );
 
-  const button = (
+  const button = onClick ? (
     <button
       type="button"
       className={`${base} bg-panel`}
       onClick={handleClick}
-      aria-disabled={onClick ? undefined : true}
-      tabIndex={onClick ? undefined : -1}
       aria-label={label}
+      data-card-id={card.id}
       data-table-card-id={rotated ? undefined : tableCardId}
       {...hoverHandlers}
     >
       {face}
       {!rotated && badges}
     </button>
+  ) : (
+    <div role="img" className={`${base} bg-panel`} aria-label={label} data-table-card-id={rotated ? undefined : tableCardId} {...hoverHandlers}>
+      {face}
+      {!rotated && badges}
+    </div>
   );
 
   if (!rotated) return button;

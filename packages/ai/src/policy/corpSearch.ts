@@ -1,5 +1,6 @@
 import { asCardCode, getCard, type CardCode } from "@netrunner/data";
 import {
+  activeUniqueCopy,
   apply,
   decidingSide,
   getCardScript,
@@ -44,7 +45,9 @@ export function corpBeliefState(corpView: PlayerView): GameState {
   let nextInstanceSeq = 0;
   for (const card of Object.values(corpView.cards)) {
     cards[card.id] = { ...card, code: card.code ?? STAND_IN, flags: {} };
-    nextInstanceSeq = Math.max(nextInstanceSeq, Number(card.id.slice(1)) + 1);
+    // A card in the Runner's grip or stack is named by its slot (`grip-0`), not an `i<n>` instance id.
+    const seq = /^i(\d+)$/.exec(card.id);
+    if (seq) nextInstanceSeq = Math.max(nextInstanceSeq, Number(seq[1]) + 1);
   }
   return {
     version: GAME_STATE_VERSION,
@@ -88,6 +91,8 @@ export function rezOnApproach(state: GameState, actions: readonly Action[], ice 
     actions.find((a) => {
       if (a.type !== "rez") return false;
       const card = state.cards[a.cardId]!;
+      // Rezzing a second copy of a unique card only trashes the first (CR §10.1.1).
+      if (getCard(card.code).uniqueness && activeUniqueCopy(view(state, "corp"), a.cardId)) return false;
       if (card.zone.kind === "server-ice") return ice;
       return (getCardScript(card.code)?.triggers ?? []).some((t) => t.window === "approached-server");
     }) ?? null
@@ -128,10 +133,10 @@ function runnerGetsIn(runnerTurnState: GameState, serverId: ServerId): boolean {
   return false;
 }
 
-/** Whether the Corp can still score this agenda before the Runner's turn: enough clicks and credits left to finish advancing it. */
+/** Whether the Corp can still score this agenda before the Runner's turn: enough clicks and credits left to finish advancing it (scoring is free, in the window after the last click too). */
 function scorableThisTurn(corpView: PlayerView, card: { counters: { advancement: number } }, advancementCost: number): boolean {
   const needed = Math.max(0, advancementCost - card.counters.advancement);
-  return corpView.corp.clicks >= needed + 1 && corpView.corp.credits >= needed;
+  return corpView.corp.clicks >= needed && corpView.corp.credits >= needed;
 }
 
 /** What the agendas among `ids` are worth to the Corp: their points to the Runner, and the advancement already on them. */

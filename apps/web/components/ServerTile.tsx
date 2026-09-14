@@ -6,25 +6,14 @@ import { runActions } from "../lib/actionMatch";
 import { describeAction, serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
-import { DeckBack } from "./Piles";
+import { DeckBack, DiscardPileButton } from "./Piles";
 
-/** A central server's own pile (HQ = hand, R&D = deck, Archives = discard), shown at the server's root like the physical layout. Archives shows its top face-up card when it has one. */
+/** A central server's own pile (HQ = hand, R&D = deck, Archives = discard), shown at the server's root like the physical layout. Archives shows its top face-up card when it has one, and opens to show the whole pile. */
 function CentralPile({ view, serverId, drawAction }: { view: PlayerView; serverId: ServerId; drawAction: Action | null }) {
   if (serverId === "hq") return <DeckBack count={view.corp.hq.length} ariaLabel={`HQ, ${view.corp.hq.length} cards`} />;
   if (serverId === "rd") return <DeckBack count={view.corp.rd.length} ariaLabel={`R&D, ${view.corp.rd.length} cards`} action={drawAction} />;
   if (serverId !== "archives") return null;
-
-  const { archivesFaceUp, archivesFaceDown } = view.corp;
-  const total = archivesFaceUp.length + archivesFaceDown.length;
-  const topId = archivesFaceUp[archivesFaceUp.length - 1];
-  const top = topId ? view.cards[topId] : undefined;
-  if (!top) return <DeckBack count={total} ariaLabel={`Archives, ${total} cards`} />;
-  return (
-    <div className="relative">
-      <CardView card={top} />
-      <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{total}</span>
-    </div>
-  );
+  return <DiscardPileButton view={view} pile="archives" />;
 }
 
 /**
@@ -97,7 +86,8 @@ export function ServerTile({
         selected={selectedCardId === id}
         highlighted={highlightedCardIds.has(id)}
         legal={legalCardIds.has(id)}
-        onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+        // A card hidden from you has nothing to show and nothing to do, unless a prompt lets you choose it.
+        onClick={card.code === null && !legalCardIds.has(id) ? undefined : () => onSelectCard(selectedCardId === id ? null : id)}
       />
     );
   };

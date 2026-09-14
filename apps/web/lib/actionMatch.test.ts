@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { cardPickerOptions, offTablePromptCardIds } from "./actionMatch";
+import { cardPickerOptions, offTablePromptCardIds, promptChoosesFromPile } from "./actionMatch";
 
 /** A `choose-card` prompt over `count` cards sitting in R&D — not drawn on the table, so none are individually clickable. */
 function rdSearchView(count: number, optional = true): PlayerView {
@@ -85,5 +85,28 @@ describe("offTablePromptCardIds", () => {
     const view = stackSearchView();
     view.pendingPrompt = { ...view.pendingPrompt!, player: "corp" };
     expect(offTablePromptCardIds(view).size).toBe(0);
+  });
+});
+
+/** A prompt for `player` offering one card from the Heap. */
+function heapChoiceView(player: "runner" | "corp"): PlayerView {
+  const id = "c-heap-0" as InstanceId;
+  return {
+    viewer: "runner",
+    cards: { [id]: { id, code: "1", zone: { kind: "heap" } } },
+    pendingPrompt: { player, kind: "choose-card", options: [{ id, label: "A heap card", effect: {} }], min: 1, max: 1, source: null },
+  } as unknown as PlayerView;
+}
+
+describe("promptChoosesFromPile", () => {
+  it("is true only for the pile the viewer's prompt offers cards from", () => {
+    const view = heapChoiceView("runner");
+    expect(promptChoosesFromPile(view, "heap")).toBe(true);
+    expect(promptChoosesFromPile(view, "archives")).toBe(false);
+  });
+
+  it("is false without a prompt, or for the opponent's prompt", () => {
+    expect(promptChoosesFromPile({ ...heapChoiceView("runner"), pendingPrompt: null }, "heap")).toBe(false);
+    expect(promptChoosesFromPile(heapChoiceView("corp"), "heap")).toBe(false);
   });
 });

@@ -43,7 +43,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30035 | Haas-Bioroid: Precision Design | corp | identity | yes | yes | hand-size static; the Corp chooses the Archives card to add to HQ, or declines |
 | 30036 | Luminal Transubstantiation | corp | agenda | yes | yes | static-effects layer built (M6 follow-up): scoring lock via CorpState.cannotScoreThisTurn |
 | 30037 | Nico Campaign | corp | asset | yes | yes |  |
-| 30038 | Ansel 1.0 | corp | ice | yes | yes | new BreakAbility.selfBreak (Bioroid click-cost self-break); the Corp chooses the Runner card to trash, and later subroutines still resolve; "may install" lets the Corp pick an agenda/asset/upgrade/ice from HQ or Archives (`hqOrArchives` pool, `install` action), then a legal destination it can pay for; an agenda or asset replaces the one in that remote, and the Corp may trash other cards in the server first, like the install action (see RULES_QUESTIONS) |
+| 30038 | Ansel 1.0 | corp | ice | yes | yes | new BreakAbility.selfBreak (Bioroid click-cost self-break); the Corp chooses the Runner card to trash, and later subroutines still resolve; "may install" lets the Corp pick an agenda/asset/upgrade/ice from HQ or Archives (`hqOrArchives` pool, `install` action), then a legal destination it can pay for; an agenda or asset replaces the one in that remote, and installing ice where there's ice, the Corp may trash that ice first, like the install action (see RULES_QUESTIONS) |
 | 30039 | Brân 1.0 | corp | ice | yes | yes | Bioroid self-break; "may install" lets the Corp pick ice from HQ or Archives, installed free directly inward of Brân (`installIceInwardOfSelf`); a run at Brân keeps its place and meets the new ice next |
 | 30040 | Seamless Launch | corp | operation | yes | yes | the Corp chooses the card to advance |
 | 30041 | Sprint | corp | operation | yes | yes | the Corp chooses the 2 HQ cards to shuffle back |
@@ -55,7 +55,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30047 | Karunā | corp | ice | yes | yes | the Runner may jack out between the subroutines (subroutines resume after a choice) |
 | 30048 | Hansei Review | corp | operation | yes | yes | the Corp chooses the HQ card (never Hansei Review itself), trashed facedown |
 | 30049 | Neurospike | corp | operation | yes | yes |  |
-| 30050 | Anoetic Void | corp | upgrade | yes | yes | fires on `approached-server`; real choice, offered only if fully affordable; the Corp chooses the 2 HQ cards, trashed facedown |
+| 30050 | Anoetic Void | corp | upgrade | yes | yes | fires on `approached-server`; asks only if the Corp can pay the credits and has the HQ cards, so never with Decline alone; the Corp chooses the 2 HQ cards, trashed facedown |
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | the Corp chooses 2 credits or 2 cards |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf); the Corp chooses up to 2 Archives cards |
@@ -66,7 +66,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30058 | AMAZE Amusements | corp | upgrade | yes | yes | "Persistent" modeled via `persistsIfTrashed` + `RunState.persistentTriggers` (see RULES_QUESTIONS) |
 | 30059 | Weyland Consortium: Built to Last | corp | identity | yes | yes |  |
 | 30060 | Above the Law | corp | agenda | yes | yes | the Corp chooses the resource to trash, or declines |
-| 30061 | Clearinghouse | corp | asset | yes | yes | trashes itself first (the cost), then deals damage from its last known counters, so a flatline still trashes it |
+| 30061 | Clearinghouse | corp | asset | yes | yes | trashes itself first (the cost), then deals damage from its last known counters, so a flatline still trashes it; the prompt names the damage (`{advancement}` in a `choice`'s text) |
 | 30062 | Ballista | corp | ice | yes | yes | real Corp choice via the new `choice` effect; trashing then asks which program |
 | 30063 | Pharos | corp | ice | yes | yes | strengthModifier static via new selfAdvancementCounterAtLeast condition |
 | 30064 | Government Subsidy | corp | operation | yes | yes |  |

@@ -5,7 +5,7 @@ import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
 import { view } from "../../src/state/view.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installInNewRemote(state: GameState, code: string) {
@@ -13,7 +13,7 @@ function installInNewRemote(state: GameState, code: string) {
   const result = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (result.error) throw new Error(`test setup failed: ${result.error.message}`);
   const remoteId = Object.keys(result.state.corp.servers).find((id) => id.startsWith("remote-"))! as ServerId;
-  return { state: result.state, cardId, remoteId };
+  return { state: result.state, cardId: installedId(result), remoteId };
 }
 
 describe("when cards can be rezzed", () => {

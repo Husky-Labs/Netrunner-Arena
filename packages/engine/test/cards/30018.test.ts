@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
+import { explainCardUnavailable } from "../../src/actions/explain.js";
+import { legalActions } from "../../src/actions/legal.js";
+import type { ServerId } from "../../src/state/ids.js";
 import { newGame } from "../../src/state/game.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
@@ -52,5 +55,28 @@ describe("30018 Red Team", () => {
     expect(second.error).toBeUndefined();
     const options = second.state.pendingPrompt!.options as { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["archives", "hq"]);
+  });
+
+  it("is not legal once every central server has been run this turn, and explains why", () => {
+    const { state: installed, cardId } = install();
+    const state = { ...installed, runner: { ...installed.runner, clicks: 3, ranServersThisTurn: [...installed.runner.ranServersThisTurn, "hq", "rd", "archives"] as ServerId[] } };
+    const useIt = { type: "use-ability", cardId, abilityIndex: 0 } as const;
+
+    expect(legalActions(state, "runner")).not.toContainEqual(useIt);
+    const result = apply(state, useIt);
+    expect(result.error?.message).toBe("You've already run every central server this turn");
+    expect(result.state.runner.clicks).toBe(3);
+    expect(explainCardUnavailable(state, "runner", cardId)).toBe("You've already run every central server this turn");
+  });
+
+  it("stays legal while one central is left, and runs it without asking", () => {
+    const { state: installed, cardId } = install();
+    const state = { ...installed, runner: { ...installed.runner, clicks: 3, ranServersThisTurn: ["hq", "rd"] as ServerId[] } };
+    const useIt = { type: "use-ability", cardId, abilityIndex: 0 } as const;
+
+    expect(legalActions(state, "runner")).toContainEqual(useIt);
+    const result = apply(state, useIt);
+    expect(result.error).toBeUndefined();
+    expect(result.state.run?.attackedServer).toBe("archives");
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { moveCard } from "../../src/state/zones.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 describe("cards leaving play", () => {
@@ -24,9 +24,10 @@ describe("cards leaving play", () => {
   it("come off the board unrezzed and without advancement counters", () => {
     const base = newGame(testSetup());
     const rich = { ...base, corp: { ...base.corp, credits: 20 } };
-    const { state, cardId } = putInHand(rich, "corp", "30061"); // Clearinghouse, advanceable
-    let s = apply(state, { type: "click-install", cardId, destination: { newRemote: true } }).state;
-    s = apply(s, { type: "rez", cardId }).state;
+    const placed = putInHand(rich, "corp", "30061"); // Clearinghouse, advanceable
+    const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+    const cardId = installedId(installed);
+    let s = apply(installed.state, { type: "rez", cardId }).state;
     s = apply(s, { type: "click-advance", cardId }).state;
     expect(s.cards[cardId]!.counters.advancement).toBe(1);
 

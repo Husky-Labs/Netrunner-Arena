@@ -7,7 +7,8 @@ import { applyAdvance, applyPurge, applyRemoveTag, applyTrashResource, canAdvanc
 import { applyPlay, canPlay } from "./play.js";
 import { applyResolvePrompt } from "./promptResolve.js";
 import { applyRez, applyScore, canRez, canScore } from "./rezScore.js";
-import { advance, checkWinConditions } from "../phases/turn.js";
+import { checkpoint } from "../phases/checkpoint.js";
+import { advance } from "../phases/turn.js";
 import {
   applyContinueEncounter,
   applyContinueMovement,
@@ -17,6 +18,7 @@ import {
 } from "../phases/run.js";
 import { fireTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
+import { rekeyFacedownInstalls } from "../state/hiddenIds.js";
 import type { Action, ApplyResult, GameEvent, RuleViolation } from "./types.js";
 
 const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
@@ -30,23 +32,30 @@ const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
  * trigger/phase cycle.
  */
 function finalize(state: GameState, events: GameEvent[]): ApplyResult {
-  let current = checkWinConditions(state);
   const allEvents = [...events];
-  let pendingEvents = events;
+  const first = checkpoint(state, allEvents);
+  let current = first.state;
+  allEvents.push(...first.events);
+  // Cards the checkpoint trashed are news to triggers too.
+  let pendingEvents = [...events, ...first.events];
 
   for (let i = 0; i < 100; i++) {
     if (current.winner !== null) break;
     const triggered = fireTriggers(current, pendingEvents);
-    current = checkWinConditions(triggered.state);
     allEvents.push(...triggered.events);
+    const afterTriggers = checkpoint(triggered.state, allEvents);
+    current = afterTriggers.state;
+    allEvents.push(...afterTriggers.events);
 
     if (current.winner !== null || current.pendingPrompt !== null) break;
     const advanced = advance(current);
-    current = checkWinConditions(advanced.state);
     allEvents.push(...advanced.events);
+    const afterAdvance = checkpoint(advanced.state, allEvents);
+    current = afterAdvance.state;
+    allEvents.push(...afterAdvance.events);
 
-    if (advanced.events.length === 0) break;
-    pendingEvents = advanced.events;
+    pendingEvents = [...afterTriggers.events, ...advanced.events, ...afterAdvance.events];
+    if (pendingEvents.length === 0) break;
   }
 
   return { state: current, events: allEvents };
@@ -62,8 +71,18 @@ function fail(state: GameState, error: RuleViolation): ApplyResult {
  * returned in `ApplyResult.error`, not thrown — an illegal action from a
  * well-behaved caller (UI or AI, both restricted to `legalActions`) should
  * never happen, but `apply` itself stays defensive.
+ *
+ * A card the action installs facedown from HQ (or another hidden pile) comes
+ * out with a new instance id, in the state and the events alike — see
+ * state/hiddenIds.ts.
  */
 export function apply(state: GameState, action: Action): ApplyResult {
+  const result = applyAction(state, action);
+  if (result.error) return result;
+  return rekeyFacedownInstalls(state, result.state, result.events);
+}
+
+function applyAction(state: GameState, action: Action): ApplyResult {
   if (state.winner !== null) return fail(state, { message: "Game is already over" });
 
   if (action.type === "resolve-prompt") {
@@ -170,6 +189,12 @@ export function apply(state: GameState, action: Action): ApplyResult {
       const next = payClickCredit(state, "runner", { clicks: 1, credits: 0 });
       const result = startRun(next, action.serverId);
       return finalize(result.state, result.events);
+    }
+    case "pass": {
+      if (state.turn.phase !== "corp-action" || state.corp.clicks > 0) {
+        return fail(state, { message: "Only the window after the Corp's last click can be passed" });
+      }
+      return finalize({ ...state, turn: { ...state.turn, phase: "corp-discard" } }, []);
     }
     case "no-rez": {
       if (state.run?.phase !== "approach-ice" && state.run?.phase !== "approach-server") {

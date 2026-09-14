@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /**
@@ -15,10 +15,12 @@ function stealThenTrashDecision() {
   let state = newGame(testSetup());
   state = { ...state, corp: { ...state.corp, credits: 20 } };
   const agenda = putInHand(state, "corp", "30067"); // Offworld Office
-  let s = apply(agenda.state, { type: "click-install", cardId: agenda.cardId, destination: { newRemote: true } }).state;
+  const installedAgenda = apply(agenda.state, { type: "click-install", cardId: agenda.cardId, destination: { newRemote: true } });
+  let s = installedAgenda.state;
   const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
   const upgrade = putInHand(s, "corp", "30042");
-  s = finishInstall(apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } }).state);
+  const installedUpgrade = apply(upgrade.state, { type: "click-install", cardId: upgrade.cardId, destination: { serverId: remoteId } });
+  s = finishInstall(installedUpgrade.state);
 
   s = fastForwardToRunnerTurn(s);
   s = { ...s, corp: { ...s.corp, credits: 0 } }; // nothing to rez as the Runner approaches
@@ -30,7 +32,7 @@ function stealThenTrashDecision() {
 
   s = apply(s, { type: "run", serverId: remoteId }).state;
   const breached = apply(s, { type: "continue-movement" });
-  return { breached, agendaId: agenda.cardId, upgradeId: upgrade.cardId, leechId: leech.cardId };
+  return { breached, agendaId: installedId(installedAgenda), upgradeId: installedId(installedUpgrade), leechId: leech.cardId };
 }
 
 describe("triggers that would ask something while another prompt is up", () => {

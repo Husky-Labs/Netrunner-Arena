@@ -216,5 +216,5 @@ export function applyPumpStrength(
     ...next,
     run: { ...next.run!, strengthBoosts: { ...next.run!.strengthBoosts, [targetId]: currentBoost + boostAmount } },
   };
-  return { state: next, events: [{ kind: "strength-pumped", targetId, amount: boostAmount }] };
+  return { state: next, events: [{ kind: "strength-pumped", targetId, breakerId, amount: boostAmount }] };
 }

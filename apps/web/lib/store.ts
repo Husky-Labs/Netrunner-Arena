@@ -24,8 +24,18 @@ import {
 import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
-import { describeAction, eventCardIds } from "./labels";
-import { runBeatDurationMs, runBeatsFromEvents, type RunBeat } from "./runBeats";
+import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
+import type { DiscardPile } from "./piles";
+import {
+  holdRunBeatTimer,
+  releaseRunBeatTimer,
+  runBeatDurationMs,
+  runBeatsFromEvents,
+  runBeatTimerDueInMs,
+  startRunBeatTimer,
+  type RunBeat,
+  type RunBeatTimer,
+} from "./runBeats";
 
 export interface LogEntry {
   event: GameEvent;
@@ -58,6 +68,15 @@ export type QueuedRunBeat = RunBeat & { id: number };
 
 export type UiPhase = "home" | "playing" | "gameover";
 
+/**
+ * Whether the ⚙ menu offers Rewind: only while a game is being played. Once
+ * it's over, Review the table is for looking, and rewinding would take back
+ * the result.
+ */
+export function canRewind(s: { phase: UiPhase; turnStartSnapshot: string | null }): boolean {
+  return s.phase === "playing" && s.turnStartSnapshot !== null;
+}
+
 interface GameStore {
   phase: UiPhase;
   humanSide: Side;
@@ -70,8 +89,12 @@ interface GameStore {
   selectedCardId: InstanceId | null;
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
-  /** The card an action button in the open card menu would target (a Trojan's host ice), marked on the table while that button is hovered or focused. */
+  /** The discard pile being looked through in `PileViewer`, if any. */
+  openPile: DiscardPile | null;
+  /** The card an action button in the open card menu would target (a Trojan's host ice, or the card an install trashes), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
+  /** Whether that action trashes `targetPreviewId`, which marks it as a warning. */
+  targetPreviewTrashes: boolean;
   runConfirm: { serverId: ServerId; damage: number; gripSize: number } | null;
   warnedLethalThisGame: boolean;
   botRngs: BotRngs;
@@ -106,7 +129,8 @@ interface GameStore {
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
   setHoveredCard(id: InstanceId | null): void;
-  setTargetPreview(id: InstanceId | null): void;
+  setOpenPile(pile: DiscardPile | null): void;
+  setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
   skipAiPlayback(): void;
@@ -115,11 +139,11 @@ interface GameStore {
   skipSubroutineReveal(): void;
   /** Takes down the run outcome on screen before its timer does, or the one waiting for the human. */
   advanceRunBeat(): void;
-  /** Holds the AI's accessed cards on screen while the pointer is over them. `id` is the beat's, so a late call for a beat already gone does nothing. */
+  /** Holds the AI's accessed cards on screen while the pointer is over them, for at most `RUN_BEAT_MAX_HOLD_MS` in all, so a resting pointer can't stall the AI's turn. `id` is the beat's, so a late call for a beat already gone does nothing. */
   pauseRunBeat(id: number): void;
   /** Lets a paused beat carry on with the time it had left. */
   resumeRunBeat(id: number): void;
-  /** The persistent "End Turn" action: there's no voluntary-pass action in Netrunner (CR §5.4.2 — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. */
+  /** The persistent "End Turn" action: clicks can't be passed (CR §5.6.2b — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. The scoring window after the Corp's last click is closed by the engine's `pass` action instead. */
   endTurn(): void;
 
   humanView(): PlayerView | null;
@@ -137,20 +161,17 @@ function clearPlaybackTimer(): void {
 }
 
 /** Separate from `playbackTimerId`: a run outcome can still be on screen while the human starts a subroutine reveal, which uses that one. */
-let runBeatTimerId: ReturnType<typeof setTimeout> | null = null;
+let runBeatTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-/** When the running beat timer fires, to work out what's left if it's paused. */
-let runBeatEndsAt = 0;
-
-/** The beat whose timer the pointer is holding, and how long it had left. */
-let pausedRunBeat: { id: number; remainingMs: number } | null = null;
+/** The countdown of the beat on screen, when it has one, and which beat that is. */
+let runBeatClock: { id: number; timer: RunBeatTimer } | null = null;
 
 function clearRunBeatTimer(): void {
-  if (runBeatTimerId !== null) {
-    clearTimeout(runBeatTimerId);
-    runBeatTimerId = null;
+  if (runBeatTimeoutId !== null) {
+    clearTimeout(runBeatTimeoutId);
+    runBeatTimeoutId = null;
   }
-  pausedRunBeat = null;
+  runBeatClock = null;
 }
 
 /**
@@ -255,7 +276,10 @@ function computeAiSteps(
  * `after`, and `logLength` is the log's length once `after` is showing.
  */
 function turnStartPin(before: GameState, after: GameState, humanSide: Side, botRngs: BotRngs, logLength: number): Partial<GameStore> {
-  if (after.turn.turnNumber === before.turn.turnNumber || after.turn.activePlayer !== humanSide) return {};
+  // The Corp's first turn begins when the last mulligan is answered, with no new turn number.
+  const mulligansEnded = before.pendingPrompt?.kind === "mulligan" && after.pendingPrompt?.kind !== "mulligan";
+  const turnBegan = after.turn.turnNumber !== before.turn.turnNumber || mulligansEnded;
+  if (!turnBegan || after.turn.activePlayer !== humanSide) return {};
   return { turnStartSnapshot: serialize(after), turnStartBotRngs: botRngs, logLengthAtSnapshot: logLength };
 }
 
@@ -287,9 +311,19 @@ function aiChoiceEvent(before: GameState, action: Action): GameEvent | null {
   // The labels as the other side (the human) sees them: a card the AI chose from its own hidden hand stays "a card".
   const prompt = view(before, before.pendingPrompt.player === "corp" ? "runner" : "corp").pendingPrompt!;
   if (!["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"].includes(prompt.kind)) return null;
-  const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
+  // That view names a card from the AI's hidden hand by its place, not its id, so match the option by position.
+  const index = (before.pendingPrompt.options as { id: string }[]).findIndex((o) => o.id === action.optionId);
+  const option = (prompt.options as { id: string; label: string }[])[index];
   if (!option) return null;
-  return { kind: "chose", side: prompt.player, label: option.label, ...(prompt.source ? { cardId: prompt.source } : {}) };
+  // The source by its own id, which the log can name once the card is public, rather than by a place in HQ.
+  const source = before.pendingPrompt.source;
+  return { kind: "chose", side: prompt.player, label: option.label, ...(source ? { cardId: source } : {}) };
+}
+
+/** The opponent's-turn readout while the AI has moves queued (`aiPlaybackLabel`): its current move, or, when the result on screen is the human's own run's and waits to be dismissed, that. */
+export function aiPlaybackStatus(s: GameStore): string {
+  const head = s.runBeats[0];
+  return aiPlaybackLabel(s.currentStepLabel, head !== undefined && runBeatDurationMs(head) === null);
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -302,7 +336,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   log: [],
   selectedCardId: null,
   hoveredCardId: null,
+  openPile: null,
   targetPreviewId: null,
+  targetPreviewTrashes: false,
   runConfirm: null,
   warnedLethalThisGame: false,
   botRngs: { corp: seedRng(1), runner: seedRng(2) },
@@ -335,6 +371,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log: [],
       selectedCardId: null,
       hoveredCardId: null,
+      openPile: null,
       runConfirm: null,
       warnedLethalThisGame: false,
       botRngs,
@@ -400,8 +437,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ hoveredCardId: id });
   },
 
-  setTargetPreview(id) {
-    set({ targetPreviewId: id });
+  setOpenPile(pile) {
+    set({ openPile: pile });
+  },
+
+  setTargetPreview(id, trashes = false) {
+    set({ targetPreviewId: id, targetPreviewTrashes: id !== null && trashes });
   },
 
   rewindToTurnStart() {
@@ -441,6 +482,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       phase: "home",
       gameState: null,
+      openPile: null,
       log: [],
       selectedCardId: null,
       hoveredCardId: null,
@@ -505,17 +547,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   pauseRunBeat(id) {
     const head = get().runBeats[0];
     // Result banners keep their pace, and the human's own accesses have no timer to pause.
-    if (head?.id !== id || head.kind !== "access" || runBeatTimerId === null) return;
-    clearTimeout(runBeatTimerId);
-    runBeatTimerId = null;
-    pausedRunBeat = { id, remainingMs: Math.max(0, runBeatEndsAt - Date.now()) };
+    if (head?.id !== id || head.kind !== "access" || runBeatClock?.id !== id) return;
+    const held = holdRunBeatTimer(runBeatClock.timer, Date.now());
+    if (held !== runBeatClock.timer) setRunBeatClock(set, get, id, held);
   },
 
   resumeRunBeat(id) {
-    if (pausedRunBeat?.id !== id) return;
-    const { remainingMs } = pausedRunBeat;
-    pausedRunBeat = null;
-    startRunBeatTimer(set, get, remainingMs);
+    if (runBeatClock?.id !== id) return;
+    const released = releaseRunBeatTimer(runBeatClock.timer, Date.now());
+    if (released !== runBeatClock.timer) setRunBeatClock(set, get, id, released);
   },
 
   endTurn() {
@@ -723,12 +763,18 @@ function scheduleRunBeatAdvance(set: (partial: Partial<GameStore>) => void, get:
   clearRunBeatTimer();
   const head = get().runBeats[0];
   const duration = head ? runBeatDurationMs(head) : null;
-  if (duration !== null) startRunBeatTimer(set, get, duration);
+  if (head && duration !== null) setRunBeatClock(set, get, head.id, startRunBeatTimer(duration, Date.now()));
 }
 
-function startRunBeatTimer(set: (partial: Partial<GameStore>) => void, get: () => GameStore, ms: number): void {
-  runBeatEndsAt = Date.now() + ms;
-  runBeatTimerId = setTimeout(() => showNextRunBeat(set, get), ms);
+/** Sets the beat's countdown and the one timeout that acts on it: the beat ending if it's running, or its hold running out if a hover stopped it. */
+function setRunBeatClock(set: (partial: Partial<GameStore>) => void, get: () => GameStore, id: number, timer: RunBeatTimer): void {
+  if (runBeatTimeoutId !== null) clearTimeout(runBeatTimeoutId);
+  runBeatClock = { id, timer };
+  runBeatTimeoutId = setTimeout(() => {
+    runBeatTimeoutId = null;
+    if (timer.state === "running") showNextRunBeat(set, get);
+    else setRunBeatClock(set, get, id, releaseRunBeatTimer(timer, Date.now()));
+  }, runBeatTimerDueInMs(timer, Date.now()));
 }
 
 /** Takes down the outcome on screen and shows the next one, or, with none left, lets the AI's paused playback carry on. */

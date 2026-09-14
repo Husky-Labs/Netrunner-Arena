@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installUrtica() {
@@ -13,7 +13,7 @@ function installUrtica() {
   const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
   const remoteId = Object.keys(installed.state.corp.servers).find((id) => id.startsWith("remote-"))! as ServerId;
-  return { state: installed.state, cardId, remoteId };
+  return { state: installed.state, cardId: installedId(installed), remoteId };
 }
 
 /** Runs the (iceless) remote; the Corp declines to rez Urtica as the Runner approaches, so it's accessed unrezzed. */
@@ -56,7 +56,11 @@ describe("30045 Urtica Cipher", () => {
     expect(result.state.winner).toBe("corp");
     expect(result.state.runner.grip).toEqual([]);
     expect(result.events.filter((e) => e.kind === "damage-trashed")).toHaveLength(1);
-    expect(result.events.some((e) => e.kind === "flatlined")).toBe(true);
+    // One event sums the damage up for the log, ahead of the flatline.
+    const kinds = result.events.map((e) => e.kind);
+    expect(kinds.indexOf("damage")).toBeGreaterThan(-1);
+    expect(kinds.indexOf("damage")).toBeLessThan(kinds.indexOf("flatlined"));
+    expect(result.events.find((e) => e.kind === "damage")).toMatchObject({ damageType: "net", amount: 2, sourceCode: "30045" });
   });
 
   it("does nothing when accessed from R&D, since it isn't installed", () => {

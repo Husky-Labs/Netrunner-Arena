@@ -1,4 +1,5 @@
 import type { Action, InstanceId, PlayerView, RedactedCard } from "@netrunner/engine";
+import type { DiscardPile } from "./piles";
 
 /** The cards among the options of the viewer's pending prompt. None for an access decision, whose options aren't cards, or for a prompt that's the opponent's to answer. */
 function promptOptionCards(view: PlayerView): RedactedCard[] {
@@ -27,6 +28,15 @@ export function promptCardIds(view: PlayerView): Set<InstanceId> {
  */
 export function offTablePromptCardIds(view: PlayerView): Set<InstanceId> {
   return new Set(promptOptionCards(view).filter((card) => card.code !== null && !TABLE_ZONES.has(card.zone.kind)).map((card) => card.id));
+}
+
+/**
+ * Whether the viewer's pending prompt offers a card from this discard pile.
+ * The prompt then shows those cards itself (`PromptBar` or `CardPicker`), so
+ * the pile doesn't open `PileViewer` over it.
+ */
+export function promptChoosesFromPile(view: PlayerView, pile: DiscardPile): boolean {
+  return promptOptionCards(view).some((card) => card.zone.kind === pile);
 }
 
 /** Zones whose cards are each drawn on the table or in the hand, so they can glow and be clicked. R&D, the stack and Archives are only piles. */

@@ -3,8 +3,11 @@ import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js"
 import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
+import { mulliganAction } from "./mulligan.js";
 import {
+  activeUniqueCopy,
   apply,
+  getCardScript,
   isRemoteId,
   view,
   type Action,
@@ -14,6 +17,7 @@ import {
   type InstanceId,
   type PlayerView,
   type RngState,
+  type ServerId,
 } from "@netrunner/engine";
 
 /**
@@ -51,9 +55,11 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   // enough clicks+credits to fully advance it this turn (a fast-advance
   // line) — a rough check, not full fast-advance-chain reasoning. Agendas
   // have no install cost, so credits are unaffected by the install itself.
+  // Scoring is free, and an agenda advanced with the last click is scored in
+  // the window after it.
   const advancementNeeded = def.advancementCost;
   const clicksAfterInstall = state.corp.clicks - 1;
-  const canFastAdvance = clicksAfterInstall >= advancementNeeded + 1 && state.corp.credits >= advancementNeeded;
+  const canFastAdvance = clicksAfterInstall >= advancementNeeded && state.corp.credits >= advancementNeeded;
   return !canFastAdvance;
 }
 
@@ -84,9 +90,12 @@ function isAgendaOrAsset(corpView: PlayerView, cardId: InstanceId): boolean {
 /**
  * Whether an install would trash a card worth keeping to make room: an
  * agenda or asset in a remote's root goes when another is installed there
- * (CR §8.5.6). Worth keeping is an agenda, a card with advancement
- * counters, or one the Corp paid to rez. To the evaluator, a root that
- * still holds a card looks the same, so it can't see the loss.
+ * (CR §8.5.6). An agenda, a card with advancement counters, or one the Corp
+ * paid to rez is always worth keeping. An asset is worth keeping from
+ * another asset too: a new remote holds the new one without losing a card
+ * (issue #34). Only an agenda may take an unrezzed asset's place, to use
+ * the ice already in front of it. To the evaluator, a root that still holds
+ * a card looks the same, so it can't see the loss.
  */
 function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean {
   const install = installOf(corpView, action);
@@ -94,7 +103,8 @@ function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean
   const replaced = corpView.corp.servers[install.destination.serverId]?.root.find((id) => isAgendaOrAsset(corpView, id));
   const card = replaced ? corpView.cards[replaced] : undefined;
   if (!card?.code) return false;
-  return getCard(card.code as CardCode).typeCode === "agenda" || card.counters.advancement > 0 || card.rezzed;
+  if (getCard(card.code as CardCode).typeCode === "agenda" || card.counters.advancement > 0 || card.rezzed) return true;
+  return getCard(corpView.cards[install.cardId]!.code as CardCode).typeCode === "asset";
 }
 
 /**
@@ -106,6 +116,46 @@ function discardsAgenda(corpView: PlayerView, action: Action): boolean {
   if (corpView.pendingPrompt?.kind !== "discard-to-hand-size" || action.type !== "resolve-prompt") return false;
   const code = corpView.cards[action.optionId as InstanceId]?.code;
   return !!code && getCard(code as CardCode).typeCode === "agenda";
+}
+
+/** The unrezzed installed ice a prompt option rezzes ignoring all costs (Send a Message), or null. */
+function freeIceRezOf(corpView: PlayerView, option: EffectOption): { cardId: InstanceId; serverId: ServerId } | null {
+  const first = option.effect?.kind === "sequence" ? option.effect.effects[0] : option.effect;
+  if (first?.kind !== "applyCardAction" || first.action.kind !== "rezIgnoringCost") return null;
+  const card = corpView.cards[first.cardId];
+  if (!card?.code || card.rezzed || card.zone.kind !== "server-ice") return null;
+  return { cardId: first.cardId, serverId: card.zone.serverId };
+}
+
+/** What ice is worth rezzing for free: the rez cost it saves plus its subroutines (1 for one that can end the run, else 0.5), times what its server protects (a remote with an agenda or asset 3, HQ or R&D 2, anything else 1). */
+function freeRezValue(corpView: PlayerView, cardId: InstanceId, serverId: ServerId): number {
+  const code = corpView.cards[cardId]!.code as CardCode;
+  const subroutines = (getCardScript(code)?.subroutines ?? []).reduce((sum, sub) => sum + (/"kind":"end(The)?Run/.test(JSON.stringify(sub.effect)) ? 1 : 0.5), 0);
+  const server = corpView.corp.servers[serverId];
+  const protects = server?.kind === "remote" && server.root.some((id) => isAgendaOrAsset(corpView, id)) ? 3 : serverId === "hq" || serverId === "rd" ? 2 : 1;
+  const def = getCard(code);
+  return (("cost" in def ? (def.cost ?? 0) : 0) + subroutines) * protects;
+}
+
+/**
+ * A prompt to rez installed ice ignoring all costs: the most valuable ice,
+ * never Done while there's ice to rez. To the evaluator a rez is only rezzed
+ * ice (and rezzing weak ice reads as a less safe remote), so it declined or
+ * took cheap ice over a Brân.
+ */
+function freeIceRez(corpView: PlayerView, actions: readonly Action[]): Action | null {
+  const prompt = corpView.pendingPrompt;
+  if (prompt?.player !== "corp") return null;
+  let best: { action: Action; value: number } | null = null;
+  for (const action of actions) {
+    if (action.type !== "resolve-prompt") continue;
+    const option = (prompt.options as EffectOption[]).find((o) => o.id === action.optionId);
+    const ice = option ? freeIceRezOf(corpView, option) : null;
+    if (!ice) continue;
+    const value = freeRezValue(corpView, ice.cardId, ice.serverId);
+    if (!best || value > best.value) best = { action, value };
+  }
+  return best?.action ?? null;
 }
 
 /** The state after the bot answers an install's trash prompt with Done, or `state` itself when no such prompt is up. */
@@ -155,17 +205,27 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
 }
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
+  const mulligan = mulliganAction(state, "corp", actions);
+  if (mulligan) return { action: mulligan, botRng };
+  // The window after the last click (CR §5.6.2a): score what can be scored, then pass.
+  if (actions.some((a) => a.type === "pass")) {
+    return { action: actions.find((a) => a.type === "score") ?? actions.find((a) => a.type === "pass")!, botRng };
+  }
   // Easy rezzes only the approach-triggered upgrades; ice it leaves to the evaluator.
   const rez = rezOnApproach(state, actions, difficulty !== "easy");
   if (rez) return { action: rez, botRng };
   const corpView = view(state, "corp");
+  const freeRez = freeIceRez(corpView, actions);
+  if (freeRez) return { action: freeRez, botRng };
   // Trash nothing more when installing. Trashing ice to lower an ice install
   // cost always loses more (an installed ice) than it saves (a credit).
   if (isInstallTrashPrompt(corpView)) {
     const done = actions.find((a) => a.type === "resolve-prompt" && a.optionId === "done");
     if (done) return { action: done, botRng };
   }
-  const keeping = actions.filter((a) => !replacesCardWorthKeeping(corpView, a) && !discardsAgenda(corpView, a));
+  const keeping = actions.filter(
+    (a) => !replacesCardWorthKeeping(corpView, a) && !discardsAgenda(corpView, a) && !(a.type === "rez" && activeUniqueCopy(corpView, a.cardId))
+  );
   const kept = keeping.length > 0 ? keeping : actions;
   const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : kept;

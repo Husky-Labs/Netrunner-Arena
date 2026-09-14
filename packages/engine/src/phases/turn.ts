@@ -1,4 +1,5 @@
 import { drawForCorp } from "../actions/draw.js";
+import { canScore } from "../actions/rezScore.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
@@ -41,6 +42,10 @@ export type TurnPhase =
   | "runner-discard"
   | "game-over";
 
+function canScoreAnyAgenda(state: GameState): boolean {
+  return Object.values(state.corp.servers).some((server) => server.root.some((cardId) => !canScore(state, cardId)));
+}
+
 function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[] } | null {
   switch (state.turn.phase) {
     case "corp-turn-begin": {
@@ -64,8 +69,12 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
       return { state: next, events: drawn.events };
     }
     case "corp-action": {
-      // CR §5.4.2: the action phase ends once the player has no clicks left.
-      if (state.corp.clicks > 0) return null;
+      // CR §5.6.2: every action is followed by a paid-ability window (a), then
+      // another action if the Corp has clicks left (b); with none, the action
+      // phase ends (d). The window after the last click waits only while an
+      // agenda can be scored, until the Corp passes; scoring Luminal
+      // Transubstantiation there gives it clicks to spend again.
+      if (state.corp.clicks > 0 || canScoreAnyAgenda(state)) return null;
       const next: GameState = { ...state, turn: { ...state.turn, phase: "corp-discard" } };
       return { state: next, events: [] };
     }
@@ -131,10 +140,20 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
 }
 
 /**
- * Runs the state forward through every deterministic system phase until it
- * reaches a player-actionable phase, a pending prompt, or game over. Called
- * at the end of every `apply()` so each call corresponds to one meaningful
- * player decision, with every intervening system step captured in `events`.
+ * Runs the state forward through deterministic system phases until it
+ * reaches a player-actionable phase, a pending prompt or trigger, game over,
+ * or a step that produced events. `apply()`'s `finalize` alternates this with
+ * `fireTriggers`, so each call corresponds to one meaningful player decision,
+ * with every intervening system step captured in `events`.
+ *
+ * Stopping after every step with events is what keeps trigger timing right:
+ * whatever a step caused (a steal, a run ending, a discard phase ending)
+ * resolves, prompts included, before the next step can end the action phase
+ * or pass the turn (CR §5.4.2 ends the action phase once no clicks are left;
+ * nothing the last click caused may still be waiting then). Otherwise the
+ * Runner's last-click run would reach the Corp's turn-begin and draw before
+ * its steal and run-end triggers resolved. It also means "when your turn
+ * begins" triggers resolve before the Corp's mandatory draw.
  *
  * A run (spec §6.4) is its own nested phase machine that can be active
  * during the Runner's action phase — whenever one is, its steps take over
@@ -147,14 +166,14 @@ export function advance(state: GameState): { state: GameState; events: GameEvent
   // Bound the loop defensively — a real game can never cycle through system
   // phases indefinitely without a player action or a prompt intervening.
   for (let i = 0; i < 10_000; i++) {
-    if (current.winner !== null || current.pendingPrompt !== null) break;
+    if (current.winner !== null || current.pendingPrompt !== null || current.pendingTriggers.length > 0) break;
     const step: RunStep | null = current.run ? runRunPhaseStep(current) : runPhaseStep(current);
     if (step === null) break;
     // Checked after every step, so a winning steal ends the game before the
     // run wraps up and the turn passes to the Corp.
     current = checkWinConditions(step.state);
     events.push(...step.events);
-    if (step.yieldToTriggers) break;
+    if (step.events.length > 0) break;
   }
   return { state: current, events };
 }

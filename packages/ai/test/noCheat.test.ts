@@ -89,7 +89,7 @@ describe("no-cheat invariance (spec §9.1/§9.3): the bot's chosen action must n
     const loss = runnerReplyLoss(state);
     expect(loss).toBeGreaterThan(0);
     const belief = corpBeliefState(view(state, "corp"));
-    expect(new Set(state.runner.grip.map((id) => belief.cards[id]!.code)).size).toBe(1); // every hidden card is the same stand-in
+    expect(new Set(belief.runner.grip.map((id) => belief.cards[id]!.code)).size).toBe(1); // every hidden card is the same stand-in
     const baseline = chooseGameAction(state, "corp", actions, "normal", seedRng(42));
 
     const replacementCode = RUNNER_POOL[RUNNER_POOL.length - 1]!;

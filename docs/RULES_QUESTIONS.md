@@ -15,9 +15,9 @@ Entry format:
 ## Paid-ability windows outside the action phase
 
 - **Where:** `packages/engine/src/phases/turn.ts` (`advance`), `packages/engine/src/actions/rezScore.ts`
-- **Rule:** CR §5.6.1b, §5.6.2a and §5.6.3b give the Corp a window to rez non-ice cards and score agendas in the draw phase (before the mandatory draw) and the discard phase, not only the action phase.
-- **What we do:** `rez` and `score` are legal whenever it's the Corp's turn with no prompt pending, but `advance()` runs the draw phase and a discard phase with nothing to discard straight through, so those two windows are never offered. It only matters if something changes between them and the action phase. The likely card is Nico Campaign (3 credits when the Corp's turn begins), depending on where that window sits relative to "when your turn begins" in CR §5.6.1, which hasn't been checked. This under-offers a window, never over-offers one.
-- **Status:** open, low impact. Fix: pause `advance()` in `corp-draw` before the draw and at the end of `corp-discard`.
+- **Rule:** CR v26.03 §5.6.1b gives the Corp a window to rez non-ice cards and score agendas in the draw phase, before its turn formally begins. §5.6.2a gives one after every action, the last included. §5.6.3b gives one after discarding, for rezzing and paid abilities but not scoring.
+- **What we do:** after the Corp's last click, the action phase waits in the §5.6.2a window only while an agenda can be scored, until the Corp scores it or passes. With nothing to score it ends at once, so there's no window after the last click just to rez or use a paid ability. The draw-phase and discard-phase windows are never offered. The draw-phase one matters only for an agenda the Corp passed on scoring, or if something changes before the turn begins. This under-offers a window, never over-offers one.
+- **Status:** open, low impact. Fix: a draw-phase window before `turn-begins` in `corp-turn-begin`, which `pass` would move on from.
 
 ## Rez windows during a run
 
@@ -43,8 +43,16 @@ Entry format:
 ## Installing over cards already in a server (CR §8.5.6)
 
 - **Where:** `packages/engine/src/effects/resolve.ts` (`installTo`, `finishCorpInstall`, `selfServer` pool), `packages/engine/src/actions/install.ts`, `packages/engine/src/actions/installRules.ts`
-- **What we do:** `click-install` names only the card and the server. Installing an agenda or asset into a remote that holds one trashes the old card as part of the install (the button says so). Then, if anything else is installed there, a `chooseCards` prompt lets the Corp trash cards one at a time until Done. The cost is paid after that, counting only the ice left. Ansel 1.0 installs the same way.
-- **Simplifications:** the card is placed before the Corp chooses what to trash, so a remote emptied by trashing isn't destroyed under it (the cost and on-install effects still wait). Affordability is checked with nothing trashed, so ice the Corp could only pay for after trashing ice isn't offered. Brân 1.0's install doesn't offer to trash.
+- **What we do:** `click-install` names only the card and the server. Installing an agenda or asset into a remote that holds one trashes the old card as part of the install (the button says so). Then, when the card is ice and the server already has ice, a `chooseCards` prompt lets the Corp trash that ice one piece at a time until Done. The cost is paid after that, counting only the ice left. Ansel 1.0 installs the same way.
+- **Simplifications:** the card is placed before the Corp chooses what to trash, so a remote emptied by trashing isn't destroyed under it (the cost and on-install effects still wait). Affordability is checked with nothing trashed, so ice the Corp could only pay for after trashing ice isn't offered. Brân 1.0's install doesn't offer to trash. Only ice can be trashed this way, and only while installing ice, where it lowers the cost: trashing an upgrade, or a root card while installing ice, isn't offered, since no card in the pool gains from it.
+- **Status:** simplification.
+
+## Installing a program over full memory (CR §8.5.6c)
+
+- **Where:** `packages/engine/src/effects/resolve.ts` (`installRunnerCard`, `finishRunnerInstall`), `packages/engine/src/actions/installRules.ts` (`canMakeRoomFor`), `packages/engine/src/actions/install.ts`
+- **Rule:** CR §8.5.6c and §3.9.3b: installing a program, the Runner may first trash any number of installed programs, and must trash enough that the new program fits their memory limit. In CR §8.5.16 the trashing comes before the install cost is paid.
+- **What we do:** a program that fits installs without asking. One that doesn't is installable while trashing installed programs, hosted ones included, could make room; a `chooseCards` prompt then asks for one program at a time until it fits, and the cost is paid after that. The install action, Pantograph and Mutual Favor all install this way.
+- **Simplifications:** the Runner can't trash programs it doesn't need to, neither when the program already fits nor once it does. Nothing in this card pool rewards trashing your own program. While the Runner chooses, the card waits where it was (the grip, or the stack for Mutual Favor) rather than in the play area.
 - **Status:** simplification.
 
 ## Ansel 1.0 / Brân 1.0 install subroutines
@@ -53,6 +61,20 @@ Entry format:
 - **What we do:** both are `chooseCards` over HQ and Archives with Done. Ansel offers agendas, assets, upgrades and ice, then a legal destination the Corp can pay for (not asked when there's only one), paying install costs. Brân offers ice only and installs it free where Brân is, pushing Brân out one position; `RunState.approachIndex` moves with it, so the run meets the new ice after passing Brân. The ice's remaining subroutines resolve afterward.
 - **Simplification:** the destination prompt doesn't name the card, because the Runner sees the prompt.
 - **Status:** simplification.
+
+## Access order in a breach (CR §7.3.4)
+
+- **Where:** `packages/engine/src/phases/breach.ts` (`continueBreach`, `resolveAccessOrder`)
+- **Rule:** the Runner chooses each card to access next from the current candidates: the cards in the root and, for a central, the cards in HQ, R&D or Archives (CR §7.3.4, §7.4.1).
+- **What we do:** while a root card and an R&D or HQ access are both left, an `access-order` prompt offers each root card or the central's next card. Otherwise nothing is asked: several cards in a remote's root, and Archives, are accessed in a fixed order. That order only matters when one access changes a later one (a trap, or credits spent on a trash).
+- **Status:** simplification.
+
+## Checkpoints: unique cards and consoles
+
+- **Where:** `packages/engine/src/phases/checkpoint.ts`, `packages/engine/src/actions/apply.ts` (`finalize`), `packages/engine/src/actions/installRules.ts` (`breaksConsoleLimit`)
+- **Rule:** CR §10.1.1 and §10.3.1d: at a checkpoint, of 2 or more active unique (◆) cards with the same name, all but the one that became active most recently are trashed, and that trash can't be prevented. Consoles follow the same rule: all but the newest installed console are trashed.
+- **What we do:** the engine has no general checkpoint. `apply` runs `checkpoint` after the action or prompt answer, after its triggers, and after each phase advance. The newest copy is the one with the latest `installed`, `rezzed` or `scored` event in that `apply`. Older copies go through the normal trash as `trashed` events marked `unique`, which triggers see. A second console can't be installed at all (`breaksConsoleLimit`), so the old one is never replaced.
+- **Status:** simplification (uniqueness); open (consoles).
 
 ## Engine mechanisms worth knowing
 

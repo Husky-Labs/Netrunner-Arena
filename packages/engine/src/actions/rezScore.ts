@@ -1,11 +1,9 @@
 import { getCard } from "@netrunner/data";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import { canAfford, gainCredits, payClickCredit } from "./costs.js";
+import { gainCredits } from "./costs.js";
 import { moveCard } from "../state/zones.js";
 import type { GameEvent, RuleViolation } from "./types.js";
-
-const SCORE_COST = { clicks: 1, credits: 0 };
 
 /** `state` is used only for ice: `RunState.rezCostModifier` (e.g. Tread Lightly: "+3 credits to rez any ice during this run") applies to ice rez cost specifically, per its printed text. */
 export function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): number {
@@ -74,7 +72,6 @@ export function canScore(state: GameState, cardId: InstanceId): RuleViolation | 
   if (card.counters.advancement < def.advancementCost) {
     return { message: `Needs ${def.advancementCost} advancement tokens, has ${card.counters.advancement}` };
   }
-  if (!canAfford(state, "corp", SCORE_COST)) return { message: "Cannot afford to score (requires 1 click)" };
   return null;
 }
 
@@ -85,8 +82,8 @@ export function applyScore(state: GameState, cardId: InstanceId): { state: GameS
   const def = getCard(card.code);
   if (def.typeCode !== "agenda") throw new Error("unreachable: canScore already checked typeCode");
   const sourceServerId = card.zone.kind === "server-root" ? card.zone.serverId : null;
-  let next = payClickCredit(state, "corp", SCORE_COST);
-  next = moveCard(next, cardId, { kind: "corp-score" });
+  // Scoring isn't a click action: it's free in any Corp scoring window, as often as agendas are ready.
+  let next = moveCard(state, cardId, { kind: "corp-score" });
   next = {
     ...next,
     cards: { ...next.cards, [cardId]: { ...next.cards[cardId]!, rezzed: true, facedown: false } },

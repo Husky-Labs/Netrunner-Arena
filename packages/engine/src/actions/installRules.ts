@@ -68,11 +68,37 @@ export function payRunnerInstallCredits(state: GameState, cardCode: CardCode): G
   return next;
 }
 
-/** Whether the Runner has enough free memory units for `cardCode`. Only programs use memory. */
-export function hasMemoryFor(state: GameState, cardCode: CardCode): boolean {
+/** The memory units a card uses while installed. Only programs use memory. */
+export function memoryCostOf(cardCode: CardCode): number {
   const def = getCard(cardCode);
-  if (def.typeCode !== "program") return true;
-  return (def.memoryCost ?? 0) <= state.runner.memoryUnits.available - state.runner.memoryUnits.used;
+  return def.typeCode === "program" ? (def.memoryCost ?? 0) : 0;
+}
+
+/** How many more memory units `cardCode` needs than the Runner has free: 0 when it fits. */
+export function memoryShortfall(state: GameState, cardCode: CardCode): number {
+  const { available, used } = state.runner.memoryUnits;
+  return Math.max(0, memoryCostOf(cardCode) - (available - used));
+}
+
+/** Whether the Runner has enough free memory units for `cardCode`. */
+export function hasMemoryFor(state: GameState, cardCode: CardCode): boolean {
+  return memoryShortfall(state, cardCode) === 0;
+}
+
+/** The memory units the Runner would have free after trashing every installed program, hosted ones included. */
+export function memoryWithEveryProgramTrashed(state: GameState): number {
+  const { available, used } = state.runner.memoryUnits;
+  return available - used + state.runner.rig.programs.reduce((total, id) => total + memoryCostOf(state.cards[id]!.code), 0);
+}
+
+/**
+ * Whether `cardCode` fits, or would once the Runner trashes installed
+ * programs to make room. Installing a program, the Runner may first trash
+ * any number of installed programs, and must trash enough that it fits
+ * (CR §8.5.6c, §3.9.3b); see `installRunnerCard` in effects/resolve.ts.
+ */
+export function canMakeRoomFor(state: GameState, cardCode: CardCode): boolean {
+  return memoryCostOf(cardCode) <= memoryWithEveryProgramTrashed(state);
 }
 
 /** "Limit 1 console per player": true when `cardCode` is a console and the Runner already has one installed. */

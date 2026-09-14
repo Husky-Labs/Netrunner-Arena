@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
+import { legalActions } from "../../src/actions/legal.js";
 import { newGame } from "../../src/state/game.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
@@ -10,6 +11,16 @@ describe("30065 Retribution", () => {
     const { state, cardId } = putInHand(base, "corp", "30065");
     const result = apply(state, { type: "play", cardId });
     expect(result.error).toBeDefined();
+  });
+
+  it("cannot be played while tagged if the Runner has no installed program or hardware", () => {
+    const base = newGame(testSetup());
+    const tagged = { ...base, runner: { ...base.runner, tags: 1 } };
+    const { state, cardId } = putInHand(tagged, "corp", "30065");
+    expect(state.runner.rig.programs).toEqual([]);
+    expect(state.runner.rig.hardware).toEqual([]);
+    expect(legalActions(state, "corp")).not.toContainEqual({ type: "play", cardId });
+    expect(apply(state, { type: "play", cardId }).error?.message).toBe("No legal target: needs an installed program or hardware");
   });
 
   it("trashes the installed program or hardware the Corp chooses when tagged", () => {

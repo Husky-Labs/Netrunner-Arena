@@ -35,7 +35,10 @@ describe("30048 Hansei Review", () => {
     const result = apply(played, { type: "resolve-prompt", optionId: agenda.cardId });
     expect(result.state.corp.archivesFaceDown).toEqual([agenda.cardId]);
     expect(result.state.corp.archivesFaceUp).toContain(cardId);
-    expect(view(result.state, "runner").cards[agenda.cardId]!.code).toBeNull();
+    // Facedown in Archives, it's a place in the pile to the Runner, not a card with an id.
+    const runnerView = view(result.state, "runner");
+    expect(runnerView.cards[agenda.cardId]).toBeUndefined();
+    expect(runnerView.corp.archivesFaceDown.map((id) => runnerView.cards[id]!.code)).toEqual([null]);
   });
 
   it("is a safe no-op (no duplicate zone entry) when it's the only card in HQ", () => {

@@ -14,6 +14,7 @@ const redTeam: CardScript = {
     {
       cost: { clicks: 1 },
       text: "Run a central server you haven't run this turn; if successful, take 3 credits from here",
+      usableWhen: { condition: { kind: "centralServerNotRunThisTurn" }, reason: "You've already run every central server this turn" },
       effect: {
         kind: "runEffect",
         servers: "centralNotRunThisTurn",

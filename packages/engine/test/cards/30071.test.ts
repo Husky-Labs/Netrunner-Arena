@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 // Regolith is an asset, not an agenda — reuse a quick install helper via click-install directly.
 function installAsset(code: string) {
@@ -10,7 +10,7 @@ function installAsset(code: string) {
   const { state: withCard, cardId } = putInHand(rich, "corp", code);
   const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  return { state: installed.state, cardId };
+  return { state: installed.state, cardId: installedId(installed) };
 }
 
 describe("30071 Regolith Mining License", () => {

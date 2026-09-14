@@ -3,10 +3,15 @@
  * Bot-vs-bot harness (spec §9.5): `pnpm sim --games 500 --seed 1 --corp
  * normal --runner normal`. Reports crash rate, illegal-action rate, average
  * game length in turns, win rate by side, and the distribution of win
- * conditions. Wired into CI as a 200-game smoke run in the PR job once M6
- * lands there (spec §9.5) — not yet added to .github/workflows/ci.yml.
+ * conditions. CI runs it as a 200-game smoke run.
+ *
+ * Decks come from packages/data/src/decks.ts, the ones a human plays. The
+ * default is the app's default game, the System Gateway starter decks.
+ * `--corp-deck <id>` / `--runner-deck <id>` pick others; `standard` cycles
+ * through that side's standard decks (game i plays deck i mod n, so both
+ * set to `standard` covers all 12 pairings every 12 games).
  */
-import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
+import { STANDARD_DECKS, deckCodes, getDeck, type DeckDef } from "@netrunner/data";
 import { apply, decidingSide, legalActions, newGame, seedRng, type GameState, type Side } from "@netrunner/engine";
 import { chooseGameAction } from "./index.js";
 import type { Difficulty } from "./types.js";
@@ -16,10 +21,12 @@ interface CliOptions {
   seed: number;
   corp: Difficulty;
   runner: Difficulty;
+  corpDeck: string;
+  runnerDeck: string;
 }
 
 function parseArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { games: 100, seed: 1, corp: "normal", runner: "normal" };
+  const options: CliOptions = { games: 100, seed: 1, corp: "normal", runner: "normal", corpDeck: "tutorial-syndicate", runnerDeck: "tutorial-catalyst" };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = argv[i + 1];
@@ -27,19 +34,18 @@ function parseArgs(argv: string[]): CliOptions {
     else if (arg === "--seed" && value) options.seed = Number(value);
     else if (arg === "--corp" && value) options.corp = value as Difficulty;
     else if (arg === "--runner" && value) options.runner = value as Difficulty;
+    else if (arg === "--corp-deck" && value) options.corpDeck = value;
+    else if (arg === "--runner-deck" && value) options.runnerDeck = value;
   }
   return options;
 }
 
-const CORP_IDENTITY = asCardCode("30077");
-const RUNNER_IDENTITY = asCardCode("30076");
-const CORP_POOL: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "corp" && c.typeCode !== "identity").map((c) => c.code);
-const RUNNER_POOL: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" && c.typeCode !== "identity").map((c) => c.code);
-
-function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
-  const deck: CardCode[] = [];
-  for (let i = 0; i < size; i++) deck.push(pool[i % pool.length]!);
-  return deck;
+/** The decks a `--corp-deck`/`--runner-deck` value names, in the order games cycle through them. */
+function decksFor(choice: string, side: Side): readonly DeckDef[] {
+  if (choice === "standard") return STANDARD_DECKS.filter((d) => d.side === side);
+  const deck = getDeck(choice);
+  if (deck.side !== side) throw new Error(`${choice} is a ${deck.side} deck, not a ${side} deck`);
+  return [deck];
 }
 
 type WinCondition = "agenda" | "flatline" | "decked-out" | "unknown";
@@ -66,13 +72,13 @@ interface GameResult {
 
 const MAX_DECISIONS = 20_000;
 
-function playOneGame(seed: number, corpDifficulty: Difficulty, runnerDifficulty: Difficulty): GameResult {
+function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpDifficulty: Difficulty, runnerDifficulty: Difficulty): GameResult {
   let state: GameState;
   try {
     state = newGame({
       seed,
-      corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_POOL, 40) },
-      runner: { identityCode: RUNNER_IDENTITY, deckCodes: buildDeck(RUNNER_POOL, 40) },
+      corp: { identityCode: corpDeck.identity, deckCodes: deckCodes(corpDeck) },
+      runner: { identityCode: runnerDeck.identity, deckCodes: deckCodes(runnerDeck) },
     });
   } catch {
     return { crashed: true, illegalAction: false, turns: 0, winner: null, winCondition: null };
@@ -119,9 +125,11 @@ function playOneGame(seed: number, corpDifficulty: Difficulty, runnerDifficulty:
 
 function main(): void {
   const options = parseArgs(process.argv.slice(2));
+  const corpDecks = decksFor(options.corpDeck, "corp");
+  const runnerDecks = decksFor(options.runnerDeck, "runner");
   const results: GameResult[] = [];
   for (let i = 0; i < options.games; i++) {
-    results.push(playOneGame(options.seed + i, options.corp, options.runner));
+    results.push(playOneGame(options.seed + i, corpDecks[i % corpDecks.length]!, runnerDecks[i % runnerDecks.length]!, options.corp, options.runner));
   }
 
   const crashes = results.filter((r) => r.crashed).length;
@@ -137,7 +145,7 @@ function main(): void {
     winConditions[key] = (winConditions[key] ?? 0) + 1;
   }
 
-  console.log(`Games: ${options.games} (seed ${options.seed}, corp=${options.corp}, runner=${options.runner})`);
+  console.log(`Games: ${options.games} (seed ${options.seed}, corp=${options.corp}, runner=${options.runner}, corp-deck=${options.corpDeck}, runner-deck=${options.runnerDeck})`);
   console.log(`Crashes: ${crashes} (${((crashes / options.games) * 100).toFixed(1)}%)`);
   console.log(`Illegal actions: ${illegal} (${((illegal / options.games) * 100).toFixed(1)}%)`);
   console.log(`Completed: ${completed.length}/${options.games}`);

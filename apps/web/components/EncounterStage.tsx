@@ -36,7 +36,7 @@ function RezOptions({ view, actions }: { view: PlayerView; actions: Action[] }) 
   if (rezzes.length === 0) return null;
   const store = useGameStore.getState;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-shrink-0 flex-wrap gap-2">
       {rezzes.map((action) => (
         <button
           key={action.cardId}
@@ -86,7 +86,7 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
   const short = primary ? shortLabel(view, primary) : null;
   const store = useGameStore.getState;
   return (
-    <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-t border-line pt-2">
+    <div className="mt-auto flex flex-shrink-0 flex-wrap items-center gap-2 border-t border-line pt-2">
       {secondary.map((action, i) => (
         <SmallButton key={i} tone={action.type === "jack-out" ? "danger" : "plain"} onClick={() => store().requestAction(action)}>
           {describeAction(view, action)}
@@ -113,17 +113,22 @@ export const STAGE_WIDTH = "min(50%, 600px)";
  * A run's center stage, shown while a run needs the human to decide
  * something (spec §10.3 "Encounter UI"). Like Arena focusing on combat, it
  * takes over the left part of the opponent's half of the table while that
- * half's own cards slide right. That placement keeps the attacked server,
- * the run-path line and the human's own half visible and clickable, and the
- * own half is where the decisions get made: icebreakers are clicked there
- * (Runner), or the ice to rez (Corp).
+ * half's own cards slide right, keeping the attacked server and the run-path
+ * line visible.
+ *
+ * At rest it fills that half. When the ice's subroutines and the breakers'
+ * buttons need more room it grows down over the midline and the left of your
+ * own half, up to `--stage-max-h` (`tableMetrics`), which stops just above
+ * your readout and hand. Only past that does the list beside the ice scroll.
+ * The ice card is sized to fit the resting stage, so the Corp's stage, which
+ * has no breakers, rarely grows.
  *
  * Switches on the engine's own `RunPhase`, so movement and breach get a line
  * of text instead of the stage going blank between ice. Everything the run
  * needs decided is in the stage: the Corp's rez choices at the top, and the
  * controls that move the run forward (Continue, Jack out, Don't rez, Let
- * them in) in a footer row at the bottom, next to what they act on. The
- * footer never shrinks; in a short window the content above it scrolls.
+ * them in) in a footer row at the bottom, next to what they act on. Neither
+ * ever shrinks or scrolls away.
  */
 export function EncounterStage({
   view,
@@ -143,37 +148,35 @@ export function EncounterStage({
   const atIce = run.phase === "approach-ice" || run.phase === "encounter-ice";
 
   return (
+    // Sized by its content between two heights: at least the opponent's half
+    // (less the `top-1` inset above and below), at most `--stage-max-h`. Only
+    // the body shrinks when the content is taller than that.
     <div
-      className="absolute bottom-1 left-3 top-1 z-[15] flex flex-col gap-2 overflow-hidden rounded-xl border border-accent/50 bg-panel/90 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.6)] backdrop-blur-sm"
-      style={{ width: STAGE_WIDTH }}
+      className="absolute left-3 top-1 z-[15] flex flex-col gap-2 overflow-hidden rounded-xl border border-accent/50 bg-panel/90 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.6)] backdrop-blur-sm"
+      style={{ width: STAGE_WIDTH, minHeight: "calc(100% - 0.5rem)", maxHeight: "var(--stage-max-h)" }}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="font-semibold text-accent">Run on {server}</span>
-          <FlowStrip phase={run.phase} />
-        </div>
-        {view.viewer === "corp" && <RezOptions view={view} actions={actions} />}
-        {/* A size container, so the ice card fits whatever height the header, rez row and footer leave. The ice view keeps enough height for its subroutines to scroll into view rather than being squeezed to nothing. */}
-        <div className={`flex-1 [container-type:size] ${atIce ? "min-h-[6rem]" : ""}`}>
-          {atIce && (
-            <EncounterView view={view} actions={actions} selectedCardId={selectedCardId} onSelectCard={onSelectCard} />
-          )}
-          {run.phase === "movement" && (
-            <span className="text-xs text-[#9aa3b8]">
-              {run.approachIndex > 0
-                ? `Past this ice. ${run.approachIndex} more piece${run.approachIndex === 1 ? "" : "s"} of ice between ${who} and ${server}.`
-                : `No ice left between ${who} and ${server}.`}
-            </span>
-          )}
-          {run.phase === "approach-server" && (
-            <span className="text-xs text-[#9aa3b8]">
-              {view.viewer === "corp"
-                ? `The Runner is approaching ${server}. Rez cards in its root now, or let them in.`
-                : `Approaching ${server}…`}
-            </span>
-          )}
-          {run.phase === "success" && <span className="text-xs text-[#9aa3b8]">Breach in progress — resolving access…</span>}
-        </div>
+      <div className="flex flex-shrink-0 flex-wrap items-baseline justify-between gap-2">
+        <span className="font-semibold text-accent">Run on {server}</span>
+        <FlowStrip phase={run.phase} />
+      </div>
+      {view.viewer === "corp" && <RezOptions view={view} actions={actions} />}
+      <div className="flex min-h-0 flex-col">
+        {atIce && <EncounterView view={view} actions={actions} selectedCardId={selectedCardId} onSelectCard={onSelectCard} />}
+        {run.phase === "movement" && (
+          <span className="text-xs text-[#9aa3b8]">
+            {run.approachIndex > 0
+              ? `Past this ice. ${run.approachIndex} more piece${run.approachIndex === 1 ? "" : "s"} of ice between ${who} and ${server}.`
+              : `No ice left between ${who} and ${server}.`}
+          </span>
+        )}
+        {run.phase === "approach-server" && (
+          <span className="text-xs text-[#9aa3b8]">
+            {view.viewer === "corp"
+              ? `The Runner is approaching ${server}. Rez cards in its root now, or let them in.`
+              : `Approaching ${server}…`}
+          </span>
+        )}
+        {run.phase === "success" && <span className="text-xs text-[#9aa3b8]">Breach in progress — resolving access…</span>}
       </div>
       <RunControls view={view} actions={actions} />
     </div>

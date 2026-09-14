@@ -159,6 +159,40 @@ export function runBeatDurationMs(beat: RunBeat): number | null {
   return Math.min(1500 + 500 * (beat.cards.length - 1), 3500);
 }
 
+/** The most a hover can add to one beat's time on screen, in all, so a pointer left resting on the AI's accessed cards can't stall its turn. */
+export const RUN_BEAT_MAX_HOLD_MS = 5000;
+
+/**
+ * A timed beat's countdown. `running` counts down to `endsAt`; `held` is
+ * stopped by a hover with `remainingMs` left, and ends once it has spent
+ * `holdLeftMs`, the hold budget it had when it stopped.
+ */
+export type RunBeatTimer =
+  | { state: "running"; endsAt: number; holdLeftMs: number }
+  | { state: "held"; remainingMs: number; heldAt: number; holdLeftMs: number };
+
+export function startRunBeatTimer(durationMs: number, now: number): RunBeatTimer {
+  return { state: "running", endsAt: now + durationMs, holdLeftMs: RUN_BEAT_MAX_HOLD_MS };
+}
+
+/** Stops the countdown, unless it's already stopped or the beat has used up its hold. */
+export function holdRunBeatTimer(timer: RunBeatTimer, now: number): RunBeatTimer {
+  if (timer.state === "held" || timer.holdLeftMs <= 0) return timer;
+  return { state: "held", remainingMs: Math.max(0, timer.endsAt - now), heldAt: now, holdLeftMs: timer.holdLeftMs };
+}
+
+/** Restarts a stopped countdown with the time it had left, charging the hold to its budget. */
+export function releaseRunBeatTimer(timer: RunBeatTimer, now: number): RunBeatTimer {
+  if (timer.state === "running") return timer;
+  const held = Math.min(Math.max(0, now - timer.heldAt), timer.holdLeftMs);
+  return { state: "running", endsAt: now + timer.remainingMs, holdLeftMs: timer.holdLeftMs - held };
+}
+
+/** How long until the timer next needs attention: the beat ending if it's running, its hold running out if it's held. */
+export function runBeatTimerDueInMs(timer: RunBeatTimer, now: number): number {
+  return Math.max(0, timer.state === "running" ? timer.endsAt - now : timer.heldAt + timer.holdLeftMs - now);
+}
+
 /** The stamp across an accessed card (null for a card nothing happened to) and the caption under it. */
 export function accessOutcomeText(outcome: AccessOutcome, serverId: ServerId): { stamp: string | null; caption: string } {
   switch (outcome.kind) {
@@ -186,4 +220,24 @@ export function runResultText(beat: Extract<RunBeat, { kind: "result" }>, endedB
   }
   const headline = beat.outcome === "successful" ? "Run successful" : beat.outcome === "failed" ? "Run failed" : "Jacked out";
   return { headline, detail: parts.join(" · ") };
+}
+
+/**
+ * Where `RunResult` shows a beat: mid-table, or set aside in a compact column
+ * at the table's left edge while the human has a decision up (the trash
+ * decision in `AccessPanel`, or any `PromptBar` prompt). On a multi-card
+ * access the next card's decision opens while the last card's beat is still
+ * up; set aside, that card stays readable without covering the decision or
+ * the table cards a prompt asks you to click.
+ */
+export function runBeatPlacement(view: Pick<PlayerView, "viewer" | "pendingPrompt" | "winner">): "center" | "aside" {
+  return view.winner === null && view.pendingPrompt?.player === view.viewer ? "aside" : "center";
+}
+
+/** The grid for accessed cards set aside: one column of cards while two fit down the edge, then more columns of smaller cards. */
+export function asideCardLayout(count: number): { columns: 1 | 2 | 3; cardWidthRem: number } {
+  if (count <= 2) return { columns: 1, cardWidthRem: 7 };
+  if (count <= 4) return { columns: 2, cardWidthRem: 5.5 };
+  if (count <= 6) return { columns: 2, cardWidthRem: 4.5 };
+  return { columns: 3, cardWidthRem: 4 };
 }

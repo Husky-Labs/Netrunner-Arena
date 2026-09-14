@@ -1,14 +1,16 @@
 "use client";
 
 import type { Difficulty } from "@netrunner/ai";
-import { getCard, type CardCode } from "@netrunner/data";
+import { deckForIdentity, getCard, type CardCode } from "@netrunner/data";
 import type { Side } from "@netrunner/engine";
 import { useState } from "react";
 import { CORP_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "../lib/deck";
+import { invalidSeedLabel } from "../lib/labels";
+import { MAX_SEED, parseSeed } from "../lib/seed";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 
-/** One side's identity: a dropdown of every identity for that side, with the chosen one's ability underneath. */
+/** One side's identity: a dropdown of every identity for that side, with the chosen one's ability and the deck it plays underneath. */
 function IdentityPicker({
   side,
   value,
@@ -36,15 +38,16 @@ function IdentityPicker({
         ))}
       </select>
       <CardText text={def.text?.trim() ? def.text : "No ability."} className="text-[11px] leading-snug text-[#9aa3b8]" />
+      <span className="text-[11px] text-[#9aa3b8]">Deck: {deckForIdentity(value).name}</span>
     </label>
   );
 }
 
 /**
  * Home screen (spec §10.4): choose side, opponent difficulty, both sides'
- * identities, and an optional seed. Deck choice is not offered — v1 uses a
- * single default deck per side whichever identity plays it (see
- * lib/deck.ts); a real deckbuilder is explicit v1 stretch scope (spec §11).
+ * identities, and an optional seed. Each identity plays its own
+ * preconstructed deck (spec §8, lib/deck.ts), so there's no separate deck
+ * choice; a real deckbuilder is explicit v1 stretch scope (spec §11).
  */
 export function HomeScreen() {
   const [side, setSide] = useState<Side>("runner");
@@ -54,9 +57,13 @@ export function HomeScreen() {
   const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
   const startGame = useGameStore((s) => s.startGame);
 
+  const seedInput = parseSeed(seedText);
+  const seedError = seedInput.kind === "invalid" ? invalidSeedLabel(MAX_SEED, seedInput.reproSeed) : null;
+
   function handleStart() {
-    const seed = seedText.trim() ? Number(seedText) : Math.floor(Math.random() * 1_000_000);
-    startGame(side, difficulty, Number.isFinite(seed) ? seed : 1, identities);
+    if (seedInput.kind === "invalid") return;
+    const seed = seedInput.kind === "seed" ? seedInput.seed : Math.floor(Math.random() * 1_000_000);
+    startGame(side, difficulty, seed, identities);
   }
 
   return (
@@ -118,14 +125,26 @@ export function HomeScreen() {
         <input
           type="text"
           inputMode="numeric"
-          className="focus-ring rounded border border-line bg-panel px-3 py-2 text-sm"
+          className={`focus-ring rounded border bg-panel px-3 py-2 text-sm ${seedError ? "border-red-400" : "border-line"}`}
           placeholder="random"
           value={seedText}
           onChange={(e) => setSeedText(e.target.value)}
+          aria-invalid={seedError !== null}
+          aria-describedby={seedError ? "seed-error" : undefined}
         />
+        {seedError && (
+          <span id="seed-error" className="text-xs text-red-400">
+            {seedError}
+          </span>
+        )}
       </label>
 
-      <button type="button" className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110" onClick={handleStart}>
+      <button
+        type="button"
+        className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
+        onClick={handleStart}
+        disabled={seedError !== null}
+      >
         New game
       </button>
 

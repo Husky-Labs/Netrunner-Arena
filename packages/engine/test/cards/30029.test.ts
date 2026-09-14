@@ -5,7 +5,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { evaluateCondition } from "../../src/effects/resolve.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { buildIceScenario, fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /** Plays Overclock on `serverId`, leaving `pool` credits in the Runner's credit pool once its 1 credit play cost is paid. */
@@ -86,8 +86,8 @@ describe("30029 Overclock", () => {
     let base = newGame(testSetup());
     base = { ...base, corp: { ...base.corp, credits: 20 } };
     const placed = putInHand(base, "corp", "30042"); // Manegarm Skunkworks: end the run unless the Runner spends 2 clicks or pays 5 credits
-    let s = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } }).state;
-    s = apply(s, { type: "rez", cardId: placed.cardId }).state;
+    const installedManegarm = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
+    let s = apply(installedManegarm.state, { type: "rez", cardId: installedId(installedManegarm) }).state;
     s = fastForwardToRunnerTurn(s);
     const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
 

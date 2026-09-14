@@ -1,6 +1,6 @@
 # AI status
 
-`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`; CI runs 200 games). `src/worker.ts` exists, but the app calls the bot on the main thread.
+`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). `src/worker.ts` exists, but the app calls the bot on the main thread.
 
 ## Guarantees
 
@@ -12,37 +12,50 @@
 
 ## Baseline
 
-`pnpm sim --games 200`, Normal vs Normal, 2026-09-13 (issue #2):
+**Decks.** The sim plays the app's default game, the System Gateway starter decks (The Syndicate vs The Catalyst), so the bots are measured on the game a new player gets. `--corp-deck <id>` and `--runner-deck <id>` pick other decks from `packages/data/src/decks.ts`. `standard` cycles through that side's standard decks (game `i` plays deck `i` mod n), so both set to `standard` covers all 12 pairings every 12 games.
+
+`pnpm sim --games 200`, Normal vs Normal, starter decks, 2026-09-14 (issue #54):
 
 | Seed | Turns | Corp / Runner | Win conditions | Wall time |
 | --- | --- | --- | --- | --- |
-| 1 | 35.0 | 46.5% / 53.5% | flatline 62, agenda 122, decked-out 16 | 14.3 s |
-| 2 | 34.9 | 46.5% / 53.5% | agenda 122, flatline 62, decked-out 16 | 14.5 s |
-| 1001 | 32.7 | 46.5% / 53.5% | agenda 128, flatline 59, decked-out 13 | 13.4 s |
+| 1 | 30.1 | 35.5% / 64.5% | agenda 101, flatline 59, decked-out 40 | 8.5 s |
+| 2 | 30.2 | 35.0% / 65.0% | agenda 101, flatline 58, decked-out 41 | 8.0 s |
+| 1001 | 32.8 | 30.0% / 70.0% | agenda 95, decked-out 54, flatline 51 | 8.3 s |
 
-Before issue #2, seed 1 gave 22.5 turns, Corp 20.5% / Runner 79.5%, {flatline 40, agenda 156, decked-out 4} in 5.8 s.
+"decked-out" is the Corp drawing from an empty R&D; its starter deck is 34 cards.
+
+Standard decks, `pnpm sim --games 200 --seed 1 --corp-deck standard --runner-deck standard`: 34.2 turns, Corp 61.0% / Runner 39.0%, {agenda 147, flatline 49, decked-out 4}, 12.3 s.
 
 Game `i` of a sim uses seed `seed + i`, so `--seed 2` shares 199 of its 200 games with `--seed 1`. Use a distant seed (1001) for an independent check. A 2-point swing over 200 games is noise.
 
-Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 32.6 turns, Corp 45.0% / Runner 55.0%, 0 crashes and 0 illegal actions, in 31.3 s: met.
+Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 30.8 turns, Corp 32.8% / Runner 67.2%, 0 crashes and 0 illegal actions, in 17.7 s: met, with the Runner close to the limit.
 
-Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #2. Hard vs Hard: Corp 48.0%, 35.8 turns (26.0%, 21.4 turns before).
+Easy vs Easy (50 games, seed 1): Corp 0%, 20.1 turns. Hard vs Hard (50 games, seed 1): Corp 30.0%, 30.3 turns.
+
+Until issue #54 the sim played 40-card round-robin fills of the card pool. The numbers under "Already tried and measured" and "Where the Corp loses" come from those decks, so compare them with each other, not with the baseline above.
 
 ## How the bots play
+
+**Mulligan** (`policy/mulligan.ts`, both sides, every difficulty): the Corp redraws a hand with no ice and no economy, the Runner one with no icebreaker and no economy; otherwise they keep. An economy card is any non-ice, non-agenda card whose script gives its player credits.
 
 **Runner** (`policy/runner.ts`):
 
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
+- Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
+- Never installs a unique card while a copy is installed (`activeUniqueCopy`); it would only trash the first.
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
+- Installing a program that doesn't fit: tries each way of trashing programs to make room and trashes the one the evaluator minds least (`completeInstall`). Such an install is scored as finished that way.
 
 **Corp** (`policy/corp.ts`, `policy/corpSearch.ts`):
 
 - **Search** (Normal and Hard): on an action-phase decision that offers an install into a remote, an advance or a score, each such candidate is charged `runnerReplyLoss` of the state it leaves; every other candidate is charged the loss of the state as it stands, so it stays 1-ply. The loss plays the Runner's next turn as one run on each server that holds an agenda: the Runner policy decides the run from its own view of the belief state (its visible rig and current credits), and the simulated Corp rezzes as it would. A run that gets in costs what the Corp knows is there: every agenda in a remote (unless it can still be scored this turn), an agenda's share of HQ, R&D's share judged by count rather than order, everything in Archives. Runs are cached per decision.
 - **Safe home**: when agendas wait in HQ, an iced remote with no agenda is checked with the best one placed in it. If the simulated Runner wouldn't get in, the state gets back that agenda's share of HQ. This is what makes the Corp build a scoring remote before installing into it.
-- **Rez on approach** (Normal and Hard): rezzes approached ice whenever it can pay, and an upgrade with an approached-server trigger (Manegarm Skunkworks, Anoetic Void) at any difficulty. To the evaluator a rez is only spent credits, and rezzing weak ice even reads as a less safe remote.
+- **Rez on approach** (Normal and Hard): rezzes approached ice whenever it can pay, and an upgrade with an approached-server trigger (Manegarm Skunkworks, Anoetic Void) at any difficulty. To the evaluator a rez is only spent credits, and rezzing weak ice even reads as a less safe remote. Neither here nor on its own turn does it rez a unique card while a copy is rezzed (`activeUniqueCopy`).
+- **Free ice rez** (Send a Message, any difficulty): never declines while ice can be rezzed. It picks by rez cost plus subroutines (ending the run counts double), times 3 on a remote with an agenda or asset, 2 on HQ or R&D.
 - **Discards** to hand size never pick an agenda while another card can go. Every card in HQ looks the same to the evaluator.
 - `isUnprotectedAgendaInstall` (Easy and Normal) vetoes installing an agenda into an unprotected remote unless it can be scored this turn.
+- In the scoring window after its last click, scores every agenda it can, then passes.
 - Installing into a server with cards in it: answers the trash prompt with Done, and won't install an agenda or asset over an agenda, an advanced card or a rezzed card.
 
 **Evaluator** (`eval.ts`): `runnerIcebreakerType` is 12 per kind of ice the Runner's breakers cover. At 5 the Runner won slightly more but installed a program about once every three games, so a human Corp would almost never see ice broken. `remoteIsSafe` values Corp remotes the Runner likely can't get into. Ice on Archives is worth 1 instead of 3 while no agenda is in it. Overclock's run credits aren't valued; only `runner.credits` is.
@@ -57,9 +70,9 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Before issue #2** (100-game trace, seed 1): the Corp installed 111 agendas, all behind one ice, and 97 were stolen from those remotes; it scored 13. HQ runs succeeded 99% of the time, 176 agendas were discarded to hand size, and with affordable ice on an approached remote the Corp declined to rez 154 times out of 272.
 - **Rebalancing `WEIGHTS`** (higher ice and advancement, lower cards in HQ): Corp from ~0% to ~14%, back when games ran ~64 turns.
 - **Relaxing `isUnprotectedAgendaInstall`** (before the search) to veto only a fully naked install with no clicks left: worse, Corp 14% → 8% over 50 games. Reverted; the gate's doc comment records it.
-- **Charging the 1-click score cost:** no measurable change (Corp 10.0% → 10.5% over 200 games).
 - **Before 2026-09-13** games ran 66.7 turns, with the Corp decking itself in 180 of 200. The Runner never ran, and the Corp mostly clicked for credits (an engine bug charged rez costs at install). The run bonus and the install-cost fix brought games to ~22 turns.
 - **Issues #3, #5 and #6** (Ansel/Brân installs, Overclock run credits, installing over cards) didn't move the numbers. Over 100 games the Corp answered all 310 install trash prompts with Done.
+- **Issue #34** (no asset installed over an unrezzed asset; an agenda still may, for the ice): 25 asset-over-asset installs → 0 over 200 games (seed 1), agenda-over-asset 44 → 52; Corp 46.5% → 46.0%, 35.0 → 34.7 turns.
 
 ## Where the Corp loses
 

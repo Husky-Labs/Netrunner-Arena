@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
-import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /** Nico Campaign (an asset with a trash cost) in a new remote — plus, if asked, Anoetic Void (an upgrade, trash cost 1) beside it. */
@@ -30,7 +30,7 @@ function setupWithCarnivoreAndTarget({ withUpgrade = false } = {}) {
   while (s.runner.grip.length < 6) {
     s = apply(s, { type: "click-draw" }).state;
   }
-  return { state: s, carnivoreId: carnivore.cardId, remoteId, assetId: asset.cardId };
+  return { state: s, carnivoreId: carnivore.cardId, remoteId, assetId: installedId(installed) };
 }
 
 /** Runs the (iceless) remote and breaches it; the Corp declines to rez anything as the Runner approaches. */

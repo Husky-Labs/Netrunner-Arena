@@ -25,9 +25,11 @@ function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
   return deck;
 }
 
+/** Both players keep their opening hands without being asked, so a test game starts in the Corp's first turn. Delete `mulligan` from the result to get the mulligan prompts. */
 export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): GameSetup {
   return {
     seed: 1,
+    mulligan: { corp: false, runner: false },
     corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_NON_IDENTITY_CODES, deckSize) },
     runner: {
       identityCode: RUNNER_IDENTITY,
@@ -91,13 +93,25 @@ export function installAndPrepareToScore(state: GameState, code: string): { stat
     destination: { newRemote: true },
   });
   if (installed.error) throw new Error(`installAndPrepareToScore: ${installed.error.message}`);
-  const card = installed.state.cards[placed.cardId]!;
+  const cardId = installedId(installed);
+  const card = installed.state.cards[cardId]!;
   const withAdvancement: GameState = {
     ...installed.state,
     cards: {
       ...installed.state.cards,
-      [placed.cardId]: { ...card, counters: { ...card.counters, advancement: def.advancementCost } },
+      [cardId]: { ...card, counters: { ...card.counters, advancement: def.advancementCost } },
     },
   };
-  return { state: withAdvancement, cardId: placed.cardId };
+  return { state: withAdvancement, cardId };
+}
+
+/**
+ * The id of the card an install put on the table. A Corp card installed from
+ * HQ gets a new id as it goes facedown (state/hiddenIds.ts), so the id it had
+ * in hand no longer names it.
+ */
+export function installedId(result: { events: readonly { kind: string; [key: string]: unknown }[] }): InstanceId {
+  const installed = result.events.filter((e) => e.kind === "installed");
+  if (installed.length === 0) throw new Error("installedId: nothing was installed");
+  return installed[installed.length - 1]!.cardId as InstanceId;
 }

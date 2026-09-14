@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 function withTao() {
   const setup = testSetup();
@@ -15,13 +15,15 @@ function twoIceAndAnAgenda() {
   let state = newGame(withTao());
   state = { ...state, corp: { ...state.corp, credits: 20, clicks: 10 } };
   const ice1 = putInHand(state, "corp", "30073"); // Tithe
-  let s = apply(ice1.state, { type: "click-install", cardId: ice1.cardId, destination: { newRemote: true } }).state;
+  const installed1 = apply(ice1.state, { type: "click-install", cardId: ice1.cardId, destination: { newRemote: true } });
+  let s = installed1.state;
   const remote1 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
   const ice2 = putInHand(s, "corp", "30055"); // Ping
-  s = apply(ice2.state, { type: "click-install", cardId: ice2.cardId, destination: { newRemote: true } }).state;
+  const installed2 = apply(ice2.state, { type: "click-install", cardId: ice2.cardId, destination: { newRemote: true } });
+  s = installed2.state;
   const remote2 = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-") && k !== remote1)! as ServerId;
   const scoring = installAndPrepareToScore(s, "30067");
-  return { state: scoring.state, agendaId: scoring.cardId, ice1: ice1.cardId, ice2: ice2.cardId, remote1, remote2 };
+  return { state: scoring.state, agendaId: scoring.cardId, ice1: installedId(installed1), ice2: installedId(installed2), remote1, remote2 };
 }
 
 describe("30019 Tāo Salonga: Telepresence Magician", () => {
