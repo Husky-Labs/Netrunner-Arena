@@ -1,5 +1,6 @@
 import { asCardCode, getCard, type CardCode } from "@netrunner/data";
 import {
+  activeUniqueCopy,
   apply,
   decidingSide,
   getCardScript,
@@ -88,6 +89,8 @@ export function rezOnApproach(state: GameState, actions: readonly Action[], ice 
     actions.find((a) => {
       if (a.type !== "rez") return false;
       const card = state.cards[a.cardId]!;
+      // Rezzing a second copy of a unique card only trashes the first (CR §10.1.1).
+      if (getCard(card.code).uniqueness && activeUniqueCopy(view(state, "corp"), a.cardId)) return false;
       if (card.zone.kind === "server-ice") return ice;
       return (getCardScript(card.code)?.triggers ?? []).some((t) => t.window === "approached-server");
     }) ?? null

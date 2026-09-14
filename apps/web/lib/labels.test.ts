@@ -91,6 +91,52 @@ describe("Corp install labels", () => {
   });
 });
 
+describe("unique card labels (CR §10.1.1)", () => {
+  const OLD_COOKBOOK = "c-cookbook-old" as InstanceId;
+  const NEW_COOKBOOK = "c-cookbook-new" as InstanceId;
+  const LEECH = "c-leech" as InstanceId;
+  const OLD_MANEGARM = "c-manegarm-old" as InstanceId;
+  const NEW_MANEGARM = "c-manegarm-new" as InstanceId;
+
+  const uniqueView = {
+    cards: {
+      [OLD_COOKBOOK]: { id: OLD_COOKBOOK, code: "30009", rezzed: false },
+      [NEW_COOKBOOK]: { id: NEW_COOKBOOK, code: "30009", rezzed: false },
+      [LEECH]: { id: LEECH, code: "30008", rezzed: false },
+      [OLD_MANEGARM]: { id: OLD_MANEGARM, code: "30042", rezzed: true },
+      [NEW_MANEGARM]: { id: NEW_MANEGARM, code: "30042", rezzed: false },
+    },
+    corp: {
+      servers: {
+        "remote-0": { kind: "remote", remoteId: "remote-0", ice: [], root: [OLD_MANEGARM] },
+        "remote-1": { kind: "remote", remoteId: "remote-1", ice: [], root: [NEW_MANEGARM] },
+      },
+      scoreArea: [],
+    },
+    runner: { rig: { programs: [], hardware: [], resources: [OLD_COOKBOOK] } },
+  } as unknown as PlayerView;
+
+  it("says when installing a unique card trashes the installed copy", () => {
+    expect(describeAction(uniqueView, { type: "click-install", cardId: NEW_COOKBOOK })).toBe("Install Cookbook, trashing the installed copy");
+    expect(cardActionLabel(uniqueView, { type: "click-install", cardId: NEW_COOKBOOK }, 0)).toEqual({
+      title: "Install",
+      detail: "trashing the installed copy · free",
+    });
+    expect(describeAction(uniqueView, { type: "click-install", cardId: LEECH })).toBe("Install Leech");
+  });
+
+  it("says when rezzing a unique card trashes the rezzed copy", () => {
+    expect(describeAction(uniqueView, { type: "rez", cardId: NEW_MANEGARM })).toMatch(/^Rez Manegarm Skunkworks \(\d+c\), trashing the rezzed copy$/);
+    expect(cardActionLabel(uniqueView, { type: "rez", cardId: NEW_MANEGARM }, null).detail).toMatch(/trashing the rezzed copy$/);
+  });
+
+  it("logs why the older copy was trashed", () => {
+    expect(describeEvent(uniqueView, { kind: "trashed", side: "runner", cardId: OLD_COOKBOOK, by: "runner", unique: true })).toBe(
+      "Cookbook trashed: only one copy of a unique card can be active"
+    );
+  });
+});
+
 describe("card menu button labels", () => {
   const ICE = "c-tithe" as InstanceId;
   const TROJAN = "c-tranquilizer" as InstanceId;
@@ -120,7 +166,9 @@ describe("card menu button labels", () => {
         hq: { kind: "hq", remoteId: null, ice: [INNER, OUTER], root: [] },
         [REMOTE]: { kind: "remote", remoteId: REMOTE, ice: [], root: [NICO] },
       },
+      scoreArea: [],
     },
+    runner: { rig: { programs: [], hardware: [], resources: [] } },
   } as unknown as PlayerView;
 
   it("puts where an ice goes and its price in the detail, since the header already names the card", () => {
