@@ -188,15 +188,25 @@ export function endRun(state: GameState, successful: boolean): { state: GameStat
  * Runner's grip. If the grip has fewer cards than the damage dealt, the
  * whole grip is trashed and the Runner is flatlined immediately (spec §5.4)
  * — a continuous state check, not deferred to a phase boundary. Every
- * trashed card still gets its own event, so the log shows the damage.
+ * trashed card gets its own event, then a `damage` event sums it up for the
+ * log: the kind and amount, the card that dealt it, and what was trashed
+ * (none when the grip was already empty). The source's code rides along
+ * because a trap accessed in a remote goes back to being unrezzed, and every
+ * card that deals damage was visible to both players when it did.
  */
-function dealDamage(state: GameState, amount: number): { state: GameState; events: GameEvent[] } {
+function dealDamage(
+  state: GameState,
+  amount: number,
+  damageType: "net" | "meat",
+  context: EffectContext
+): { state: GameState; events: GameEvent[] } {
   if (amount <= 0) return { state, events: [] };
   const flatlined = amount > state.runner.grip.length;
   let current = state;
   const events: GameEvent[] = [];
   let remaining = [...state.runner.grip];
   const toTrash = Math.min(amount, remaining.length);
+  const trashed: InstanceId[] = [];
   for (let i = 0; i < toTrash; i++) {
     const draw = nextInt(current.rng, remaining.length);
     current = { ...current, rng: draw.state };
@@ -204,7 +214,16 @@ function dealDamage(state: GameState, amount: number): { state: GameState; event
     remaining = remaining.filter((id) => id !== cardId);
     current = moveCard(current, cardId, { kind: "heap" });
     events.push({ kind: "damage-trashed", cardId });
+    trashed.push(cardId);
   }
+  const source = context.selfId ? state.cards[context.selfId] : undefined;
+  events.push({
+    kind: "damage",
+    damageType,
+    amount,
+    cardIds: trashed,
+    ...(source ? { sourceId: source.id, sourceCode: source.code } : {}),
+  });
   if (flatlined) {
     return { state: { ...current, winner: "corp" }, events: [...events, { kind: "flatlined", cause: "damage" }] };
   }
@@ -306,9 +325,9 @@ export function resolveEffect(
       };
     }
     case "netDamage":
-      return dealDamage(state, effect.amount);
+      return dealDamage(state, effect.amount, "net", context);
     case "netDamageThenEndRunIfOddCost": {
-      const result = dealDamage(state, effect.amount);
+      const result = dealDamage(state, effect.amount, "net", context);
       const trashedIds = result.events.filter((e) => e.kind === "damage-trashed").map((e) => e.cardId as InstanceId);
       const oddCostTrashed = trashedIds.some((id) => {
         const card = state.cards[id]; // read from the pre-damage state — the card is in the heap now
@@ -323,13 +342,13 @@ export function resolveEffect(
     }
     case "netDamagePerSelfAdvancementCounter": {
       const advancement = selfCounters(state, context)?.advancement ?? 0;
-      return dealDamage(state, effect.base + advancement);
+      return dealDamage(state, effect.base + advancement, "net", context);
     }
     case "meatDamage":
-      return dealDamage(state, effect.amount);
+      return dealDamage(state, effect.amount, "meat", context);
     case "meatDamagePerSelfAdvancementCounter": {
       const advancement = selfCounters(state, context)?.advancement ?? 0;
-      return dealDamage(state, effect.base + advancement);
+      return dealDamage(state, effect.base + advancement, "meat", context);
     }
     case "drawCards":
       return effect.side === "corp" ? drawForCorp(state, effect.amount) : drawForRunner(state, effect.amount);
@@ -364,14 +383,14 @@ export function resolveEffect(
         effect.side === "corp"
           ? { ...state, corp: { ...state.corp, handSizeModifier: state.corp.handSizeModifier + effect.amount } }
           : { ...state, runner: { ...state.runner, handSizeModifier: state.runner.handSizeModifier + effect.amount } };
-      return { state: next, events: [{ kind: "max-hand-size-modified", side: effect.side, amount: effect.amount }] };
+      return { state: next, events: [{ kind: "max-hand-size-modified", side: effect.side, amount: effect.amount, sourceId: context.selfId }] };
     }
     case "modifyMaxMemoryUnits": {
       const next: GameState = {
         ...state,
         runner: { ...state.runner, memoryUnits: { ...state.runner.memoryUnits, available: state.runner.memoryUnits.available + effect.amount } },
       };
-      return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount }] };
+      return { state: next, events: [{ kind: "max-mu-modified", amount: effect.amount, sourceId: context.selfId }] };
     }
     case "shuffleRD": {
       const shuffled = shuffle(state.corp.rd, state.rng);
@@ -553,8 +572,10 @@ export function resolveEffect(
     case "derezHostIce": {
       const hostId = context.selfId ? state.cards[context.selfId]?.hostedOn : null;
       if (!hostId) return { state, events: [] };
+      const host = state.cards[hostId];
       const next = updateCard(state, hostId, (c) => ({ ...c, rezzed: false }));
-      return { state: next, events: [{ kind: "derezzed", cardId: hostId }] };
+      // Rezzed ice was faceup to both players; its code keeps its name in the log once it's facedown again.
+      return { state: next, events: [{ kind: "derezzed", cardId: hostId, sourceId: context.selfId, ...(host?.rezzed ? { code: host.code } : {}) }] };
     }
     case "loadCreditsToSelf": {
       if (!context.selfId) return { state, events: [] };
@@ -580,7 +601,7 @@ export function resolveEffect(
       return { state: next, events: [{ kind: "credits-taken", cardId: context.selfId, side: effect.side, amount }] };
     }
     case "netDamageEqualToAgendaPointsScoredThisTurn":
-      return dealDamage(state, state.corp.agendaPointsScoredThisTurn);
+      return dealDamage(state, state.corp.agendaPointsScoredThisTurn, "net", context);
     case "lockScoringThisTurn":
       return { state: { ...state, corp: { ...state.corp, cannotScoreThisTurn: true } }, events: [{ kind: "scoring-locked" }] };
     case "searchStackForIcebreaker": {

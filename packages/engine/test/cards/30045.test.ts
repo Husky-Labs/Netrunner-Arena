@@ -56,7 +56,11 @@ describe("30045 Urtica Cipher", () => {
     expect(result.state.winner).toBe("corp");
     expect(result.state.runner.grip).toEqual([]);
     expect(result.events.filter((e) => e.kind === "damage-trashed")).toHaveLength(1);
-    expect(result.events.some((e) => e.kind === "flatlined")).toBe(true);
+    // One event sums the damage up for the log, ahead of the flatline.
+    const kinds = result.events.map((e) => e.kind);
+    expect(kinds.indexOf("damage")).toBeGreaterThan(-1);
+    expect(kinds.indexOf("damage")).toBeLessThan(kinds.indexOf("flatlined"));
+    expect(result.events.find((e) => e.kind === "damage")).toMatchObject({ damageType: "net", amount: 2, sourceCode: "30045" });
   });
 
   it("does nothing when accessed from R&D, since it isn't installed", () => {

@@ -33,7 +33,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 - **AI turn:** revealed one action at a time with a highlight on the card it touched and a Skip control. Cards it plays, installs face up, rezzes or scores show large mid-table (`AiReveal`, hidden during runs). `Toasts` report opponent actions and AI choices.
 - **Subroutines** reveal one at a time (`continueEncounter`/`skipSubroutineReveal` in the store); the engine still resolves them in one `apply`.
 - **Run results** (`RunResult`, `lib/runBeats.ts`): accessed cards fly out, get stamped (stolen, trashed, stays), and move to where they end up, then a banner says successful, failed (and which ice ended it) or jacked out. Cards from the human's own run stay until clicked, dismissed (button or Escape) or the human acts again; the AI's accessed cards and every banner time out, the AI's cards pausing while the pointer moves onto them, for at most 5 seconds in all (a card appearing under a resting pointer doesn't pause). AI playback waits for these.
-- **Log:** `HistoryDrawer` renders every `GameEvent` through `describeEvent` in `lib/labels.ts`.
+- **Log:** `HistoryDrawer` lists events newest first, one sentence each (`describeEvent` in `lib/labels.ts`), leaving out bookkeeping and zero amounts. Card names come from your view as it is now: a card you can't see reads "a card", and one that becomes visible later is named on older lines too, except draws and cards put into HQ or R&D. Lines aren't grouped by turn or run.
 - **Reduced motion:** animation is dropped and AI-turn pacing is skipped; run results keep their timing, since they carry information.
 
 ## Decks

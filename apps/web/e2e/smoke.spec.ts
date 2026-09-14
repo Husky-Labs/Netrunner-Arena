@@ -48,7 +48,7 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await expect(page.getByText("Choose an action")).toBeVisible();
 
   await openHistory(page);
-  await expect(page.getByTestId("history-log")).toContainText("turn begins — Runner");
+  await expect(page.getByTestId("history-log")).toContainText("The Runner's turn begins.");
   const logBefore = await page.getByTestId("history-log").innerText();
   await page.getByRole("button", { name: "Close" }).click();
 
@@ -72,11 +72,11 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(0);
 
   await openHistory(page);
-  await expect(page.getByTestId("history-log")).toContainText("run complete");
+  await expect(page.getByTestId("history-log")).toContainText("The run on Remote 1 was unsuccessful.");
   const logAfter = await page.getByTestId("history-log").innerText();
   expect(logAfter.length).toBeGreaterThan(logBefore.length);
-  expect(logAfter).toContain("runner drew");
-  expect(logAfter).toContain("run ends");
+  expect(logAfter).toContain("The Runner drew");
+  expect(logAfter).toContain('Ping fired "End the run".');
   await page.getByRole("button", { name: "Close" }).click();
 
   // Board update: HQ (the Corp's hand) is still rendered as face-down cards to the Runner.

@@ -64,7 +64,11 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
     const opponentEntries = newEntries.filter((entry) => actorSide(entry) !== humanSide);
     if (opponentEntries.length === 0) return;
 
-    const added = opponentEntries.map((entry) => ({ id: nextToastId++, text: describeEvent(view, entry.event) }));
+    const added = opponentEntries.flatMap((entry) => {
+      const text = describeEvent(view, entry.event);
+      return text === null ? [] : [{ id: nextToastId++, text }];
+    });
+    if (added.length === 0) return;
     setToasts((prev) => [...prev, ...added]);
 
     for (const toast of added) {
