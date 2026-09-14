@@ -208,5 +208,12 @@ export function newGame(setup: GameSetup): GameState {
   // CR §5.6.1: the Corp's draw phase (gain clicks, mandatory draw) happens
   // automatically before the action phase — run the system phases forward
   // so a freshly-dealt game already has 3 clicks and its first card drawn.
-  return advance(initial).state;
+  // `advance()` pauses after each step with events (for triggers, which a
+  // new game doesn't fire), so keep going until it stops making progress.
+  for (let i = 0; i < 100; i++) {
+    const advanced = advance(initial);
+    initial = advanced.state;
+    if (advanced.events.length === 0) break;
+  }
+  return initial;
 }
