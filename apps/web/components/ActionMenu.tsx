@@ -85,9 +85,10 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * next thing tried) still wasn't safe: the hand row lives at the bottom
  * of the screen, and a raised/selected card there can climb high enough
  * for a centered popup's own bottom edge to reach it. Pinning to the top
- * of the viewport plus a conservative `max-h` guarantees the popup never
- * grows tall enough to reach the hand, regardless of viewport size or how
- * high a selected card rises.
+ * of the viewport with a `max-h` of `--menu-max-h` (`tableMetrics`), which
+ * stops just above the highest a selected or hovered hand card rises, keeps
+ * the popup clear of the hand at any viewport size while giving the card as
+ * much height as that leaves.
  */
 export function ActionMenu({
   view,
@@ -170,7 +171,7 @@ export function ActionMenu({
 
   return (
     // A set width: the card is sized from the height left, so it gives the menu no width of its own.
-    <div className="mx-auto flex max-h-[52vh] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
+    <div className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
       <div className="relative flex min-h-0 flex-col">
         <div className="flex flex-shrink-0 items-start justify-between gap-2 p-3 pb-2">
           <div className="flex flex-col">
@@ -181,8 +182,8 @@ export function ActionMenu({
             Close
           </button>
         </div>
-        {/* As tall as a 12rem-wide card plus its padding, and the one part that shrinks when the menu is out of room; the card fits the height left. */}
-        <div className="flex min-h-0 basis-[17.5rem] justify-center px-3 pb-3 [container-type:size]">
+        {/* As tall as a card the menu's full width, plus padding, and the one part that shrinks when the menu reaches its cap; the card fits the height left. */}
+        <div className="flex min-h-0 basis-[32rem] justify-center px-3 pb-3 [container-type:size]">
           {card && <CardView card={card} size="menu" zoomable={false} />}
         </div>
         {installList && listOpen && (

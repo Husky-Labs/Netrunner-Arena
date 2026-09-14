@@ -16,6 +16,14 @@ export const BOARD_CARD_MIN = 40;
 // half's height is what limits card size, not this.
 export const BOARD_CARD_MAX = 200;
 
+/** A selected hand card rises until its top is this far above its full height from the bottom edge; a hovered one also grows by `HAND_HOVER_SCALE` from its bottom (`HandFan`). */
+export const HAND_LIFT_GAP = 12;
+export const HAND_HOVER_SCALE = 1.04;
+
+/** `ActionMenu` starts this far below the top edge (`page.tsx`'s `pt-10`) and stops this far above the highest a hand card rises. */
+const MENU_TOP = 40;
+const MENU_HAND_GAP = 16;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export interface Size {
@@ -37,6 +45,8 @@ export interface TableMetrics {
   pileWidth: number;
   /** Card width for the opponent's hand peeking in from the top edge. */
   peekWidth: number;
+  /** The tallest a selected card's `ActionMenu` can be: from its spot near the top down to just above a selected or hovered hand card. */
+  menuMaxHeight: number;
 }
 
 export function tableMetrics(width: number, height: number): TableMetrics {
@@ -45,6 +55,7 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   const h = height > 0 ? height : 800;
   const handCardWidth = Math.round(clamp(h * 0.19, 96, 240));
   const avatarSize = Math.round(clamp(h * 0.075, 44, 84));
+  const handReach = handCardWidth * CARD_ASPECT * HAND_HOVER_SCALE + HAND_LIFT_GAP;
   return {
     handCardWidth,
     bottomBandHeight: Math.round(Math.max(handCardWidth * CARD_ASPECT * 0.6, avatarSize + 34)),
@@ -55,6 +66,7 @@ export function tableMetrics(width: number, height: number): TableMetrics {
     controlsWidth: Math.round(clamp(w * 0.13, 168, 232)),
     pileWidth: Math.round(clamp(h * 0.06, 40, 68)),
     peekWidth: Math.round(clamp(h * 0.045, 30, 52)),
+    menuMaxHeight: Math.floor(h - handReach - MENU_HAND_GAP - MENU_TOP),
   };
 }
 
@@ -68,6 +80,7 @@ export function tableCssVars(m: TableMetrics): Record<`--${string}`, string> {
     "--stage-card-w": `${m.stageCardWidth}px`,
     "--pile-w": `${m.pileWidth}px`,
     "--peek-w": `${m.peekWidth}px`,
+    "--menu-max-h": `${m.menuMaxHeight}px`,
   };
 }
 
