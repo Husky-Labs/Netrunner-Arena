@@ -12,14 +12,13 @@ import { getServer } from "../state/zones.js";
 export { endRun };
 
 /**
- * One step of a run. `yieldToTriggers` tells `advance()` to stop after this
- * step, so triggers on its events resolve before the run moves on (the
- * Runner approaching a server has to be answered before the breach).
+ * One step of a run. `advance()` stops after any step with events, so
+ * triggers on them resolve before the run moves on (the Runner approaching a
+ * server has to be answered before the breach).
  */
 export interface RunStep {
   state: GameState;
   events: GameEvent[];
-  yieldToTriggers?: boolean;
 }
 
 /** CR §11.4 Initiation: announce the server, fill the bad publicity fund, set position to the outermost ice. */
@@ -69,7 +68,6 @@ function approachServer(state: GameState): RunStep {
   return {
     state: { ...state, run: { ...run, phase: "success" } },
     events: [{ kind: "approached-server", serverId: run.attackedServer }],
-    yieldToTriggers: true,
   };
 }
 
@@ -177,17 +175,17 @@ export function runRunPhaseStep(state: GameState): RunStep | null {
             return { state: current, events };
           }
         }
+        // The run stays in Success even once the breach is done: triggers on
+        // the breach's events (a steal) resolve while the run is still going,
+        // before the next step ends it. Ending it here would cut those short
+        // (a `sequence` stops at `run-ends`, e.g. Pantograph's install).
         const started = startBreach(current, run.attackedServer);
-        if (started.state.pendingPrompt) return { state: started.state, events: [...events, ...started.events] };
-        return {
-          state: { ...started.state, run: started.state.run ? { ...started.state.run, phase: "run-ends" } : null },
-          events: [...events, ...started.events],
-        };
+        return { state: started.state, events: [...events, ...started.events] };
       }
-      // Re-entered after a mid-breach prompt resolved. If the breach is still
-      // going (another candidate needs a decision), advance() will have
-      // already stopped on that pendingPrompt before calling this again —
-      // so getting here at all means the breach is done.
+      // Re-entered once the breach's triggers and prompts have resolved. If
+      // the breach is still going (another candidate needs a decision),
+      // advance() will have already stopped on that pendingPrompt before
+      // calling this again — so getting here at all means the breach is done.
       return { state: { ...state, run: { ...run, phase: "run-ends" } }, events: [] };
     }
     case "run-ends": {
