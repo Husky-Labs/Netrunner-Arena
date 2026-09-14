@@ -8,11 +8,11 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 - **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability), optional seed, and the unofficial-fan-project notice.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no scrolling. Your side is always at the bottom; the table mirrors when you play Corp.
-- **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won and the score, with Rematch (same side, difficulty, seed and identities), Review the table, New game, and a copyable seed/side/difficulty string.
+- **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won and the score, with Rematch (same side, difficulty, seed and identities), Review the table (no Rewind from there), New game, and a copyable seed/side/difficulty string.
 
 ## The table
 
-- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of your turn, Quit). Rewind goes back to the start of your latest turn, even during the AI's turn, and the AI replays the same way from there. Before your first turn it restarts the game.
+- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of your turn, Quit). Rewind asks first, in a dialog that says cards you've seen since then stay known to you; Escape cancels. It goes back to the start of your latest turn, even during the AI's turn, and the AI replays the same way from there. Before your first turn it restarts the game. Once the game is over the menu has no Rewind. Nothing limits how often you rewind or stops a rewind after you've seen hidden cards.
 - **Corp half** (`ServerRow` → `ServerTile`): each server is a column: remotes, then HQ, R&D, Archives. Root cards and the central piles sit at the Corp's edge, ice lies sideways stacking toward the Runner, and a Run button sits at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources as labeled groups on one row.
 - **Bottom band:** your readout, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.
@@ -52,6 +52,6 @@ One default deck per side (`lib/deck.ts`), filled round-robin from the pool with
 
 ## Testing
 
-- Unit tests for `lib/` (labels, actionMatch, runBeats, tableLayout, tokens) run with `pnpm test`.
+- Unit tests for `lib/` (labels, actionMatch, runBeats, store, tableLayout, tokens) run with `pnpm test`.
 - `pnpm --filter @netrunner/web run e2e`: a Playwright smoke test at a fixed seed (home → run → ice encounter → resolve, and the History drawer). Also runs in CI.
 - Not regularly exercised: Easy and Hard difficulty.

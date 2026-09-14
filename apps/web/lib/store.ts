@@ -58,6 +58,15 @@ export type QueuedRunBeat = RunBeat & { id: number };
 
 export type UiPhase = "home" | "playing" | "gameover";
 
+/**
+ * Whether the ⚙ menu offers Rewind: only while a game is being played. Once
+ * it's over, Review the table is for looking, and rewinding would take back
+ * the result.
+ */
+export function canRewind(s: { phase: UiPhase; turnStartSnapshot: string | null }): boolean {
+  return s.phase === "playing" && s.turnStartSnapshot !== null;
+}
+
 interface GameStore {
   phase: UiPhase;
   humanSide: Side;
