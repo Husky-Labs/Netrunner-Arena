@@ -4,6 +4,7 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
 import { resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
+import { resolveMulligan } from "../phases/mulligan.js";
 import { resumeSubroutines } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
@@ -18,6 +19,7 @@ const EFFECT_PROMPT_KINDS = new Set(["effect-choice", "effect-choice-subroutine"
  *   rather than tracked as a counter.
  * - "access-trash-decision" (CR §7.2.2, M4) — pay-to-trash during a breach.
  * - "carnivore-grip-cost" — one grip card toward Carnivore's cost.
+ * - "mulligan" (CR §1.6.6) — keep the opening hand or redraw it.
  * - "effect-choice" / "choose-card" (spec §6.6, generalized) — an option's
  *   effect (see effects/types.ts's `choice` and `chooseCards`). The
  *   "-subroutine" variants were raised by a subroutine; once they're
@@ -49,6 +51,8 @@ export function applyResolvePrompt(
     const cardId = prompt.source as InstanceId;
     return resolveAccessTrashDecision(state, cardId, optionId);
   }
+
+  if (prompt.kind === "mulligan") return resolveMulligan(state, optionId);
 
   if (prompt.kind === "carnivore-grip-cost") {
     if (optionId === null || !prompt.options.includes(optionId)) {

@@ -9,6 +9,7 @@ import {
   installChoiceLabel,
   installMenuDetail,
   matchupLabel,
+  mulliganPromptText,
   runnerCreditsLabel,
   seedNote,
   winReason,
@@ -204,6 +205,32 @@ describe("trash decision labels", () => {
     expect(describeAction(accessView("30037"), { type: "resolve-prompt", optionId: "trash-via-carnivore" })).toBe(
       "Trash with Carnivore (2 cards from your grip)"
     );
+  });
+});
+
+describe("mulligan labels", () => {
+  const mulliganView = {
+    viewer: "runner",
+    cards: {},
+    pendingPrompt: { player: "runner", kind: "mulligan", options: ["keep", "mulligan"], min: 1, max: 1, source: null },
+  } as unknown as PlayerView;
+
+  it("names the two answers", () => {
+    expect(describeAction(mulliganView, { type: "resolve-prompt", optionId: "keep" })).toBe("Keep hand");
+    expect(describeAction(mulliganView, { type: "resolve-prompt", optionId: "mulligan" })).toBe("Mulligan");
+  });
+
+  it("says where a mulligan shuffles the hand", () => {
+    expect(mulliganPromptText("corp")).toEqual({
+      heading: "Your opening hand",
+      detail: "Keep it, or take a mulligan: shuffle it into R&D and draw 5 new cards. You must keep the new hand.",
+    });
+    expect(mulliganPromptText("runner").detail).toContain("shuffle it into your stack");
+  });
+
+  it("logs whether each player took a mulligan", () => {
+    expect(describeEvent(mulliganView, { kind: "hand-kept", side: "corp" })).toBe("The Corp kept their opening hand.");
+    expect(describeEvent(mulliganView, { kind: "mulligan-taken", side: "runner" })).toBe("The Runner took a mulligan and drew a new opening hand.");
   });
 });
 

@@ -2,6 +2,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { GameEvent } from "../actions/types.js";
 import { getCardScript } from "../cards/registry.js";
 import { resolveEffect } from "../effects/resolve.js";
+import { mulliganPrompt, takeMulligan } from "../phases/mulligan.js";
 import { advance, type TurnPhase } from "../phases/turn.js";
 import { newCardInstance, type CardInstance, type ZoneRef } from "./card.js";
 import { allocateInstanceId, type InstanceId, type ServerId } from "./ids.js";
@@ -57,11 +58,10 @@ export interface GameSetup {
   corp: { identityCode: CardCode; deckCodes: CardCode[] };
   runner: { identityCode: CardCode; deckCodes: CardCode[] };
   /**
-   * Whether each player takes a mulligan on their opening hand (CR §1.6.6a).
-   * TEMPORARY: this bypasses the mulligan decision instead of using the
-   * prompt system, because the action/apply layer that resolves prompts
-   * (packages/engine/src/actions) doesn't exist until M3. Replace with a
-   * real pendingPrompt-driven mulligan once that lands.
+   * Each player's mulligan decided up front (CR §1.6.6), skipping the
+   * "mulligan" prompts so the game starts in the Corp's first turn. For
+   * tests, which mostly want to start there. Left out, as the app and the
+   * sim do, the Corp and then the Runner are asked.
    */
   mulligan?: { corp: boolean; runner: boolean };
 }
@@ -84,26 +84,7 @@ class InstanceAllocator {
   }
 }
 
-function dealOpeningHand(
-  deckIds: readonly InstanceId[],
-  mulligan: boolean,
-  rng: RngState
-): { hand: InstanceId[]; rest: InstanceId[]; rng: RngState } {
-  let order = deckIds;
-  let currentRng = rng;
-  if (mulligan) {
-    const reshuffled = shuffle(deckIds, currentRng);
-    order = reshuffled.result;
-    currentRng = reshuffled.state;
-  }
-  return {
-    hand: order.slice(0, STARTING_HAND_SIZE),
-    rest: order.slice(STARTING_HAND_SIZE),
-    rng: currentRng,
-  };
-}
-
-/** CR §1.6 setup: bank credits, shuffle decks, draw opening hands, optional mulligan, Corp goes first. */
+/** CR §1.6 setup: bank credits, shuffle decks, draw opening hands, mulligans, Corp goes first. */
 export function newGame(setup: GameSetup): GameState {
   const cards: Record<InstanceId, CardInstance> = {};
   const alloc = new InstanceAllocator(0, cards);
@@ -113,19 +94,17 @@ export function newGame(setup: GameSetup): GameState {
   const corpShuffle = shuffle(setup.corp.deckCodes, rng);
   rng = corpShuffle.state;
   const corpDeckIds = corpShuffle.result.map((code) => alloc.place(code, { kind: "rd" }));
-  const corpDeal = dealOpeningHand(corpDeckIds, setup.mulligan?.corp ?? false, rng);
-  rng = corpDeal.rng;
-  for (const id of corpDeal.hand) cards[id]!.zone = { kind: "hq" };
-  for (const id of corpDeal.rest) cards[id]!.zone = { kind: "rd" };
+  const corpHand = corpDeckIds.slice(0, STARTING_HAND_SIZE);
+  const corpRest = corpDeckIds.slice(STARTING_HAND_SIZE);
+  for (const id of corpHand) cards[id]!.zone = { kind: "hq" };
 
   const runnerIdentityId = alloc.place(setup.runner.identityCode, { kind: "identity", side: "runner" });
   const runnerShuffle = shuffle(setup.runner.deckCodes, rng);
   rng = runnerShuffle.state;
   const runnerDeckIds = runnerShuffle.result.map((code) => alloc.place(code, { kind: "stack" }));
-  const runnerDeal = dealOpeningHand(runnerDeckIds, setup.mulligan?.runner ?? false, rng);
-  rng = runnerDeal.rng;
-  for (const id of runnerDeal.hand) cards[id]!.zone = { kind: "grip" };
-  for (const id of runnerDeal.rest) cards[id]!.zone = { kind: "stack" };
+  const runnerHand = runnerDeckIds.slice(0, STARTING_HAND_SIZE);
+  const runnerRest = runnerDeckIds.slice(STARTING_HAND_SIZE);
+  for (const id of runnerHand) cards[id]!.zone = { kind: "grip" };
 
   const runnerIdentityDef = getCard(setup.runner.identityCode);
   const runnerBaseLink =
@@ -146,8 +125,8 @@ export function newGame(setup: GameSetup): GameState {
     agendaPoints: 0,
     handSizeModifier: 0,
     badPublicity: 0,
-    hq: corpDeal.hand,
-    rd: corpDeal.rest,
+    hq: corpHand,
+    rd: corpRest,
     archivesFaceUp: [],
     archivesFaceDown: [],
     scoreArea: [],
@@ -171,8 +150,8 @@ export function newGame(setup: GameSetup): GameState {
     // of the four System Gateway Runner identities do.
     memoryUnits: { available: BASE_MEMORY_UNITS, used: 0 },
     link: runnerBaseLink,
-    stack: runnerDeal.rest,
-    grip: runnerDeal.hand,
+    stack: runnerRest,
+    grip: runnerHand,
     heap: [],
     scoreArea: [],
     rig: { programs: [], hardware: [], resources: [] },
@@ -205,11 +184,22 @@ export function newGame(setup: GameSetup): GameState {
   const runnerOnInstall = getCardScript(setup.runner.identityCode)?.onInstall;
   if (runnerOnInstall) initial = resolveEffect(initial, runnerOnInstall, { selfId: runnerIdentityId }).state;
 
+  // CR §1.6.6: the Corp, then the Runner, may take a mulligan. Unless the
+  // setup decided them already, the Corp is asked first.
+  if (setup.mulligan) {
+    if (setup.mulligan.corp) initial = takeMulligan(initial, "corp");
+    if (setup.mulligan.runner) initial = takeMulligan(initial, "runner");
+  } else {
+    initial = { ...initial, pendingPrompt: mulliganPrompt("corp") };
+  }
+
   // CR §5.6.1: the Corp's draw phase (gain clicks, mandatory draw) happens
   // automatically before the action phase — run the system phases forward
   // so a freshly-dealt game already has 3 clicks and its first card drawn.
   // `advance()` pauses after each step with events (for triggers, which a
   // new game doesn't fire), so keep going until it stops making progress.
+  // A pending mulligan prompt stops it before the Corp's turn begins;
+  // answering the Runner's runs it then.
   for (let i = 0; i < 100; i++) {
     const advanced = advance(initial);
     initial = advanced.state;

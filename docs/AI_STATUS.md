@@ -36,6 +36,8 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 
 ## How the bots play
 
+**Mulligan** (`policy/mulligan.ts`, both sides, every difficulty): the Corp redraws a hand with no ice and no economy, the Runner one with no icebreaker and no economy; otherwise they keep. An economy card is any non-ice, non-agenda card whose script gives its player credits.
+
 **Runner** (`policy/runner.ts`):
 
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).

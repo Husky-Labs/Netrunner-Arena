@@ -270,7 +270,10 @@ function computeAiSteps(
  * `after`, and `logLength` is the log's length once `after` is showing.
  */
 function turnStartPin(before: GameState, after: GameState, humanSide: Side, botRngs: BotRngs, logLength: number): Partial<GameStore> {
-  if (after.turn.turnNumber === before.turn.turnNumber || after.turn.activePlayer !== humanSide) return {};
+  // The Corp's first turn begins when the last mulligan is answered, with no new turn number.
+  const mulligansEnded = before.pendingPrompt?.kind === "mulligan" && after.pendingPrompt?.kind !== "mulligan";
+  const turnBegan = after.turn.turnNumber !== before.turn.turnNumber || mulligansEnded;
+  if (!turnBegan || after.turn.activePlayer !== humanSide) return {};
   return { turnStartSnapshot: serialize(after), turnStartBotRngs: botRngs, logLengthAtSnapshot: logLength };
 }
 

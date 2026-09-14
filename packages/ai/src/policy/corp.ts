@@ -3,6 +3,7 @@ import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js"
 import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
+import { mulliganAction } from "./mulligan.js";
 import {
   apply,
   getCardScript,
@@ -203,6 +204,8 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
 }
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
+  const mulligan = mulliganAction(state, "corp", actions);
+  if (mulligan) return { action: mulligan, botRng };
   // The window after the last click (CR §5.6.2a): score what can be scored, then pass.
   if (actions.some((a) => a.type === "pass")) {
     return { action: actions.find((a) => a.type === "score") ?? actions.find((a) => a.type === "pass")!, botRng };

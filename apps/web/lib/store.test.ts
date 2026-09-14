@@ -1,9 +1,22 @@
-import { serialize } from "@netrunner/engine";
+import { serialize, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canRewind, useGameStore } from "./store";
 
 const store = () => useGameStore.getState();
 const snapshot = () => serialize(store().gameState!);
+
+/** Keeps the human's opening hand, when they're being asked. */
+function keepHand(): void {
+  if (store().gameState?.pendingPrompt?.kind === "mulligan") store().requestAction({ type: "resolve-prompt", optionId: "keep" });
+}
+
+/** Starts a game and plays through both mulligans (the human keeps) to the human's first turn. */
+function startGame(side: Side, seed: number): void {
+  store().startGame(side, "easy", seed);
+  store().skipAiPlayback();
+  keepHand();
+  store().skipAiPlayback();
+}
 
 /** Spends the human's clicks, then answers whatever the end of the turn asks (a discard down to hand size) until the AI has moves to play. */
 function endHumanTurn(): void {
@@ -37,9 +50,36 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("mulligans", () => {
+  it("asks the human first as Corp, logs the AI's answer, and starts the Corp's turn", () => {
+    store().startGame("corp", "easy", 8008);
+    expect(store().pendingAiSteps).toEqual([]);
+    expect(store().legalHumanActions()).toEqual([
+      { type: "resolve-prompt", optionId: "keep" },
+      { type: "resolve-prompt", optionId: "mulligan" },
+    ]);
+
+    keepHand();
+    store().skipAiPlayback();
+
+    const kinds = store().log.map((entry) => `${entry.event.kind}:${String(entry.event.side)}`);
+    expect(kinds.slice(0, 2)).toEqual(["hand-kept:corp", expect.stringMatching(/^(hand-kept|mulligan-taken):runner$/)]);
+    expect(store().gameState!.turn).toMatchObject({ activePlayer: "corp", turnNumber: 1, phase: "corp-action" });
+    expect(store().turnStartSnapshot).toBe(snapshot());
+  });
+
+  it("lets the AI Corp answer first when the human is the Runner", () => {
+    store().startGame("runner", "easy", 8008);
+    expect(store().pendingAiSteps).toHaveLength(1);
+    store().skipAiPlayback();
+    expect(store().gameState!.pendingPrompt).toMatchObject({ player: "runner", kind: "mulligan" });
+    expect(store().log.map((entry) => entry.event.side)).toEqual(["corp"]);
+  });
+});
+
 describe("rewindToTurnStart", () => {
   it("rewinds to the human's own turn while the AI's turn is playing back (Corp seat)", () => {
-    store().startGame("corp", "easy", 8008);
+    startGame("corp", 8008);
     const turnStart = snapshot();
     endHumanTurn();
     vi.advanceTimersByTime(700);
@@ -53,8 +93,7 @@ describe("rewindToTurnStart", () => {
   });
 
   it("rewinds to the human's own turn while the AI's turn is playing back (Runner seat)", () => {
-    store().startGame("runner", "easy", 8008);
-    store().skipAiPlayback();
+    startGame("runner", 8008);
     const turnStart = snapshot();
     endHumanTurn();
     vi.advanceTimersByTime(700);
@@ -68,12 +107,12 @@ describe("rewindToTurnStart", () => {
   });
 
   it("plays the AI's reply the same way again after a rewind", () => {
-    store().startGame("corp", "easy", 8008);
+    startGame("corp", 8008);
     endHumanTurn();
     store().skipAiPlayback();
     const firstTime = snapshot();
 
-    store().startGame("corp", "easy", 8008);
+    startGame("corp", 8008);
     endHumanTurn();
     vi.advanceTimersByTime(700);
     store().rewindToTurnStart();
@@ -83,17 +122,20 @@ describe("rewindToTurnStart", () => {
     expect(snapshot()).toBe(firstTime);
   });
 
-  it("restarts the AI's first turn when rewound before the human has had one", () => {
-    store().startGame("runner", "easy", 8008);
-    store().skipAiPlayback();
+  it("restarts the game when rewound before the human has had a turn", () => {
+    startGame("runner", 8008);
     const firstRunnerTurn = snapshot();
 
     store().startGame("runner", "easy", 8008);
+    store().skipAiPlayback();
+    keepHand();
     vi.advanceTimersByTime(700);
     store().rewindToTurnStart();
 
     expect(store().gameState!.turn.turnNumber).toBe(1);
     expect(store().pendingAiSteps.length).toBeGreaterThan(0);
+    store().skipAiPlayback();
+    keepHand();
     store().skipAiPlayback();
     expect(snapshot()).toBe(firstRunnerTurn);
   });

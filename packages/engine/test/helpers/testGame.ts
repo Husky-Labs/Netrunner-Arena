@@ -25,9 +25,11 @@ function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
   return deck;
 }
 
+/** Both players keep their opening hands without being asked, so a test game starts in the Corp's first turn. Delete `mulligan` from the result to get the mulligan prompts. */
 export function testSetup(overrides: Partial<GameSetup> = {}, deckSize = 40): GameSetup {
   return {
     seed: 1,
+    mulligan: { corp: false, runner: false },
     corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_NON_IDENTITY_CODES, deckSize) },
     runner: {
       identityCode: RUNNER_IDENTITY,

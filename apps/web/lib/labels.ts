@@ -280,6 +280,7 @@ export function describeAction(view: PlayerView, action: Action): string {
       // In Movement, `approachIndex` is still the ice just passed; anything inside it is still ahead.
       return view.run && view.run.approachIndex > 0 ? "Continue to the next ice" : "Continue to the server";
     case "resolve-prompt": {
+      if (view.pendingPrompt?.kind === "mulligan") return action.optionId === "mulligan" ? "Mulligan" : "Keep hand";
       if (action.optionId === "trash") {
         const cost = accessedTrashCost(view);
         return cost !== null ? `Pay ${cost}c to trash` : "Pay to trash";
@@ -314,6 +315,15 @@ export function describeAction(view: PlayerView, action: Action): string {
 /** The heading over your turn's buttons. After the last click the turn waits only while an agenda can be scored. */
 export function turnControlsHeading(actions: readonly Action[]): string {
   return actions.some((a) => a.type === "pass") ? "Score an agenda or end your turn" : "Choose an action";
+}
+
+/** The mulligan prompt's heading and what taking one does, for the player deciding (CR §1.6.6). */
+export function mulliganPromptText(side: Side): { heading: string; detail: string } {
+  const deck = side === "corp" ? "R&D" : "your stack";
+  return {
+    heading: "Your opening hand",
+    detail: `Keep it, or take a mulligan: shuffle it into ${deck} and draw 5 new cards. You must keep the new hand.`,
+  };
 }
 
 /**
@@ -430,6 +440,10 @@ export function describeEvent(view: PlayerView, event: GameEvent): string {
       return `Damage trashed ${title ?? "a card"} from the grip`;
     case "flatlined":
       return "Runner flatlined";
+    case "hand-kept":
+      return `The ${sideLabel(event.side)} kept their opening hand.`;
+    case "mulligan-taken":
+      return `The ${sideLabel(event.side)} took a mulligan and drew a new opening hand.`;
     case "chose": {
       const source = title ? ` (${title})` : "";
       return `${sideLabel(event.side)} chose: ${String(event.label)}${source}`;

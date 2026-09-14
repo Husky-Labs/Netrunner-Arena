@@ -17,6 +17,7 @@ export * from "./util/rng.js";
 export * from "./phases/turn.js";
 export * from "./phases/run.js";
 export * from "./phases/breach.js";
+export * from "./phases/mulligan.js";
 export * from "./effects/types.js";
 export * from "./effects/resolve.js";
 export * from "./effects/triggers.js";

@@ -14,6 +14,7 @@ import {
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
 import { WEIGHTS } from "../eval.js";
+import { mulliganAction } from "./mulligan.js";
 
 /**
  * Runner policy (spec §9.3): one explicit hard gate on top of the generic
@@ -182,6 +183,8 @@ export function chooseRunnerAction(
   difficulty: Difficulty,
   botRng: RngState
 ): { action: Action; botRng: RngState } {
+  const mulligan = mulliganAction(state, "runner", actions);
+  if (mulligan) return { action: mulligan, botRng };
   const gripSize = view(state, "runner").runner.grip.length;
 
   const safeActions = actions.filter((a) => {
