@@ -155,13 +155,19 @@ export default function Page() {
   // happened after a run ended, shoving the whole table up by the hand's
   // hidden height with no way for the player to scroll it back.
   //
+  // `grid-cols-[minmax(0,1fr)]`, not the implicit `auto` column: that one is
+  // at least as wide as its widest row's content, and the server row's cards
+  // are sized from the row's own width. A window narrowed after the cards had
+  // grown kept the column (and the top band's buttons and the rightmost
+  // servers) past its right edge.
+  //
   // When the game ends the table stays: the last run's outcome plays out,
   // then the result comes up over it, and it can be put aside to look over
   // the final board and the history.
   return (
     <main
       ref={tableRef}
-      className="table-bg relative grid h-dvh w-full overflow-clip"
+      className="table-bg relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] overflow-clip"
       style={
         {
           ...tableCssVars(metrics),
@@ -173,10 +179,11 @@ export default function Page() {
           above the selected card's menu, and its empty middle used to swallow
           clicks on that menu's Close button. */}
       <div className="pointer-events-none relative z-[25] row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
-        <div className="pointer-events-auto">
+        {/* On a narrow window the readout gives way (`min-w-0`: its name truncates, then its tiles run under the buttons) and the buttons never do, so History and ⚙ stay on screen. */}
+        <div className="pointer-events-auto min-w-0">
           <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
         </div>
-        <div className="pointer-events-auto flex items-start gap-3">
+        <div className="pointer-events-auto flex flex-shrink-0 items-start gap-3">
           {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}

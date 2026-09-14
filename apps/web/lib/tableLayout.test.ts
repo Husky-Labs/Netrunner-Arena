@@ -13,6 +13,17 @@ import {
   rigSize,
   serverRowSize,
   tableMetrics,
+  BOARD_CARD_MIN,
+  HAND_SLOT_MIN_CARDS,
+  HAND_WIDTH_SHARE,
+  READOUT_MIN_SCALE,
+  TABLE_MENU_WIDTH,
+  bottomBandReadoutRoom,
+  compactPilesWidth,
+  fitReadoutScale,
+  overflowsAtMin,
+  readoutWidth,
+  topBandReadoutRoom,
 } from "./tableLayout";
 
 describe("largestFitting", () => {
@@ -111,6 +122,109 @@ describe("readoutMetrics", () => {
     expect(r.subtitle).toBeGreaterThanOrEqual(11);
     // The column of name, tiles and score line then outgrows the portrait, and the height follows it.
     expect(r.height).toBeGreaterThan(r.portrait + r.badgeOverhang);
+  });
+});
+
+describe("narrow windows", () => {
+  // A 1024 laptop, half of a 1920 screen (roughly), a portrait tablet, a phone.
+  const NARROW = [[1024, 768], [900, 900], [768, 1024]] as const;
+  const PHONE = [400, 844] as const;
+
+  it("estimates a readout no wider than its design's maximum", () => {
+    const r = readoutMetrics(1);
+    expect(readoutWidth(r)).toBeLessThanOrEqual(r.maxWidth);
+    expect(readoutWidth(readoutMetrics(0.6))).toBeLessThan(readoutWidth(r));
+  });
+
+  it("picks the largest readout scale that fits, and stops at the minimum", () => {
+    expect(fitReadoutScale(1, 10_000)).toBe(1);
+    const scale = fitReadoutScale(1, 350);
+    expect(readoutWidth(readoutMetrics(scale))).toBeLessThanOrEqual(350);
+    expect(readoutWidth(readoutMetrics(scale + 0.01))).toBeGreaterThan(350);
+    expect(fitReadoutScale(1, 0)).toBe(READOUT_MIN_SCALE);
+  });
+
+  it("changes nothing on a 1024px-wide laptop", () => {
+    for (const h of [720, 768, 900]) {
+      const laptop = tableMetrics(1024, h);
+      const wide = tableMetrics(2560, h);
+      expect(laptop.readout, `1024×${h}`).toEqual(wide.readout);
+      expect(laptop.opponentReadout, `1024×${h}`).toEqual(wide.opponentReadout);
+      expect(laptop.handCardWidth, `1024×${h}`).toBe(wide.handCardWidth);
+    }
+  });
+
+  it("keeps the opponent's readout clear of the piles, History and ⚙ down to 768px wide", () => {
+    for (const [w, h] of NARROW) {
+      const m = tableMetrics(w, h);
+      // px-3 either side, gap-3 before the cluster and inside it.
+      const menuLeft = w - 12 - TABLE_MENU_WIDTH;
+      const readoutRight = 12 + readoutWidth(m.opponentReadout);
+      expect(readoutRight + 12 + compactPilesWidth(m.pileWidth) + 12, `${w}×${h}`).toBeLessThanOrEqual(menuLeft);
+      expect(readoutWidth(m.opponentReadout)).toBeLessThanOrEqual(topBandReadoutRoom(w, m.pileWidth));
+    }
+  });
+
+  it("leaves the hand room for five cards between your readout and the controls down to 768px wide", () => {
+    for (const [w, h] of NARROW) {
+      const m = tableMetrics(w, h);
+      const handSlot = w - 12 - readoutWidth(m.readout) - 12 - (m.controlsWidth + 24);
+      expect(handSlot, `${w}×${h}`).toBeGreaterThanOrEqual(HAND_SLOT_MIN_CARDS * m.handCardWidth);
+      expect(readoutWidth(m.readout)).toBeLessThanOrEqual(bottomBandReadoutRoom(w, m.controlsWidth, m.handCardWidth));
+    }
+  });
+
+  it("caps a hand card at a fifth of the width, above its minimum", () => {
+    expect(tableMetrics(768, 1024).handCardWidth).toBe(Math.round(768 * HAND_WIDTH_SHARE));
+    expect(tableMetrics(...PHONE).handCardWidth).toBe(96);
+  });
+
+  it("shrinks readouts no further than the minimum scale on a phone", () => {
+    const m = tableMetrics(...PHONE);
+    expect(m.readout).toEqual(readoutMetrics(READOUT_MIN_SCALE));
+    expect(m.opponentReadout).toEqual(readoutMetrics(READOUT_MIN_SCALE));
+    expect(m.topBandHeight).toBeGreaterThan(m.opponentReadout.height);
+    expect(m.bottomBandHeight).toBeGreaterThan(m.readout.height);
+  });
+
+  // Six servers, as in the playtest that found this: three remotes with a root card and ice, then HQ, R&D and Archives.
+  const sixServers = [
+    { uprightCount: 1, iceCount: 1 },
+    { uprightCount: 1, iceCount: 2 },
+    { uprightCount: 1, iceCount: 0 },
+    { uprightCount: 1, iceCount: 2 },
+    { uprightCount: 1, iceCount: 1 },
+    { uprightCount: 1, iceCount: 0 },
+  ];
+  const servers = (cardWidth: number) => serverRowSize(sixServers, cardWidth, true);
+  // The Corp's half at the top has `px-3`; during a run the row also pads left by the stage, `min(50%, 600px) + 1.5rem`.
+  const halfBox = (w: number) => ({ width: w - 24, height: 300 });
+  const besideStage = (w: number) => ({ width: w - 24 - (Math.min((w - 24) / 2, 600) + 24), height: 300 });
+
+  it("fits six servers without scrolling down to 768px wide, and scrolls them on a phone", () => {
+    for (const [w] of NARROW) {
+      expect(overflowsAtMin(servers, halfBox(w), BOARD_CARD_MIN), `${w}`).toBe(false);
+      expect(fitCardWidth(servers, halfBox(w), BOARD_CARD_MIN, 200)).toBeGreaterThan(BOARD_CARD_MIN);
+    }
+    expect(overflowsAtMin(servers, halfBox(PHONE[0]), BOARD_CARD_MIN)).toBe(true);
+  });
+
+  it("scrolls six servers beside the run stage below 1024px wide", () => {
+    expect(overflowsAtMin(servers, besideStage(1024), BOARD_CARD_MIN)).toBe(false);
+    expect(overflowsAtMin(servers, besideStage(900), BOARD_CARD_MIN)).toBe(true);
+    expect(overflowsAtMin(servers, besideStage(768), BOARD_CARD_MIN)).toBe(true);
+  });
+
+  it("scrolls a Runner's rig on a phone, beside the controls column", () => {
+    const m = tableMetrics(...PHONE);
+    const ownHalf = { width: PHONE[0] - 12 - (m.controlsWidth + 24), height: 200 };
+    const rig = (cardWidth: number) => rigSize({ programs: 2, hardware: 1, resources: 2 }, cardWidth);
+    expect(overflowsAtMin(rig, ownHalf, BOARD_CARD_MIN)).toBe(true);
+    expect(overflowsAtMin(rig, { width: 768 - 12 - (tableMetrics(768, 1024).controlsWidth + 24), height: 200 }, BOARD_CARD_MIN)).toBe(false);
+  });
+
+  it("never scrolls before the row is measured", () => {
+    expect(overflowsAtMin(servers, { width: 0, height: 0 }, BOARD_CARD_MIN)).toBe(false);
   });
 });
 
