@@ -72,7 +72,7 @@ export function TableMenu({
             <div className="fixed inset-0 z-[70]" aria-hidden onClick={() => setOpen(false)} />
             <div className="absolute right-0 top-10 z-[71] flex w-56 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
               <span className="px-3 py-1.5 text-[11px] text-[#9aa3b8]">{caption}</span>
-              {item("Rewind to start of turn", onRewind)}
+              {item("Rewind to start of your turn", onRewind)}
               {item("Quit to home", onQuit)}
             </div>
           </>
