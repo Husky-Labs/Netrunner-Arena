@@ -413,6 +413,88 @@ export function cardActionLabel(view: PlayerView, action: Action, credits: numbe
   }
 }
 
+type PromptAction = Extract<Action, { type: "resolve-prompt" }>;
+
+/**
+ * Where a card a prompt offers sits, so its option isn't named the same as
+ * the card itself on the table: `phrase` for the name ("in R&D"), `keyword`
+ * to tell whether a label already says it.
+ */
+function optionZone(view: PlayerView, cardId: InstanceId): { phrase: string; keyword: string } | null {
+  const zone = view.cards[cardId]?.zone;
+  if (!zone) return null;
+  switch (zone.kind) {
+    case "hq":
+      return { phrase: "in HQ", keyword: "HQ" };
+    case "rd":
+      return { phrase: "in R&D", keyword: "R&D" };
+    case "archives":
+      return { phrase: "in Archives", keyword: "Archives" };
+    case "grip":
+      return { phrase: `in ${view.viewer === "runner" ? "your" : "the Runner's"} grip`, keyword: "grip" };
+    case "stack":
+      return { phrase: `in ${view.viewer === "runner" ? "your" : "the Runner's"} stack`, keyword: "stack" };
+    case "heap":
+      return { phrase: `in ${view.viewer === "runner" ? "your" : "the Runner's"} heap`, keyword: "heap" };
+    case "server-ice":
+      return { phrase: `on ${serverLabel(zone.serverId)}`, keyword: serverLabel(zone.serverId) };
+    case "server-root":
+      return { phrase: `in ${serverLabel(zone.serverId)}`, keyword: serverLabel(zone.serverId) };
+    case "rig-program":
+    case "rig-hardware":
+    case "rig-resource":
+      return { phrase: "installed", keyword: "installed" };
+    case "corp-score":
+    case "runner-score":
+      return { phrase: "in a score area", keyword: "score" };
+    default:
+      return null;
+  }
+}
+
+/** One prompt option's accessible name, before duplicates are told apart. */
+function promptOptionLabel(view: PlayerView, action: PromptAction): string {
+  const text = describeAction(view, action);
+  const prompt = view.pendingPrompt;
+  if (prompt?.kind === "access-trash-decision" && prompt.source) {
+    const title = titleOf(view, prompt.source);
+    if (action.optionId === "trash" || action.optionId === "skip") return `${text} ${title}`;
+    if (action.optionId === "trash-via-carnivore") return `Trash ${title} with Carnivore (2 cards from your grip)`;
+  }
+  const cardId = action.optionId as InstanceId | null;
+  if (cardId === null || !view.cards[cardId]) return text;
+  const title = titleOf(view, cardId);
+  // A bare title ("Brân 1.0", "Tithe (Remote 1)") is also the card's own name on the table, and doesn't say it's a choice.
+  const named = text === title || text.startsWith(`${title} (`) ? `Choose ${text}` : text;
+  const zone = optionZone(view, cardId);
+  if (!zone || named.replace(title, "").includes(zone.keyword)) return named;
+  return `${named} (${zone.phrase})`;
+}
+
+/**
+ * The accessible names of a prompt's options, in `actions` order, each one
+ * distinct: "Choose Brân 1.0 (in R&D)", "Discard Sure Gamble (in your grip)",
+ * "Pay 2c to trash Nico Campaign". A card option says it's a choice and where
+ * the card is, so it never shares a name with the card on the table or in the
+ * hand; options that would still read the same (two copies of a card) are
+ * numbered in order: "(in R&D, 2 of 3)". Buttons keep `describeAction`'s
+ * shorter text on screen.
+ */
+export function promptOptionLabels(view: PlayerView, actions: readonly PromptAction[]): string[] {
+  const labels = actions.map((action) => promptOptionLabel(view, action));
+  const totals = new Map<string, number>();
+  for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    const total = totals.get(label) ?? 1;
+    if (total === 1) return label;
+    const nth = (seen.get(label) ?? 0) + 1;
+    seen.set(label, nth);
+    const count = `${nth} of ${total}`;
+    return label.endsWith(")") ? `${label.slice(0, -1)}, ${count})` : `${label} (${count})`;
+  });
+}
+
 /**
  * A break or boost button inside a breaker's own row in the run panel, where
  * the breaker's name is already shown ("+1 strength · 1c", "Break 1

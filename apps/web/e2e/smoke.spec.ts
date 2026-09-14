@@ -80,7 +80,7 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.getByRole("button", { name: "Close" }).click();
 
   // Board update: HQ (the Corp's hand) is still rendered as face-down cards to the Runner.
-  await expect(page.getByRole("button", { name: "Face-down card" }).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "Corp's hand" })).toBeVisible();
 });
 
 test("a selected card's menu closes from its Close button", async ({ page }) => {

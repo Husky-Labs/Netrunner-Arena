@@ -2,6 +2,7 @@
 
 import type { PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useEffect } from "react";
 import type { LogEntry } from "../lib/store";
 import { LogPanel } from "./LogPanel";
 
@@ -10,10 +11,23 @@ import { LogPanel } from "./LogPanel";
  * this session shipped earlier — per the redesign, the board itself should
  * carry most of the information a player needs moment-to-moment (position,
  * animation, highlighting), with the full event-by-event history available
- * on demand instead of always competing for screen space.
+ * on demand instead of always competing for screen space. Closes on Escape,
+ * Close, or a click beside it.
  */
 export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; log: LogEntry[]; open: boolean; onClose: () => void }) {
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    // Caught on the way down and stopped: the drawer covers the table, so Escape closes it and not a card menu or run result underneath.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, onClose]);
 
   return (
     <AnimatePresence>

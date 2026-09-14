@@ -3,6 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Counters, InstanceId, RedactedCard } from "@netrunner/engine";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { cardTokens, type TokenKind } from "../lib/tokens";
 import { CardText } from "./CardText";
@@ -39,7 +40,8 @@ interface CardViewProps {
   /** Whether hovering/focusing this card shows it in `HoverZoom`. Off for cards that are already shown large. */
   zoomable?: boolean;
   className?: string;
-  onClick?: () => void;
+  /** Makes the card a button. Without it the card is an image, and not a tab stop. */
+  onClick?: (() => void) | undefined;
   selected?: boolean;
   /** Briefly pulses the border — this card is what the just-revealed log/AI step was about. */
   highlighted?: boolean;
@@ -47,8 +49,16 @@ interface CardViewProps {
   legal?: boolean;
   /** A short note across the bottom of the card, e.g. what's hosted on it ("+ Botulus") or what it's hosted on ("on Diviner"). Also read out as part of its name. */
   badge?: string | null;
-  /** Replaces the card's own accessible name, for a card that stands for something else: a pile's top card, which opens the pile. */
-  ariaLabel?: string;
+  /** Replaces the card's own accessible name, for a card that stands for something else: a pile's top card, which opens the pile, or a prompt option ("Choose Hedge Fund (in Archives)"). */
+  ariaLabel?: string | undefined;
+}
+
+/** What a card hidden from the viewer is called: where it is is all there is to say. */
+function hiddenCardTitle(card: RedactedCard): string {
+  const zone = card.zone;
+  if (zone.kind === "server-ice") return `Unrezzed ice on ${serverLabel(zone.serverId)}`;
+  if (zone.kind === "server-root") return `Face-down card in ${serverLabel(zone.serverId)}`;
+  return "Face-down card";
 }
 
 /** Glyph and colors per token kind. The glyph means a token is never told apart by color alone. `︎` keeps ☣ and ⚡ as text rather than color emoji. */
@@ -99,10 +109,12 @@ function clearHover(id: InstanceId) {
  * redaction) always renders as a plain card back — never a broken image
  * request for something the viewer isn't allowed to know about.
  *
- * Always a `<button>`, even when there's nothing to click: non-clickable
- * cards use `aria-disabled` rather than `disabled`, because browsers don't
- * reliably deliver mouse events to disabled buttons, and hover is how every
- * face-up card opens `HoverZoom`.
+ * A card with `onClick` is a `<button>`, and a tab stop whose focus opens
+ * `HoverZoom` like hovering does. Any other card is an image
+ * (`role="img"`), not focusable: a button that does nothing is noise to a
+ * keyboard or screen-reader player. Hovering a face-up one still zooms it.
+ * The clickable button carries `data-card-id`, so `ActionMenu` can hand focus
+ * back to the card that opened it.
  */
 export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge, ariaLabel }: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
@@ -144,7 +156,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
   let face: ReactNode;
   let title: string;
   if (isFaceDown) {
-    title = "Face-down card";
+    title = hiddenCardTitle(card);
     face = (
       <div className="flex h-full w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[8px] tracking-widest text-[#7a8296]">
         NETRUNNER
@@ -184,7 +196,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
     );
   }
   // Tokens are part of what the card is right now, so they're in its name ("Nico Campaign, 6 credits").
-  const label = [title, ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  const label = ariaLabel ?? [title, ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
 
   // On a sideways card these sit on the unrotated wrapper so they stay readable.
   const badges = (
@@ -204,20 +216,24 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
     </>
   );
 
-  const button = (
+  const button = onClick ? (
     <button
       type="button"
       className={`${base} bg-panel`}
       onClick={handleClick}
-      aria-disabled={onClick ? undefined : true}
-      tabIndex={onClick ? undefined : -1}
-      aria-label={ariaLabel ?? label}
+      aria-label={label}
+      data-card-id={card.id}
       data-table-card-id={rotated ? undefined : tableCardId}
       {...hoverHandlers}
     >
       {face}
       {!rotated && badges}
     </button>
+  ) : (
+    <div role="img" className={`${base} bg-panel`} aria-label={label} data-table-card-id={rotated ? undefined : tableCardId} {...hoverHandlers}>
+      {face}
+      {!rotated && badges}
+    </div>
   );
 
   if (!rotated) return button;

@@ -4,7 +4,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, Prompt, PlayerView } from "@netrunner/engine";
 import type { CSSProperties } from "react";
 import { cardPickerOptions, offTablePromptCardIds, promptCardIds } from "../lib/actionMatch";
-import { describeAction, describeEvent, mulliganPromptText } from "../lib/labels";
+import { describeAction, describeEvent, mulliganPromptText, promptOptionLabels } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardPicker } from "./CardPicker";
 import { CardView } from "./CardView";
@@ -39,10 +39,12 @@ function choose(action: PromptAction) {
  * there and clicking one chooses it; the buttons here are the same choices.
  * Face-up cards with nowhere on the table to glow (an icebreaker in the
  * stack, a card in Archives) are drawn in the bar itself, and hovering one
- * shows it large. The mulligan before turn 1 is the exception here: it's the
- * opening hand shown large in `MulliganPanel`. `"access-trash-decision"` is
- * the other — `page.tsx` routes that kind to `AccessPanel` instead, so it
- * never reaches this component.
+ * shows it large. The mulligan before turn 1 is one exception: it's the
+ * opening hand shown large in `MulliganPanel`. Every option, button or
+ * card, is named from `promptOptionLabels`, so none shares a name with a
+ * card on the table or another option. `"access-trash-decision"` is the
+ * other exception — `page.tsx` routes that kind to `AccessPanel` instead,
+ * so it never reaches this component.
  */
 export function PromptBar({ view, actions }: { view: PlayerView; actions: PromptAction[] }) {
   const prompt = view.pendingPrompt;
@@ -61,6 +63,8 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
   const cardActions = actions.filter((action) => action.optionId !== null && offTable.has(action.optionId as InstanceId));
   const buttonActions = actions.filter((action) => !cardActions.includes(action));
   const hint = clickable ? "Click a highlighted card, or choose below." : cardActions.length > 0 ? "Hover a card to read it, click to choose it." : null;
+  const names = promptOptionLabels(view, actions);
+  const nameOf = (action: PromptAction) => names[actions.indexOf(action)];
 
   return (
     <div className="fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
@@ -81,6 +85,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
                     className={`focus-ring rounded border px-2 py-1 text-xs ${
                       isDone ? "border-accent/60 text-accent hover:bg-accent/10" : "border-line bg-ink hover:border-accent"
                     }`}
+                    aria-label={nameOf(action)}
                     onClick={() => choose(action)}
                   >
                     {describeAction(view, action)}
@@ -94,7 +99,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
           // Sized with the window so a row of 8 still fits the bar.
           <div className="flex flex-wrap justify-center gap-2" style={{ "--card-w": "clamp(4rem, 8vw, 6rem)" } as CSSProperties}>
             {cardActions.map((action) => (
-              <CardView key={action.optionId} card={view.cards[action.optionId as InstanceId]!} onClick={() => choose(action)} />
+              <CardView key={action.optionId} card={view.cards[action.optionId as InstanceId]!} ariaLabel={nameOf(action)} onClick={() => choose(action)} />
             ))}
           </div>
         )}

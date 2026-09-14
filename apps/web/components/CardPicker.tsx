@@ -3,6 +3,7 @@
 import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
+import { promptOptionLabels } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -105,6 +106,8 @@ export function CardPicker({
 }) {
   const doneAction = actions.find((action) => action.optionId === "done") ?? null;
   const actionFor = (optionId: string) => actions.find((action) => action.optionId === optionId);
+  // "Choose Brân 1.0 (in R&D, 2 of 3)": copies in a search are otherwise all named alike, and like the card in HQ.
+  const names = promptOptionLabels(view, actions);
 
   return (
     <CardGridOverlay
@@ -126,7 +129,15 @@ export function CardPicker({
           const card = view.cards[option.id as InstanceId];
           const action = actionFor(option.id);
           if (!card || !action) return null;
-          return <CardView key={option.id} card={card} size="board" onClick={() => useGameStore.getState().requestAction(action)} />;
+          return (
+            <CardView
+              key={option.id}
+              card={card}
+              size="board"
+              ariaLabel={names[actions.indexOf(action)]}
+              onClick={() => useGameStore.getState().requestAction(action)}
+            />
+          );
         })}
       </CardGrid>
     </CardGridOverlay>

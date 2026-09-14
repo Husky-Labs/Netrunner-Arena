@@ -127,7 +127,8 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
                 selected={selectedCardId === id}
                 highlighted={highlightedCardIds.has(id)}
                 legal={legalCardIds.has(id)}
-                onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+                // As in `ServerTile`: a hidden card is only clickable when a prompt offers it.
+                onClick={card.code === null && !legalCardIds.has(id) ? undefined : () => onSelectCard(selectedCardId === id ? null : id)}
               />
             );
           })}
@@ -152,12 +153,20 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
 /**
  * The opponent's hand as face-down cards peeking in from the top edge of
  * the screen, the way Arena shows an opponent's hand. It replaces a
- * full-height row of card backs, and the count sits underneath.
+ * full-height row of card backs, and the count sits underneath. Nothing in it
+ * can be acted on, so it's one image named for the hand and its size, not a
+ * card each.
  */
 export function HandPeek({ view, side }: { view: PlayerView; side: Side }) {
   const ids = side === "corp" ? view.corp.hq : view.runner.grip;
+  const hand = side === "corp" ? "Corp's hand" : "Runner's grip";
   return (
-    <div className="flex flex-col items-center gap-0.5" style={{ "--card-w": "var(--peek-w, 40px)" } as CSSProperties}>
+    <div
+      role="img"
+      aria-label={`${hand}, ${ids.length} card${ids.length === 1 ? "" : "s"}`}
+      className="flex flex-col items-center gap-0.5"
+      style={{ "--card-w": "var(--peek-w, 40px)" } as CSSProperties}
+    >
       <div className="flex overflow-hidden" style={{ height: "calc(var(--peek-w, 40px) * 0.75)" }}>
         <div className="flex" style={{ transform: "translateY(calc(var(--peek-w, 40px) * -0.65))" }}>
           {ids.map((id, i) => {

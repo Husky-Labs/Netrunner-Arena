@@ -145,6 +145,10 @@ export default function Page() {
   // Each half picks its own card size to fit what's in it (see ServerRow/
   // RigArea); everything else is sized from the window by `tableMetrics`.
   //
+  // Each row is placed by `row-start-*`, since the page order is the Tab
+  // order rather than the rows': the top band, your hand, an open card menu,
+  // the turn controls, a prompt, and then the table.
+  //
   // `overflow-clip`, not `overflow-hidden`: the hand deliberately runs past
   // the bottom edge, and an `overflow: hidden` box is still a scroll
   // container that focus changes and scroll-into-view can scroll — which
@@ -168,7 +172,7 @@ export default function Page() {
       {/* Click-through except for its contents: the band spans the full width
           above the selected card's menu, and its empty middle used to swallow
           clicks on that menu's Close button. */}
-      <div className="pointer-events-none relative z-[25] flex items-start justify-between gap-3 px-3 pt-2">
+      <div className="pointer-events-none relative z-[25] row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
         <div className="pointer-events-auto">
           <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
         </div>
@@ -186,21 +190,7 @@ export default function Page() {
         <HandPeek view={humanView} side={opponentSide} />
       </div>
 
-      <section className={`relative min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
-        {humanSide === "runner" ? servers("down") : rig("down")}
-        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
-      </section>
-
-      <div className="midline mx-8" aria-hidden />
-
-      <section
-        className={`relative min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
-        style={{ paddingRight: controlsReserve }}
-      >
-        {humanSide === "runner" ? rig("up") : servers("up")}
-      </section>
-
-      <div className="relative z-[30] flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
+      <div className="relative z-[30] row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
         <div className="mb-3 flex-shrink-0">
           <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />
         </div>
@@ -220,29 +210,6 @@ export default function Page() {
         </div>
       </div>
 
-      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
-        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
-        {!gameOver && (
-          <TurnControls
-            view={humanView}
-            humanSide={humanSide}
-            isHumanTurn={isHumanTurn}
-            showPrompt={showPrompt}
-            showEncounter={showEncounter}
-            basicActions={basicActions}
-            canEndTurn={canEndTurn}
-          />
-        )}
-      </div>
-
-      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
-      <Toasts view={humanView} log={log} humanSide={humanSide} />
-      <AiReveal view={humanView} opponentSide={opponentSide} />
-      <RunResult view={humanView} />
-      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
-
-      <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
-
       {/* A selected card's contextual menu floats over the whole table,
           pinned to the top of the viewport with a capped height so it never
           reaches down to the hand, where a selected card rises from. The dim
@@ -250,7 +217,8 @@ export default function Page() {
           different card switches straight to its menu; only the panel itself
           is interactive. See ActionMenu's own comment for the placements that
           were tried and abandoned. The dim lifts while one of its buttons is
-          previewing its target, so the reticle's card shows at full brightness. */}
+          previewing its target, so the reticle's card shows at full brightness.
+          Right after the hand in the page, so Tab reaches it from a hand card. */}
       {menuOpen && selectedCardId && (
         <div
           className={`pointer-events-none fixed inset-0 z-20 flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
@@ -266,11 +234,49 @@ export default function Page() {
           </div>
         </div>
       )}
-      <TargetReticle />
+
+      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
+        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
+        {!gameOver && (
+          <TurnControls
+            view={humanView}
+            humanSide={humanSide}
+            isHumanTurn={isHumanTurn}
+            showPrompt={showPrompt}
+            showEncounter={showEncounter}
+            basicActions={basicActions}
+            canEndTurn={canEndTurn}
+          />
+        )}
+      </div>
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}
       {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge={showEncounter ? "right" : "left"} />}
+
+      <section className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
+        {/* Before the cards, so Tab reaches the run's controls first. */}
+        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
+        {humanSide === "runner" ? servers("down") : rig("down")}
+      </section>
+
+      <div className="midline row-start-3 mx-8" aria-hidden />
+
+      <section
+        className={`relative row-start-4 min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
+        style={{ paddingRight: controlsReserve }}
+      >
+        {humanSide === "runner" ? rig("up") : servers("up")}
+      </section>
+
+      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
+      <Toasts view={humanView} log={log} humanSide={humanSide} />
+      <AiReveal view={humanView} opponentSide={opponentSide} />
+      <RunResult view={humanView} />
+      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
+
+      <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <TargetReticle />
 
       {runConfirm && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">

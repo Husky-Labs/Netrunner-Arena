@@ -3,7 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { accessedTrashCost, describeAction, runnerCreditsLabel } from "../lib/labels";
+import { accessedTrashCost, describeAction, promptOptionLabels, runnerCreditsLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -17,12 +17,14 @@ import { CardView } from "./CardView";
  * prompt's own options (`packages/engine/src/actions/legal.ts`), so there's
  * nothing clickable underneath to cover.
  */
-export function AccessPanel({ view, actions }: { view: PlayerView; actions: Action[] }) {
+export function AccessPanel({ view, actions }: { view: PlayerView; actions: Extract<Action, { type: "resolve-prompt" }>[] }) {
   const reduceMotion = useReducedMotion();
   const prompt = view.pendingPrompt;
   const card = prompt?.source ? view.cards[prompt.source] : null;
   const def = card?.code ? getCard(card.code as CardCode) : null;
   const trashCost = accessedTrashCost(view);
+  // The buttons read "Pay 2c to trash" beside the card; their names say which card ("… Nico Campaign").
+  const names = promptOptionLabels(view, actions);
 
   return (
     <AnimatePresence>
@@ -57,6 +59,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Acti
                   key={i}
                   type="button"
                   className="focus-ring rounded border border-line bg-ink px-3 py-1.5 text-xs hover:border-accent"
+                  aria-label={names[i]}
                   onClick={() => useGameStore.getState().requestAction(action)}
                 >
                   {describeAction(view, action)}

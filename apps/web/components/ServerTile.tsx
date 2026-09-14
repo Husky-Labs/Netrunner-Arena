@@ -86,7 +86,8 @@ export function ServerTile({
         selected={selectedCardId === id}
         highlighted={highlightedCardIds.has(id)}
         legal={legalCardIds.has(id)}
-        onClick={() => onSelectCard(selectedCardId === id ? null : id)}
+        // A card hidden from you has nothing to show and nothing to do, unless a prompt lets you choose it.
+        onClick={card.code === null && !legalCardIds.has(id) ? undefined : () => onSelectCard(selectedCardId === id ? null : id)}
       />
     );
   };
