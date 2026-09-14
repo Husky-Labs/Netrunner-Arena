@@ -2,8 +2,9 @@
 
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, priceLabel } from "../lib/labels";
+import { armMenu, isStrayMenuClick, type MenuArming } from "../lib/menuArming";
 import { useGameStore } from "../lib/store";
 import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
@@ -71,6 +72,9 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * menu: below it, the hand fan (stacked above this overlay) covers it in a
  * short window, and over the table it would hide the ice a Trojan's place
  * highlights. Any other set of actions is a column of equal, smaller buttons.
+ * Buttons that take a game action ignore the pointer for a moment after it
+ * opens (see lib/menuArming.ts): a card's menu can open with one right under
+ * the pointer, and the second click of a double-click would press it.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -119,6 +123,23 @@ export function ActionMenu({
   // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
   useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
+  // Re-armed whenever the menu opens or switches to another card, before the browser can deliver another click.
+  const arming = useRef<MenuArming>(armMenu(Infinity));
+  useLayoutEffect(() => {
+    arming.current = armMenu(performance.now());
+  }, [cardId]);
+  /**
+   * Wraps the buttons that take a game action (each action, each place in the Install list), so the rest of the
+   * double-click that opened the menu can't press one. Buttons that only open or close part of the menu (Close,
+   * Install ▴) act at once: a stray click on them is harmless, and ignoring a deliberate one feels broken.
+   */
+  const guardAction =
+    (handler: (event: MouseEvent<HTMLButtonElement>) => void) =>
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (isStrayMenuClick(arming.current, event.detail, performance.now())) return;
+      handler(event);
+    };
+
   useEffect(() => {
     if (!listOpen) return;
     if (focusFirstPlace.current) listRef.current?.querySelector("button")?.focus();
@@ -159,11 +180,11 @@ export function ActionMenu({
         title,
         detail,
         ariaLabel: `${describeAction(view, action)}${credits === null ? "" : ` · ${priceLabel(credits)}`}`,
-        onClick: () => {
+        onClick: guardAction(() => {
           setTargetPreview(null);
           useGameStore.getState().requestAction(action);
           onClose();
-        },
+        }),
         ...previewHandlers(actionTarget(action)),
       },
     };
