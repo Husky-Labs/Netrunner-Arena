@@ -87,11 +87,18 @@ export function startBreach(state: GameState, serverId: ServerId): { state: Game
   return continueBreach(next, events);
 }
 
-function pickNextCandidate(state: GameState, breach: BreachState): { state: GameState; cardId: InstanceId } | null {
-  if (breach.rootQueue.length > 0) {
-    return { state, cardId: breach.rootQueue[0]! };
-  }
-  if (breach.deckAccessesRemaining <= 0) return null;
+/** The "access-order" option for the central's own cards: the next card of R&D, or a random card from HQ. Every other option is a card in the root, by instance id. */
+export const ACCESS_ORDER_DECK_OPTION = "deck";
+
+/** Whether this breach may still access a card from R&D or HQ: accesses left (CR §7.3.5's random access limit) and a card not yet accessed. */
+function hasDeckCandidate(state: GameState, breach: BreachState): boolean {
+  if (breach.deckAccessesRemaining <= 0) return false;
+  const pile = breach.serverId === "rd" ? state.corp.rd : breach.serverId === "hq" ? state.corp.hq : [];
+  return pile.some((id) => !breach.accessedFromDeck.includes(id));
+}
+
+function pickDeckCandidate(state: GameState, breach: BreachState): { state: GameState; cardId: InstanceId } | null {
+  if (!hasDeckCandidate(state, breach)) return null;
 
   if (breach.serverId === "rd") {
     // CR §11.5: R&D is accessed from the top down. A card accessed earlier
@@ -119,7 +126,14 @@ export function continueBreach(state: GameState, events: GameEvent[] = []): { st
     const breach = current.run?.breach;
     if (!breach) return { state: current, events: allEvents };
 
-    const candidate = pickNextCandidate(current, breach);
+    // CR §7.3.4: the Runner chooses which candidate to access next. Asked
+    // only while a root card and an R&D/HQ access are both left; otherwise
+    // root cards go in install order, then R&D top down or HQ at random.
+    if (breach.rootQueue.length > 0 && hasDeckCandidate(current, breach)) {
+      return { state: { ...current, pendingPrompt: accessOrderPrompt(breach) }, events: allEvents };
+    }
+
+    const candidate = breach.rootQueue.length > 0 ? { state: current, cardId: breach.rootQueue[0]! } : pickDeckCandidate(current, breach);
     if (!candidate) {
       // Breach complete (spec §6.5 / CR §11.5 step 7).
       current = { ...current, run: current.run ? { ...current.run, breach: null } : current.run };
@@ -127,23 +141,52 @@ export function continueBreach(state: GameState, events: GameEvent[] = []): { st
       return { state: current, events: allEvents };
     }
 
-    current = candidate.state;
-    const fromRoot = breach.rootQueue.includes(candidate.cardId);
-    const nextBreach: BreachState = fromRoot
-      ? { ...breach, rootQueue: breach.rootQueue.filter((id) => id !== candidate.cardId) }
-      : {
-          ...breach,
-          deckAccessesRemaining: breach.deckAccessesRemaining - 1,
-          accessedFromDeck: [...breach.accessedFromDeck, candidate.cardId],
-        };
-    current = { ...current, run: current.run ? { ...current.run, breach: nextBreach } : current.run };
-
-    const result = accessCard(current, candidate.cardId);
+    const result = accessCandidate(candidate.state, breach, candidate.cardId);
     current = result.state;
     allEvents.push(...result.events);
     if (current.pendingPrompt) return { state: current, events: allEvents };
   }
   throw new Error("continueBreach: exceeded iteration bound — likely an infinite loop");
+}
+
+/** Takes `cardId` off the breach's candidates, then accesses it. */
+function accessCandidate(state: GameState, breach: BreachState, cardId: InstanceId): { state: GameState; events: GameEvent[] } {
+  const nextBreach: BreachState = breach.rootQueue.includes(cardId)
+    ? { ...breach, rootQueue: breach.rootQueue.filter((id) => id !== cardId) }
+    : {
+        ...breach,
+        deckAccessesRemaining: breach.deckAccessesRemaining - 1,
+        accessedFromDeck: [...breach.accessedFromDeck, cardId],
+      };
+  return accessCard({ ...state, run: state.run ? { ...state.run, breach: nextBreach } : state.run }, cardId);
+}
+
+/** "Choose the next card to access": each card left in the root, or the central's next card. */
+function accessOrderPrompt(breach: BreachState): Prompt {
+  return {
+    player: "runner",
+    kind: "access-order",
+    options: [
+      // Never the root card's title: it may be unrezzed, and this is the Runner's prompt.
+      ...breach.rootQueue.map((id) => ({ id, label: "Access a card in the root" })),
+      { id: ACCESS_ORDER_DECK_OPTION, label: breach.serverId === "rd" ? "Access the top card of R&D" : "Access a random card from HQ" },
+    ],
+    min: 1,
+    max: 1,
+    source: null,
+    text: "Choose the next card to access",
+  };
+}
+
+/** The Runner's answer to an "access-order" prompt: access that root card, or the central's next card, then carry on with the breach. */
+export function resolveAccessOrder(state: GameState, optionId: string): { state: GameState; events: GameEvent[] } {
+  const next: GameState = { ...state, pendingPrompt: null };
+  const breach = next.run?.breach;
+  if (!breach) return { state: next, events: [] };
+  const candidate = optionId === ACCESS_ORDER_DECK_OPTION ? pickDeckCandidate(next, breach) : { state: next, cardId: optionId as InstanceId };
+  if (!candidate) return continueBreach(next);
+  const result = accessCandidate(candidate.state, breach, candidate.cardId);
+  return result.state.pendingPrompt ? result : continueBreach(result.state, result.events);
 }
 
 /** CR §11.6: reveal (incl. any "when accessed" trap effect), an optional mid-access ability (the basic trash ability), then a mandatory steal if it's an agenda. */

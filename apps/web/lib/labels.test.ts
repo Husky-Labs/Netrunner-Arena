@@ -234,6 +234,42 @@ describe("mulligan labels", () => {
   });
 });
 
+describe("access order labels", () => {
+  const VAULT = "c-vault" as InstanceId;
+  const HIDDEN = "c-hidden-root" as InstanceId;
+  const orderView = {
+    cards: {
+      [VAULT]: { id: VAULT, code: "30066", zone: { kind: "server-root", serverId: "hq" } },
+      [HIDDEN]: { id: HIDDEN, code: null, zone: { kind: "server-root", serverId: "hq" } },
+    },
+    pendingPrompt: {
+      player: "runner",
+      kind: "access-order",
+      options: [
+        { id: VAULT, label: "Access a card in the root" },
+        { id: HIDDEN, label: "Access a card in the root" },
+        { id: "deck", label: "Access a random card from HQ" },
+      ],
+      min: 1,
+      max: 1,
+      source: null,
+      text: "Choose the next card to access",
+    },
+  } as unknown as PlayerView;
+
+  it("names a root card the Runner can see, and the server it's in", () => {
+    expect(describeAction(orderView, { type: "resolve-prompt", optionId: VAULT })).toBe("Access Malapert Data Vault in the root of HQ");
+  });
+
+  it("doesn't name a root card the Runner can't see", () => {
+    expect(describeAction(orderView, { type: "resolve-prompt", optionId: HIDDEN })).toBe("Access a card in the root of HQ");
+  });
+
+  it("says which card of the central comes next", () => {
+    expect(describeAction(orderView, { type: "resolve-prompt", optionId: "deck" })).toBe("Access a random card from HQ");
+  });
+});
+
 describe("action labels", () => {
   it("spells out the credit instead of a raw token", () => {
     expect(describeAction({} as PlayerView, { type: "click-credit" })).toBe("Gain 1 credit");

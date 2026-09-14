@@ -1,6 +1,7 @@
 import type { Difficulty } from "@netrunner/ai";
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  ACCESS_ORDER_DECK_OPTION,
   evaluateCondition,
   getCardScript,
   isRemoteId,
@@ -289,6 +290,15 @@ export function describeAction(view: PlayerView, action: Action): string {
       if (action.optionId === "skip") return "Do not trash";
       if (action.optionId === null) return "Decline";
       const prompt = view.pendingPrompt;
+      if (prompt?.kind === "access-order") {
+        // The engine's label never names a root card, since it may be unrezzed; the viewer's own view says whether they can see it.
+        if (action.optionId === ACCESS_ORDER_DECK_OPTION) {
+          return (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId)?.label ?? "Access a card";
+        }
+        const zone = view.cards[action.optionId as InstanceId]?.zone;
+        const where = zone?.kind === "server-root" ? ` in the root of ${serverLabel(zone.serverId)}` : "";
+        return `Access ${titleOf(view, action.optionId as InstanceId)}${where}`;
+      }
       if (prompt?.kind === "discard-to-hand-size" || prompt?.kind === "carnivore-grip-cost") {
         const verb = prompt.kind === "discard-to-hand-size" ? "Discard" : "Trash";
         return `${verb} ${titleOf(view, action.optionId as InstanceId)}`;

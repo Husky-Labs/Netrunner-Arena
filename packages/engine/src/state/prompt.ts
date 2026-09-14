@@ -12,7 +12,8 @@ import type { Side } from "./side.js";
  * "carnivore-grip-cost" list card ids; "access-trash-decision" and
  * "mulligan" (`phases/mulligan.ts`) list option names; "effect-choice" and "choose-card" (and their "-subroutine"
  * variants, raised while an ice's subroutines are resolving) list
- * `{ id, label, effect }`.
+ * `{ id, label, effect }`; "access-order" lists `{ id, label }`, a root
+ * card's id or `ACCESS_ORDER_DECK_OPTION`.
  */
 export interface Prompt {
   player: Side;
