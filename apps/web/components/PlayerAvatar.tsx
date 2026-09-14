@@ -237,7 +237,15 @@ export function PlayerAvatar({
           onMouseEnter={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
           onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
         >
-          <div className={`h-full w-full overflow-hidden rounded-full border-[3px] ${style.ring} bg-panel shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}>
+          {/* Focusable, so the keyboard can read the identity's ability in the zoom as hovering does. Not the outer box: an image's contents are hidden from screen readers, and that holds the credit button. */}
+          <div
+            role="img"
+            aria-label={def ? `${def.title}, identity` : undefined}
+            tabIndex={def ? 0 : undefined}
+            onFocus={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
+            onBlur={() => useGameStore.getState().setHoveredCard(null)}
+            className={`focus-ring h-full w-full overflow-hidden rounded-full border-[3px] ${style.ring} bg-panel shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}
+          >
             {def && (
               // Zoomed past the title bar and into the art, which fills the card's upper half.
               <img

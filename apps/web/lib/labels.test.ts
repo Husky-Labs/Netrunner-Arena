@@ -7,6 +7,7 @@ import {
   describeEvent,
   installChoiceLabel,
   installMenuDetail,
+  promptOptionLabels,
   runnerCreditsLabel,
 } from "./labels";
 
@@ -199,6 +200,111 @@ describe("trash decision labels", () => {
     expect(describeAction(accessView("30037"), { type: "resolve-prompt", optionId: "trash-via-carnivore" })).toBe(
       "Trash with Carnivore (2 cards from your grip)"
     );
+  });
+});
+
+describe("prompt option names", () => {
+  const BRAN_HQ = "c-bran-hq" as InstanceId;
+  const BRAN_RD_1 = "c-bran-rd-1" as InstanceId;
+  const BRAN_RD_2 = "c-bran-rd-2" as InstanceId;
+  const HEDGE_RD = "c-hedge-rd" as InstanceId;
+  const SMARTWARE = "c-smartware" as InstanceId;
+  const GAMBLE_1 = "c-gamble-1" as InstanceId;
+  const GAMBLE_2 = "c-gamble-2" as InstanceId;
+  const NICO = "c-nico" as InstanceId;
+  const TITHE = "c-tithe" as InstanceId;
+
+  const cards = {
+    [BRAN_HQ]: { id: BRAN_HQ, code: "30039", zone: { kind: "hq" } },
+    [BRAN_RD_1]: { id: BRAN_RD_1, code: "30039", zone: { kind: "rd" } },
+    [BRAN_RD_2]: { id: BRAN_RD_2, code: "30039", zone: { kind: "rd" } },
+    [HEDGE_RD]: { id: HEDGE_RD, code: "30075", zone: { kind: "rd" } },
+    [SMARTWARE]: { id: SMARTWARE, code: "30033", zone: { kind: "rig-resource" } },
+    [GAMBLE_1]: { id: GAMBLE_1, code: "30030", zone: { kind: "grip" } },
+    [GAMBLE_2]: { id: GAMBLE_2, code: "30030", zone: { kind: "grip" } },
+    [NICO]: { id: NICO, code: "30037", zone: { kind: "server-root", serverId: "remote-0" } },
+    [TITHE]: { id: TITHE, code: "30073", zone: { kind: "server-ice", serverId: "remote-0" } },
+  };
+  /** What a card on the table or in the hand is named: its title (`CardView`). */
+  const tableNames = new Set(["Brân 1.0", "Hedge Fund", "Smartware Distributor", "Sure Gamble", "Nico Campaign", "Tithe"]);
+
+  function promptView(viewer: "corp" | "runner", prompt: Record<string, unknown>): PlayerView {
+    return { viewer, cards, corp: { servers: {} }, runner: { credits: 5 }, run: null, pendingPrompt: { player: viewer, min: 1, max: 1, source: null, ...prompt } } as unknown as PlayerView;
+  }
+  const choose = (...ids: string[]) => ids.map((optionId) => ({ type: "resolve-prompt", optionId }) as const);
+
+  function expectDistinct(labels: string[]) {
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const label of labels) expect(tableNames.has(label)).toBe(false);
+  }
+
+  it("names an R&D search's cards apart from the same card in HQ, and numbers copies", () => {
+    const view = promptView("corp", {
+      kind: "choose-card",
+      options: [
+        { id: BRAN_RD_1, label: "Brân 1.0" },
+        { id: HEDGE_RD, label: "Hedge Fund" },
+        { id: BRAN_RD_2, label: "Brân 1.0" },
+        { id: "done", label: "Done" },
+      ],
+    });
+    const labels = promptOptionLabels(view, choose(BRAN_RD_1, HEDGE_RD, BRAN_RD_2, "done"));
+    expect(labels).toEqual(["Choose Brân 1.0 (in R&D, 1 of 2)", "Choose Hedge Fund (in R&D)", "Choose Brân 1.0 (in R&D, 2 of 2)", "Done"]);
+    expectDistinct(labels);
+  });
+
+  it("says a card from HQ is in HQ, so it isn't named like the hand card itself", () => {
+    const view = promptView("corp", { kind: "choose-card", options: [{ id: BRAN_HQ, label: "Brân 1.0" }] });
+    expect(promptOptionLabels(view, choose(BRAN_HQ))).toEqual(["Choose Brân 1.0 (in HQ)"]);
+  });
+
+  it("names an installed card as a choice, not as the card", () => {
+    const view = promptView("runner", { kind: "choose-card", options: [{ id: SMARTWARE, label: "Smartware Distributor" }] });
+    expect(promptOptionLabels(view, choose(SMARTWARE))).toEqual(["Choose Smartware Distributor (installed)"]);
+  });
+
+  it("keeps a server the label already names instead of saying it twice", () => {
+    const view = promptView("corp", {
+      kind: "choose-card",
+      options: [
+        { id: TITHE, label: "Tithe" },
+        { id: NICO, label: "Nico Campaign" },
+      ],
+    });
+    const labels = promptOptionLabels(view, choose(TITHE, NICO));
+    expect(labels).toEqual(["Choose Tithe (Remote 1)", "Choose Nico Campaign (Remote 1)"]);
+    expectDistinct(labels);
+  });
+
+  it("tells two copies apart in a discard down to hand size", () => {
+    const view = promptView("runner", { kind: "discard-to-hand-size", options: [GAMBLE_1, GAMBLE_2] });
+    const labels = promptOptionLabels(view, choose(GAMBLE_1, GAMBLE_2));
+    expect(labels).toEqual(["Discard Sure Gamble (in your grip, 1 of 2)", "Discard Sure Gamble (in your grip, 2 of 2)"]);
+    expectDistinct(labels);
+  });
+
+  it("names the accessed card on each trash decision", () => {
+    const view = { ...promptView("runner", { kind: "access-trash-decision", options: ["trash", "skip", "trash-via-carnivore"], source: NICO }) } as PlayerView;
+    const labels = promptOptionLabels(view, choose("trash", "skip", "trash-via-carnivore"));
+    expect(labels).toEqual(["Pay 2c to trash Nico Campaign", "Do not trash Nico Campaign", "Trash Nico Campaign with Carnivore (2 cards from your grip)"]);
+    expectDistinct(labels);
+  });
+
+  it("leaves options that aren't cards as they are, numbering any that repeat", () => {
+    const view = promptView("runner", {
+      kind: "effect-choice",
+      options: [
+        { id: "a", label: "Gain 2 credits" },
+        { id: "b", label: "Draw 1 card" },
+        { id: "c", label: "Gain 2 credits" },
+      ],
+    });
+    expect(promptOptionLabels(view, [...choose("a", "b", "c"), { type: "resolve-prompt", optionId: null }])).toEqual([
+      "Gain 2 credits (1 of 2)",
+      "Draw 1 card",
+      "Gain 2 credits (2 of 2)",
+      "Decline",
+    ]);
   });
 });
 

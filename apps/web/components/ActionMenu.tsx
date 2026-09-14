@@ -67,7 +67,7 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * install with several places to go is one big Install button whose list of
  * places opens just above it, over the card, which stays in view but dimmed;
  * picking one installs it, and Escape or a click anywhere else closes the
- * list. It stays inside the
+ * list; with the list closed, Escape closes the menu. It stays inside the
  * menu: below it, the hand fan (stacked above this overlay) covers it in a
  * short window, and over the table it would hide the ice a Trojan's place
  * highlights. Any other set of actions is a column of equal, smaller buttons.
@@ -123,16 +123,28 @@ export function ActionMenu({
     if (!listOpen) return;
     if (focusFirstPlace.current) listRef.current?.querySelector("button")?.focus();
     focusFirstPlace.current = false;
+  }, [listOpen]);
+
+  // Escape closes one layer: the Install list when it's open, otherwise the menu, handing focus back to the card
+  // that opened it. Heard at `document` and stopped there, so a run result underneath (listening on `window`)
+  // waits for the next Escape, while an overlay that catches Escape on its way down (the History drawer) goes first.
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      setListOpenFor(null);
-      setTargetPreview(null);
-      // The footer's own button, not the first place in the list.
-      triggerRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+      event.stopPropagation();
+      if (listOpen) {
+        setListOpenFor(null);
+        setTargetPreview(null);
+        // The footer's own button, not the first place in the list.
+        triggerRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+        return;
+      }
+      onClose();
+      document.querySelector<HTMLElement>(`button[data-card-id="${CSS.escape(cardId)}"]`)?.focus({ preventScroll: true });
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [listOpen, setTargetPreview]);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [listOpen, cardId, onClose, setTargetPreview]);
 
   const closeList = () => {
     setListOpenFor(null);

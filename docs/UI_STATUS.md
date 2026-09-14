@@ -27,6 +27,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 - **Prompts** (`PromptBar`): a bottom bar headed with the prompt's text. For card choices, choosable cards on the table or in the hand glow and can be clicked. Face-up choices from anywhere else (an icebreaker in the stack, a card in Archives) are drawn as cards in the bar, which enlarge on hover and are clicked to choose. More than 8 choices that aren't on the table open `CardPicker`, a full-screen grid. A trash decision on access gets a centered `AccessPanel` with the trash cost against your credits.
 - **Runs** (`EncounterStage` → `EncounterView`): a center stage over the opponent's half shows the phase and the current ice with its subroutines (broken or not, by icon and text). "Break or weaken this ice" lists each usable card with its strength, boost and break buttons (one button per choice of subroutines when it can't break them all), and why it can't act. A footer row at the bottom of the stage holds the run's controls: Continue, Do not rez or Let them in as the big button, Jack out beside it. It never shrinks; in a short window the content above it scrolls. The Corp's rez choices are buttons with costs at the top of the stage, and "Let them in" closes the approach-server window. `RunPathOverlay` draws the run path, and other servers dim.
 - **Lethal-run warning:** once per game, before a run into known damage larger than the grip (the AI's `knownLethalDamage`); it never blocks.
+- **Keyboard:** Tab goes through the top band (the opponent's identity portrait, History, ⚙), then your portrait, credit badge and hand, an open card menu, the Stack and basic actions, a prompt, and last the table, with the run stage before the cards. Focusing a portrait shows the identity large, as hovering does. Escape closes one layer at a time: the History drawer, then an open Install list, then the card menu (focus goes back to its card), then a run result or the ⚙ menu. A card with nothing to click (the opponent's hand, a face-down card no prompt offers, a card shown large) is an image rather than a button, named for what you can see ("Unrezzed ice on Remote 1, 1 advancement token"). Prompt options are named apart from the cards they stand for and from each other (`promptOptionLabels`): "Choose Brân 1.0 (in R&D, 2 of 3)", "Pay 2c to trash Nico Campaign".
 
 ## Feedback
 
@@ -48,7 +49,7 @@ One default deck per side (`lib/deck.ts`), filled round-robin from the pool with
 - Action-log export at game over.
 - Counters on scored agendas (the score area is a list of names).
 - Animated stat changes on the readouts.
-- A full accessibility walk-through (spec §10.5). Focus rings and non-color state are in place.
+- A full accessibility walk-through (spec §10.5). Focus rings, non-color state and the keyboard basics above are in place; a card menu opened from the keyboard doesn't take focus, and during a card-choice prompt clicking a glowing card chooses it at once.
 
 ## Testing
 
