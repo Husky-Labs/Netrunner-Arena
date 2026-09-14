@@ -4,7 +4,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { finishInstall, putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function install({ rez = true, iceCode }: { rez?: boolean; iceCode?: string } = {}) {
@@ -13,6 +13,7 @@ function install({ rez = true, iceCode }: { rez?: boolean; iceCode?: string } = 
   const placed = putInHand(state, "corp", "30042");
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
+  const manegarmId = installedId(installed);
   let s = installed.state;
   const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
   if (iceCode) {
@@ -21,9 +22,9 @@ function install({ rez = true, iceCode }: { rez?: boolean; iceCode?: string } = 
     if (iceInstalled.error) throw new Error(iceInstalled.error.message);
     s = finishInstall(iceInstalled.state);
   }
-  if (rez) s = apply(s, { type: "rez", cardId: placed.cardId }).state;
+  if (rez) s = apply(s, { type: "rez", cardId: manegarmId }).state;
   s = fastForwardToRunnerTurn(s);
-  return { state: s, remoteId, manegarmId: placed.cardId };
+  return { state: s, remoteId, manegarmId };
 }
 
 /** Runs a server with no ice and moves on to approaching it. */

@@ -6,7 +6,7 @@ import type { GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
-import { putInHand } from "../helpers/testGame.js";
+import { installedId, putInHand } from "../helpers/testGame.js";
 
 /** Encounters a rezzed Brân 1.0 outside a Palisade on a remote, with a Ping (ice) in HQ. */
 function encounter() {
@@ -94,8 +94,9 @@ describe("30039 Brân 1.0", () => {
     const credits = asked.corp.credits;
     const result = apply(asked, { type: "resolve-prompt", optionId: hqIceId });
     expect(result.error).toBeUndefined();
-    expect(result.state.corp.servers[remoteId]!.ice).toEqual([innerIceId, hqIceId, iceId]);
-    expect(result.state.cards[hqIceId]!.rezzed).toBe(false);
+    const installedIce = installedId(result);
+    expect(result.state.corp.servers[remoteId]!.ice).toEqual([innerIceId, installedIce, iceId]);
+    expect(result.state.cards[installedIce]!.rezzed).toBe(false);
     expect(result.state.corp.credits).toBe(credits); // no install tax for the 2 ice already there
     // The run is still at Brân...
     expect(result.state.run?.phase).toBe("movement");
@@ -103,7 +104,7 @@ describe("30039 Brân 1.0", () => {
     // ...and approaches the new ice next.
     const moved = apply(result.state, { type: "continue-movement" }).state;
     expect(moved.run?.phase).toBe("approach-ice");
-    expect(moved.corp.servers[remoteId]!.ice[moved.run!.approachIndex]).toBe(hqIceId);
+    expect(moved.corp.servers[remoteId]!.ice[moved.run!.approachIndex]).toBe(installedIce);
   });
 
   it("installs ice from Archives directly inward of Brân", () => {
@@ -113,7 +114,7 @@ describe("30039 Brân 1.0", () => {
     const asked = apply(breakEndTheRuns(s, iceId), { type: "continue-encounter" }).state;
     const result = apply(asked, { type: "resolve-prompt", optionId: trashed.cardId });
     expect(result.error).toBeUndefined();
-    expect(result.state.corp.servers[remoteId]!.ice).toEqual([innerIceId, trashed.cardId, iceId]);
+    expect(result.state.corp.servers[remoteId]!.ice).toEqual([innerIceId, installedId(result), iceId]);
     expect(result.state.corp.archivesFaceDown).not.toContain(trashed.cardId);
     expect(result.state.run?.approachIndex).toBe(2);
   });

@@ -4,7 +4,7 @@ import type { GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
-import { putInHand } from "../helpers/testGame.js";
+import { installedId, putInHand } from "../helpers/testGame.js";
 
 /** Encounters a rezzed Ansel 1.0 protecting a remote, with a Nico Campaign (asset) in HQ. */
 function encounter() {
@@ -92,7 +92,7 @@ describe("30038 Ansel 1.0", () => {
     const credits = s.corp.credits;
     const result = apply(s, { type: "resolve-prompt", optionId: "new-remote" });
     expect(result.error).toBeUndefined();
-    const card = result.state.cards[assetId]!;
+    const card = result.state.cards[installedId(result)]!;
     expect(card.zone.kind).toBe("server-root");
     expect(card.zone.kind === "server-root" && card.zone.serverId).not.toBe(remoteId);
     expect(card.rezzed).toBe(false);
@@ -112,7 +112,8 @@ describe("30038 Ansel 1.0", () => {
     expect(options(s).find((o) => o.id === remoteId)?.label).toBe("Install in Remote 1 (1c)");
 
     const credits = s.corp.credits;
-    s = apply(s, { type: "resolve-prompt", optionId: remoteId }).state;
+    const placed = apply(s, { type: "resolve-prompt", optionId: remoteId });
+    s = placed.state;
     // Like the install action, it may first trash cards in that server (CR §8.5.6), Ansel included.
     expect(options(s).map((o) => o.id)).toContain(iceId);
     expect(options(s).map((o) => o.id)).toContain("done");
@@ -120,7 +121,7 @@ describe("30038 Ansel 1.0", () => {
     const result = apply(s, { type: "resolve-prompt", optionId: "done" });
     expect(result.error).toBeUndefined();
     // Outermost, for 1 credit (the ice already there); the run is still at Ansel.
-    expect(result.state.corp.servers[remoteId]!.ice).toEqual([iceId, ice.cardId]);
+    expect(result.state.corp.servers[remoteId]!.ice).toEqual([iceId, installedId(placed)]);
     expect(result.state.corp.archivesFaceDown).not.toContain(ice.cardId);
     expect(result.state.corp.credits).toBe(credits - 1);
     expect(result.state.run?.approachIndex).toBe(0);
@@ -134,8 +135,9 @@ describe("30038 Ansel 1.0", () => {
     s = apply(s, { type: "resolve-prompt", optionId: assetId }).state;
     expect(options(s).find((o) => o.id === remoteId)?.label).toBe("Install in Remote 1, trashing its agenda or asset");
 
-    s = apply(s, { type: "resolve-prompt", optionId: remoteId }).state;
-    expect(s.corp.servers[remoteId]!.root).toEqual([assetId]);
+    const placed = apply(s, { type: "resolve-prompt", optionId: remoteId });
+    s = placed.state;
+    expect(s.corp.servers[remoteId]!.root).toEqual([installedId(placed)]);
     expect(s.corp.archivesFaceDown).toContain(old.cardId);
     // Nothing more is asked: trashing Ansel wouldn't lower an asset's install cost.
     expect(s.pendingPrompt).toBeNull();

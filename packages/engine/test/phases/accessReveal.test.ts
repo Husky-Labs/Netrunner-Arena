@@ -18,6 +18,10 @@ describe("accessed event", () => {
 
     expect(result.events.find((e) => e.kind === "accessed")).toMatchObject({ cardId, code: "30075" });
     expect(result.events.find((e) => e.kind === "run-complete")).toMatchObject({ successful: true, accessCount: 1 });
-    expect(view(result.state, "runner").cards[cardId]!.code).toBeNull();
+    // To the Runner it's the top card of R&D again, unnamed, and not under the id the event used.
+    const runnerView = view(result.state, "runner");
+    expect(runnerView.cards[cardId]).toBeUndefined();
+    expect(runnerView.corp.rd[0]).toBe("rd-0");
+    expect(runnerView.cards[runnerView.corp.rd[0]!]!.code).toBeNull();
   });
 });

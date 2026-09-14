@@ -45,7 +45,9 @@ export function corpBeliefState(corpView: PlayerView): GameState {
   let nextInstanceSeq = 0;
   for (const card of Object.values(corpView.cards)) {
     cards[card.id] = { ...card, code: card.code ?? STAND_IN, flags: {} };
-    nextInstanceSeq = Math.max(nextInstanceSeq, Number(card.id.slice(1)) + 1);
+    // A card in the Runner's grip or stack is named by its slot (`grip-0`), not an `i<n>` instance id.
+    const seq = /^i(\d+)$/.exec(card.id);
+    if (seq) nextInstanceSeq = Math.max(nextInstanceSeq, Number(seq[1]) + 1);
   }
   return {
     version: GAME_STATE_VERSION,

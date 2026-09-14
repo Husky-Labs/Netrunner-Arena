@@ -43,7 +43,8 @@ export function buildIceScenario(iceCodesInnermostFirst: string[], breakerCode: 
     if (installed.error) throw new Error(`scenario setup failed installing ${code}: ${installed.error.message}`);
     // Installing into a server with ice in it asks what to trash first: nothing.
     state = installed.state.pendingPrompt ? apply(installed.state, { type: "resolve-prompt", optionId: "done" }).state : installed.state;
-    iceIds.push(placed.cardId);
+    // Installed facedown from HQ, the ice has a new id (state/hiddenIds.ts).
+    iceIds.push(installed.events.find((e) => e.kind === "installed")!.cardId as InstanceId);
     remoteId = Object.keys(state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
   }
 

@@ -311,9 +311,13 @@ function aiChoiceEvent(before: GameState, action: Action): GameEvent | null {
   // The labels as the other side (the human) sees them: a card the AI chose from its own hidden hand stays "a card".
   const prompt = view(before, before.pendingPrompt.player === "corp" ? "runner" : "corp").pendingPrompt!;
   if (!["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"].includes(prompt.kind)) return null;
-  const option = (prompt.options as { id: string; label: string }[]).find((o) => o.id === action.optionId);
+  // That view names a card from the AI's hidden hand by its place, not its id, so match the option by position.
+  const index = (before.pendingPrompt.options as { id: string }[]).findIndex((o) => o.id === action.optionId);
+  const option = (prompt.options as { id: string; label: string }[])[index];
   if (!option) return null;
-  return { kind: "chose", side: prompt.player, label: option.label, ...(prompt.source ? { cardId: prompt.source } : {}) };
+  // The source by its own id, which the log can name once the card is public, rather than by a place in HQ.
+  const source = before.pendingPrompt.source;
+  return { kind: "chose", side: prompt.player, label: option.label, ...(source ? { cardId: source } : {}) };
 }
 
 /** The opponent's-turn readout while the AI has moves queued (`aiPlaybackLabel`): its current move, or, when the result on screen is the human's own run's and waits to be dismissed, that. */

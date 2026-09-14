@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installUrtica() {
@@ -13,7 +13,7 @@ function installUrtica() {
   const installed = apply(withCard, { type: "click-install", cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
   const remoteId = Object.keys(installed.state.corp.servers).find((id) => id.startsWith("remote-"))! as ServerId;
-  return { state: installed.state, cardId, remoteId };
+  return { state: installed.state, cardId: installedId(installed), remoteId };
 }
 
 /** Runs the (iceless) remote; the Corp declines to rez Urtica as the Runner approaches, so it's accessed unrezzed. */

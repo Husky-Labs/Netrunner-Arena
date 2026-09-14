@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { effectiveStrength } from "../../src/phases/run.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
 
 describe("30072 Palisade", () => {
@@ -17,7 +17,7 @@ describe("30072 Palisade", () => {
     const placed = putInHand(state, "corp", "30072");
     const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { serverId: "hq" } });
     if (installed.error) throw new Error(installed.error.message);
-    expect(effectiveStrength(installed.state, placed.cardId)).toBe(2); // printed strength only
+    expect(effectiveStrength(installed.state, installedId(installed))).toBe(2); // printed strength only
   });
 
   it("ends the run when left unbroken", () => {

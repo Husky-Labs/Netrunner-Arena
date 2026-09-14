@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 function install() {
   let state = newGame(testSetup());
@@ -9,7 +9,7 @@ function install() {
   const placed = putInHand(state, "corp", "30053");
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  return { state: installed.state, cardId: placed.cardId };
+  return { state: installed.state, cardId: installedId(installed) };
 }
 
 describe("30053 Spin Doctor", () => {

@@ -4,7 +4,7 @@ import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function install() {
@@ -13,7 +13,7 @@ function install() {
   const placed = putInHand(state, "corp", "30050");
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   if (installed.error) throw new Error(installed.error.message);
-  let s = apply(installed.state, { type: "rez", cardId: placed.cardId }).state;
+  let s = apply(installed.state, { type: "rez", cardId: installedId(installed) }).state;
   const remoteId = Object.keys(s.corp.servers).find((k) => k.startsWith("remote-"))! as ServerId;
   s = fastForwardToRunnerTurn(s);
   return { state: s, remoteId };

@@ -2,7 +2,7 @@ import { getCard } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 
 function installIntoRemote(state: ReturnType<typeof newGame>, code: string, remoteId: ServerId | null) {
@@ -13,7 +13,7 @@ function installIntoRemote(state: ReturnType<typeof newGame>, code: string, remo
   // Installing beside another card asks what to trash first: nothing.
   const done = installed.state.pendingPrompt ? apply(installed.state, { type: "resolve-prompt", optionId: "done" }) : installed;
   const usedRemoteId = (remoteId ?? (Object.keys(done.state.corp.servers).find((k) => k.startsWith("remote-")) as ServerId))!;
-  return { state: done.state, cardId: placed.cardId, remoteId: usedRemoteId };
+  return { state: done.state, cardId: installedId(installed), remoteId: usedRemoteId };
 }
 
 function prepareToScore(state: ReturnType<typeof newGame>, cardId: ReturnType<typeof installIntoRemote>["cardId"]) {

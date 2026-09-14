@@ -18,6 +18,7 @@ import {
 } from "../phases/run.js";
 import { fireTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
+import { rekeyFacedownInstalls } from "../state/hiddenIds.js";
 import type { Action, ApplyResult, GameEvent, RuleViolation } from "./types.js";
 
 const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
@@ -70,8 +71,18 @@ function fail(state: GameState, error: RuleViolation): ApplyResult {
  * returned in `ApplyResult.error`, not thrown — an illegal action from a
  * well-behaved caller (UI or AI, both restricted to `legalActions`) should
  * never happen, but `apply` itself stays defensive.
+ *
+ * A card the action installs facedown from HQ (or another hidden pile) comes
+ * out with a new instance id, in the state and the events alike — see
+ * state/hiddenIds.ts.
  */
 export function apply(state: GameState, action: Action): ApplyResult {
+  const result = applyAction(state, action);
+  if (result.error) return result;
+  return rekeyFacedownInstalls(state, result.state, result.events);
+}
+
+function applyAction(state: GameState, action: Action): ApplyResult {
   if (state.winner !== null) return fail(state, { message: "Game is already over" });
 
   if (action.type === "resolve-prompt") {
