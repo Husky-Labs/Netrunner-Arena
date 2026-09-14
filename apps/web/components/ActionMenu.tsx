@@ -65,8 +65,9 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * it is the card's text (`CardView` draws a text card if the image fails).
  * The actions sit in a footer under the card. One action is a big button. An
  * install with several places to go is one big Install button whose list of
- * places covers the header and card while it's open; picking one installs
- * it, and Escape or an outside click closes the list. It stays inside the
+ * places opens just above it, over the card, which stays in view but dimmed;
+ * picking one installs it, and Escape or a click anywhere else closes the
+ * list. It stays inside the
  * menu: below it, the hand fan (stacked above this overlay) covers it in a
  * short window, and over the table it would hide the ice a Trojan's place
  * highlights. Any other set of actions is a column of equal, smaller buttons.
@@ -187,24 +188,27 @@ export function ActionMenu({
           {card && <CardView card={card} size="menu" zoomable={false} />}
         </div>
         {installList && listOpen && (
-          // Covers the header and card whole, so a list taller than the card never cuts through the header.
-          <div id={listId} ref={listRef} className="absolute inset-0 z-20 flex flex-col gap-2 rounded-t-lg bg-panel p-3">
-            <span className="flex-shrink-0 text-sm font-semibold">Install {def?.title ?? "this card"} where?</span>
-            {/* Two columns, so a late-game ice's long list of places still fits a short window without scrolling. */}
-            <div className={`grid min-h-0 grid-cols-2 content-start gap-1 overflow-y-auto ${THIN_SCROLLBAR}`}>
-              {items.map(({ action, credits, button }, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={button.ariaLabel}
-                  className="focus-ring flex items-baseline justify-between gap-2 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-1 text-left text-sm text-[#e7e9ee] transition-colors hover:bg-accent/15 hover:text-accent"
-                  onClick={button.onClick}
-                  {...previewHandlers(actionTarget(action))}
-                >
-                  <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
-                  {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
-                </button>
-              ))}
+          // Dims the header and card rather than hiding them, with the places at the bottom, next to the Install
+          // button. The dim lets clicks through to the backdrop behind it, so clicking it closes the list.
+          <div id={listId} ref={listRef} className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-end rounded-t-lg bg-ink/75 p-3">
+            <div className="pointer-events-auto flex min-h-0 flex-col gap-2">
+              <span className="flex-shrink-0 text-sm font-semibold [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">Install {def?.title ?? "this card"} where?</span>
+              {/* Two columns, so a late-game ice's long list of places still fits a short window without scrolling. */}
+              <div className={`grid min-h-0 grid-cols-2 gap-1 overflow-y-auto ${THIN_SCROLLBAR}`}>
+                {items.map(({ action, credits, button }, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={button.ariaLabel}
+                    className="focus-ring flex items-baseline justify-between gap-2 rounded-md border border-accent/50 bg-panel px-2.5 py-1 text-left text-sm text-[#e7e9ee] shadow-md transition-colors hover:border-accent hover:bg-[#322e25] hover:text-accent"
+                    onClick={button.onClick}
+                    {...previewHandlers(actionTarget(action))}
+                  >
+                    <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
+                    {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
