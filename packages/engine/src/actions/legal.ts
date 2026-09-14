@@ -148,6 +148,9 @@ export function legalActions(state: GameState, side: Side): Action[] {
 
   if (isActionPhase && canAfford(state, side, CLICK_CREDIT_COST)) {
     actions.push({ type: "click-credit" });
+    // Offered even with an empty Stack or R&D: basic actions are "always available" (CR §5.2.3,
+    // §5.2.6a, §5.2.7a) and only the click must be payable (§1.16.1). The draw then does as much
+    // as it can (§1.2.4): nothing for the Runner, a loss for the Corp (§1.7.2c).
     actions.push({ type: "click-draw" });
   }
 

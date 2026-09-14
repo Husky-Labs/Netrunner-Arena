@@ -200,6 +200,16 @@ export function installMenuDetail(prices: readonly (number | null)[]): string {
   return `${places} · ${low === high ? priceLabel(low) : `${low}–${high}c`}`;
 }
 
+/**
+ * The detail line for your own "Draw 1 card" button when your deck is empty, or null. The draw
+ * stays legal then (basic actions are always available, CR §5.2.7a), so the button says what
+ * it will do: nothing for the Runner, a loss for the Corp (CR §1.7.2c).
+ */
+export function emptyDrawWarning(view: PlayerView): string | null {
+  if (view.viewer === "runner") return view.runner.stack.length === 0 ? "your stack is empty" : null;
+  return view.corp.rd.length === 0 ? "R&D is empty: drawing loses" : null;
+}
+
 /** Human-readable label for one legal Action, for buttons/menus. Never invents information not already implied by the action + the acting side's own PlayerView. */
 export function describeAction(view: PlayerView, action: Action): string {
   switch (action.type) {

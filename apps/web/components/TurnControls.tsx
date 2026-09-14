@@ -2,7 +2,7 @@
 
 import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
-import { describeAction } from "../lib/labels";
+import { describeAction, emptyDrawWarning } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 
@@ -68,8 +68,17 @@ export function TurnControls({
           // A trailing "(all 3 clicks)" goes on the detail line, so the pill stays short.
           const label = describeAction(view, action);
           const [, title = label, detail] = /^(.*?)(?: \((.*)\))?$/.exec(label) ?? [];
+          // Drawing from an empty deck is legal but does nothing (or loses, for the Corp), so the button says so.
+          const warning = action.type === "click-draw" ? emptyDrawWarning(view) : null;
           return (
-            <BigButton key={i} tone={humanSide} title={title} detail={detail} ariaLabel={label} onClick={() => store().requestAction(action)} />
+            <BigButton
+              key={i}
+              tone={humanSide}
+              title={title}
+              detail={warning ?? detail}
+              ariaLabel={warning ? `${label} (${warning})` : label}
+              onClick={() => store().requestAction(action)}
+            />
           );
         })}
         {canEndTurn &&

@@ -5,10 +5,28 @@ import {
   cardActionLabel,
   describeAction,
   describeEvent,
+  emptyDrawWarning,
   installChoiceLabel,
   installMenuDetail,
   runnerCreditsLabel,
 } from "./labels";
+
+describe("empty deck draw warning", () => {
+  function deckView(viewer: "corp" | "runner", cards: number): PlayerView {
+    const pile = Array.from({ length: cards }, (_, i) => `c-${i}`);
+    return { viewer, corp: { rd: pile }, runner: { stack: pile } } as unknown as PlayerView;
+  }
+
+  it("warns the Runner that drawing from an empty stack gets nothing", () => {
+    expect(emptyDrawWarning(deckView("runner", 0))).toBe("your stack is empty");
+    expect(emptyDrawWarning(deckView("runner", 1))).toBeNull();
+  });
+
+  it("warns the Corp that drawing from an empty R&D loses", () => {
+    expect(emptyDrawWarning(deckView("corp", 0))).toBe("R&D is empty: drawing loses");
+    expect(emptyDrawWarning(deckView("corp", 1))).toBeNull();
+  });
+});
 
 const ACCESSED = "c-accessed" as InstanceId;
 
