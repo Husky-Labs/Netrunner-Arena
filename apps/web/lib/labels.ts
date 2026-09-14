@@ -21,6 +21,12 @@ export function serverLabel(serverId: ServerId): string {
   return serverId;
 }
 
+/** Why the Home screen's seed field can't start a game (see lib/seed.ts); `reproSeed` is set when it holds a pasted game-over string. */
+export function invalidSeedLabel(maxSeed: number, reproSeed: number | null): string {
+  if (reproSeed !== null) return `Enter just the seed, ${reproSeed}, then pick the side, difficulty and identities that string names.`;
+  return `Seed must be a whole number from 0 to ${maxSeed}.`;
+}
+
 function titleOf(view: PlayerView, cardId: InstanceId): string {
   const card = view.cards[cardId];
   if (!card || !card.code) return "a card";

@@ -5,6 +5,8 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Side } from "@netrunner/engine";
 import { useState } from "react";
 import { CORP_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "../lib/deck";
+import { invalidSeedLabel } from "../lib/labels";
+import { MAX_SEED, parseSeed } from "../lib/seed";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 
@@ -54,9 +56,13 @@ export function HomeScreen() {
   const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
   const startGame = useGameStore((s) => s.startGame);
 
+  const seedInput = parseSeed(seedText);
+  const seedError = seedInput.kind === "invalid" ? invalidSeedLabel(MAX_SEED, seedInput.reproSeed) : null;
+
   function handleStart() {
-    const seed = seedText.trim() ? Number(seedText) : Math.floor(Math.random() * 1_000_000);
-    startGame(side, difficulty, Number.isFinite(seed) ? seed : 1, identities);
+    if (seedInput.kind === "invalid") return;
+    const seed = seedInput.kind === "seed" ? seedInput.seed : Math.floor(Math.random() * 1_000_000);
+    startGame(side, difficulty, seed, identities);
   }
 
   return (
@@ -118,14 +124,26 @@ export function HomeScreen() {
         <input
           type="text"
           inputMode="numeric"
-          className="focus-ring rounded border border-line bg-panel px-3 py-2 text-sm"
+          className={`focus-ring rounded border bg-panel px-3 py-2 text-sm ${seedError ? "border-red-400" : "border-line"}`}
           placeholder="random"
           value={seedText}
           onChange={(e) => setSeedText(e.target.value)}
+          aria-invalid={seedError !== null}
+          aria-describedby={seedError ? "seed-error" : undefined}
         />
+        {seedError && (
+          <span id="seed-error" className="text-xs text-red-400">
+            {seedError}
+          </span>
+        )}
       </label>
 
-      <button type="button" className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110" onClick={handleStart}>
+      <button
+        type="button"
+        className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
+        onClick={handleStart}
+        disabled={seedError !== null}
+      >
         New game
       </button>
 
