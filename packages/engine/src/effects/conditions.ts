@@ -41,6 +41,12 @@ export interface EffectContext {
   frozenSelfServerId?: ServerId;
 }
 
+/** The central servers the Runner hasn't run yet this turn, in HQ, R&D, Archives order. */
+export function centralsNotRunThisTurn(state: GameState): ServerId[] {
+  const ran = new Set(state.runner.ranServersThisTurn);
+  return (["hq", "rd", "archives"] as ServerId[]).filter((s) => !ran.has(s));
+}
+
 export function evaluateCondition(state: GameState, condition: Condition, context: EffectContext = {}): boolean {
   switch (condition.kind) {
     case "clicksRemaining": {
@@ -98,6 +104,8 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return (context.eventAccessCount ?? 0) >= condition.amount;
     case "installedIceAtLeast":
       return Object.values(state.corp.servers).reduce((count, server) => count + server.ice.length, 0) >= condition.amount;
+    case "centralServerNotRunThisTurn":
+      return centralsNotRunThisTurn(state).length > 0;
     case "not":
       return !evaluateCondition(state, condition.condition, context);
   }

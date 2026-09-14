@@ -20,7 +20,7 @@ import type { ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
 import { getServer, moveCard, updateCard } from "../state/zones.js";
 import { nextInt, shuffle } from "../util/rng.js";
-import { evaluateCondition, type EffectContext } from "./conditions.js";
+import { centralsNotRunThisTurn, evaluateCondition, type EffectContext } from "./conditions.js";
 import type { CardPool, Effect } from "./types.js";
 
 export { evaluateCondition };
@@ -641,8 +641,7 @@ export function resolveEffect(
       } else if (effect.servers === "hqOrRd") {
         targets = ["hq", "rd"];
       } else {
-        const ran = new Set(state.runner.ranServersThisTurn);
-        targets = (["hq", "rd", "archives"] as ServerId[]).filter((s) => !ran.has(s));
+        targets = centralsNotRunThisTurn(state);
       }
       if (targets.length === 0) return { state, events: [] };
       const resolvedAccessBonus =

@@ -29,6 +29,8 @@ export type Condition =
   | { kind: "eventAccessCountAtLeast"; amount: number }
   /** At least `amount` pieces of ice installed across all servers — e.g. Tāo Salonga needs two to swap. */
   | { kind: "installedIceAtLeast"; amount: number }
+  /** At least one of HQ, R&D and Archives hasn't been run this turn — e.g. Red Team's "run a central server you have not run this turn". */
+  | { kind: "centralServerNotRunThisTurn" }
   | { kind: "not"; condition: Condition };
 
 /** Where `chooseCards` finds the cards to choose from. */
