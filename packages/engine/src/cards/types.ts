@@ -59,6 +59,12 @@ export interface ActivatedAbility {
   once?: "turn";
   /** What the ability does, for its button — e.g. "Gain 2 credits per hosted virus counter". */
   text?: string;
+  /**
+   * The ability is only legal while `condition` holds (checked with the card as the effect's source), so it can't be
+   * used for nothing — e.g. Red Team needs a central server not yet run this turn. `reason` is the player-facing
+   * explanation when it doesn't.
+   */
+  usableWhen?: { condition: Condition; reason: string };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { getCardScript } from "../cards/registry.js";
 import { ownerOfZone } from "../state/card.js";
+import { evaluateCondition } from "../effects/conditions.js";
 import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
@@ -24,6 +25,9 @@ export function canUseAbility(state: GameState, cardId: InstanceId, abilityIndex
   if (!ability) return { message: "No such ability" };
   const usedFlag = `usedAbility:${abilityIndex}`;
   if (ability.once === "turn" && card.flags[usedFlag]) return { message: "Already used this turn" };
+  if (ability.usableWhen && !evaluateCondition(state, ability.usableWhen.condition, { selfId: cardId })) {
+    return { message: ability.usableWhen.reason };
+  }
   if (!canAfford(state, owner, { clicks: ability.cost.clicks ?? 0, credits: ability.cost.credits ?? 0 })) {
     return { message: "Cannot afford this ability" };
   }
