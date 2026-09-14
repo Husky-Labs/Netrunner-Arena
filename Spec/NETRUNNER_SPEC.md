@@ -686,9 +686,10 @@ checked against the code on 2026-09-13.
   run-only credits are `RunState.runCredits`, which `payRunnerCredits`
   (`packages/engine/src/actions/costs.ts`) spends before the pool. Recurring-credit pools
   aren't modeled.
-- **§5.5 / §8 / §10.4 Decks:** no preconstructed decks, `packages/data/src/decks.ts` or
-  `docs/DECKS.md`, and no deckbuilding validation beyond deck limits. Each side plays one
-  default deck (`apps/web/lib/deck.ts`) under an identity chosen on the home screen.
+- **§8 / §10.4 Decks:** the decks, `validateDeck` and `docs/DECKS.md` are built. The home
+  screen has no separate deck choice: each identity plays one deck. The official Corp
+  starter deck is 34 cards rather than 30, and the starter game plays to 7 agenda points
+  rather than the Learn to Play guides' 6.
 - **§7.2 Effects:** effects are data, as specified, but there's no `Formula` type or
   `optional`/`repeat`/`chooseOne` combinators. Scaling amounts are specific effect kinds
   (e.g. `netDamagePerSelfAdvancementCounter`), decisions are `choice` (between outcomes) and
