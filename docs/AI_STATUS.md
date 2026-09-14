@@ -1,6 +1,6 @@
 # AI status
 
-`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`; CI runs 200 games). `src/worker.ts` exists, but the app calls the bot on the main thread.
+`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). `src/worker.ts` exists, but the app calls the bot on the main thread.
 
 ## Guarantees
 
@@ -12,21 +12,27 @@
 
 ## Baseline
 
-`pnpm sim --games 200`, Normal vs Normal, 2026-09-13 (issue #2):
+**Decks.** The sim plays the app's default game, the System Gateway starter decks (The Syndicate vs The Catalyst), so the bots are measured on the game a new player gets. `--corp-deck <id>` and `--runner-deck <id>` pick other decks from `packages/data/src/decks.ts`. `standard` cycles through that side's standard decks (game `i` plays deck `i` mod n), so both set to `standard` covers all 12 pairings every 12 games.
+
+`pnpm sim --games 200`, Normal vs Normal, starter decks, 2026-09-14 (issue #54):
 
 | Seed | Turns | Corp / Runner | Win conditions | Wall time |
 | --- | --- | --- | --- | --- |
-| 1 | 35.0 | 46.5% / 53.5% | flatline 62, agenda 122, decked-out 16 | 14.3 s |
-| 2 | 34.9 | 46.5% / 53.5% | agenda 122, flatline 62, decked-out 16 | 14.5 s |
-| 1001 | 32.7 | 46.5% / 53.5% | agenda 128, flatline 59, decked-out 13 | 13.4 s |
+| 1 | 30.1 | 35.5% / 64.5% | agenda 101, flatline 59, decked-out 40 | 8.5 s |
+| 2 | 30.2 | 35.0% / 65.0% | agenda 101, flatline 58, decked-out 41 | 8.0 s |
+| 1001 | 32.8 | 30.0% / 70.0% | agenda 95, decked-out 54, flatline 51 | 8.3 s |
 
-Before issue #2, seed 1 gave 22.5 turns, Corp 20.5% / Runner 79.5%, {flatline 40, agenda 156, decked-out 4} in 5.8 s.
+"decked-out" is the Corp drawing from an empty R&D; its starter deck is 34 cards.
+
+Standard decks, `pnpm sim --games 200 --seed 1 --corp-deck standard --runner-deck standard`: 34.2 turns, Corp 61.0% / Runner 39.0%, {agenda 147, flatline 49, decked-out 4}, 12.3 s.
 
 Game `i` of a sim uses seed `seed + i`, so `--seed 2` shares 199 of its 200 games with `--seed 1`. Use a distant seed (1001) for an independent check. A 2-point swing over 200 games is noise.
 
-Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 32.6 turns, Corp 45.0% / Runner 55.0%, 0 crashes and 0 illegal actions, in 31.3 s: met.
+Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 30.8 turns, Corp 32.8% / Runner 67.2%, 0 crashes and 0 illegal actions, in 17.7 s: met, with the Runner close to the limit.
 
-Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #2. Hard vs Hard: Corp 48.0%, 35.8 turns (26.0%, 21.4 turns before).
+Easy vs Easy (50 games, seed 1): Corp 0%, 20.1 turns. Hard vs Hard (50 games, seed 1): Corp 30.0%, 30.3 turns.
+
+Until issue #54 the sim played 40-card round-robin fills of the card pool. The numbers under "Already tried and measured" and "Where the Corp loses" come from those decks, so compare them with each other, not with the baseline above.
 
 ## How the bots play
 

@@ -6,7 +6,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## Screens
 
-- **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability), optional seed, and the unofficial-fan-project notice.
+- **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability and the deck it plays), optional seed, and the unofficial-fan-project notice.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no scrolling. Your side is always at the bottom; the table mirrors when you play Corp.
 - **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won and the score, with Rematch (same side, difficulty, seed and identities), Review the table, New game, and a copyable seed/side/difficulty string.
 
@@ -38,7 +38,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## Decks
 
-One default deck per side (`lib/deck.ts`), filled round-robin from the pool within deck limits. It's the same fill the engine and AI tests and the sim use, so a human plays the decks the bots are measured with. Identities can be chosen; faction and influence aren't checked. A deckbuilder is v1 stretch scope (spec §11).
+Each identity plays its own preconstructed deck (`lib/deck.ts` → `deckForIdentity` in `packages/data/src/decks.ts`; `docs/DECKS.md`), so choosing an identity chooses the deck, and the home screen names it under the identity. The default is the System Gateway starter decks, The Catalyst vs The Syndicate. The sim defaults to the same decks, so a human plays the decks the bots are measured with. A deckbuilder is v1 stretch scope (spec §11).
 
 ## Not built
 
