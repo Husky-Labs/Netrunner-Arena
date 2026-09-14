@@ -94,9 +94,11 @@ describe("access order with a card in a central's root (CR §7.3.4)", () => {
     const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { serverId } });
     if (installed.error) throw new Error(installed.error.message);
     const state = fastForwardToRunnerTurn(finishInstall(installed.state));
+    // Installed facedown from HQ, the upgrade has a new id (#37): take it from the root.
+    const root = state.corp.servers[serverId]!.root;
     return {
       state: { ...state, runner: { ...state.runner, credits: 10 }, corp: { ...state.corp, credits: 0 } },
-      upgradeId: placed.cardId,
+      upgradeId: root[root.length - 1]!,
     };
   }
 

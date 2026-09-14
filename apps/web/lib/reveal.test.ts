@@ -9,18 +9,23 @@ describe("revealedView", () => {
   it("shows the Corp's HQ to the Runner once the game is over", () => {
     const over = { ...start, winner: "runner" as const };
     expect(over.corp.hq.length).toBeGreaterThan(0);
-    for (const id of over.corp.hq) {
-      expect(view(over, "runner").cards[id]!.code).toBeNull();
-      expect(revealedView(over, "runner").cards[id]!.code).toBe(over.cards[id]!.code);
-    }
+    const hidden = view(over, "runner");
+    const revealed = revealedView(over, "runner");
+    // The view names HQ's cards by place ("hq-0"), in HQ's order.
+    over.corp.hq.forEach((id, index) => {
+      const slot = hidden.corp.hq[index]!;
+      expect(hidden.cards[slot]!.code).toBeNull();
+      expect(revealed.cards[slot]!.code).toBe(over.cards[id]!.code);
+    });
   });
 
   it("shows the Runner's grip to the Corp once the game is over", () => {
     const over = { ...start, winner: "corp" as const };
     expect(over.runner.grip.length).toBeGreaterThan(0);
-    for (const id of over.runner.grip) {
-      expect(revealedView(over, "corp").cards[id]!.code).toBe(over.cards[id]!.code);
-    }
+    const revealed = revealedView(over, "corp");
+    over.runner.grip.forEach((id, index) => {
+      expect(revealed.cards[revealed.runner.grip[index]!]!.code).toBe(over.cards[id]!.code);
+    });
   });
 
   it("hides what view() hides while the game is still going", () => {

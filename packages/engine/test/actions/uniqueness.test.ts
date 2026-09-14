@@ -5,7 +5,7 @@ import { newGame, type GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { view } from "../../src/state/view.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 const COOKBOOK = "30009"; // unique resource
 const DOCKLANDS_PASS = "30013"; // unique hardware
@@ -36,10 +36,12 @@ function corpInstall(state: GameState, code: string, rez = true) {
   const placed = putInHand(state, "corp", code);
   const installed = apply(placed.state, { type: "click-install", cardId: placed.cardId, destination: { newRemote: true } });
   expect(installed.error).toBeUndefined();
-  if (!rez) return { state: installed.state, events: installed.events, cardId: placed.cardId };
-  const rezzed = apply(installed.state, { type: "rez", cardId: placed.cardId });
+  // Installed facedown from HQ, the card gets a new id (#37).
+  const cardId = installedId(installed);
+  if (!rez) return { state: installed.state, events: installed.events, cardId };
+  const rezzed = apply(installed.state, { type: "rez", cardId });
   expect(rezzed.error).toBeUndefined();
-  return { state: rezzed.state, events: rezzed.events, cardId: placed.cardId };
+  return { state: rezzed.state, events: rezzed.events, cardId };
 }
 
 function trashedIds(events: readonly { kind: string; [key: string]: unknown }[]): InstanceId[] {

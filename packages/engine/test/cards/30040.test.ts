@@ -50,9 +50,10 @@ describe("30040 Seamless Launch", () => {
 
   it("is playable once a card installed on an earlier turn exists", () => {
     const base = newGame(testSetup());
-    const { state: withTarget, cardId: targetId } = putInHand(base, "corp", "30073");
-    let s = apply(withTarget, { type: "click-install", cardId: targetId, destination: { newRemote: true } }).state;
-    s = { ...s, cards: { ...s.cards, [targetId]: { ...s.cards[targetId]!, flags: {} } } };
+    const target = putInHand(base, "corp", "30073");
+    const installed = apply(target.state, { type: "click-install", cardId: target.cardId, destination: { newRemote: true } });
+    const targetId = installedId(installed);
+    const s = { ...installed.state, cards: { ...installed.state.cards, [targetId]: { ...installed.state.cards[targetId]!, flags: {} } } };
     const { state: withCard, cardId } = putInHand(s, "corp", "30040");
     expect(legalActions(withCard, "corp")).toContainEqual({ type: "play", cardId });
     expect(explainCardUnavailable(withCard, "corp", cardId)).toBeNull();

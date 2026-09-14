@@ -24,9 +24,16 @@ function intoHq(state: GameState, code: string): { state: GameState; cardId: Ins
 }
 
 function install(state: GameState, cardId: InstanceId, destination: InstallDestination): GameState {
+  return installWithId(state, cardId, destination).state;
+}
+
+/** Installs `cardId` and returns the id it's installed under: a Corp card installed facedown from HQ gets a new one (#37). */
+function installWithId(state: GameState, cardId: InstanceId, destination: InstallDestination): { state: GameState; cardId: InstanceId } {
   const result = apply(state, { type: "click-install", cardId, destination });
   expect(result.error).toBeUndefined();
-  return result.state;
+  const installed = result.events.filter((e) => e.kind === "installed");
+  const last = installed[installed.length - 1];
+  return { state: result.state, cardId: (last?.cardId ?? cardId) as InstanceId };
 }
 
 describe("Corp policy: installing over cards in a server (CR §8.5.6)", () => {
@@ -60,12 +67,13 @@ describe("Corp policy: installing over cards in a server (CR §8.5.6)", () => {
     const nico = intoHq(baselineGame(), "30037"); // Nico Campaign
     const whitespace = intoHq(nico.state, "30074"); // Whitespace
     const spinDoctor = intoHq(whitespace.state, "30053"); // Spin Doctor
-    let state = install(spinDoctor.state, nico.cardId, { newRemote: true });
+    const nicoInstall = installWithId(spinDoctor.state, nico.cardId, { newRemote: true });
+    let state = nicoInstall.state;
     const remoteId = Object.keys(state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
     state = install(state, whitespace.cardId, { serverId: remoteId });
     state = apply(state, { type: "resolve-prompt", optionId: "done" }).state;
-    expect(state.cards[nico.cardId]!.zone).toEqual({ kind: "server-root", serverId: remoteId });
-    expect(state.cards[nico.cardId]!.rezzed).toBe(false);
+    expect(state.cards[nicoInstall.cardId]!.zone).toEqual({ kind: "server-root", serverId: remoteId });
+    expect(state.cards[nicoInstall.cardId]!.rezzed).toBe(false);
 
     const replace: Action = { type: "click-install", cardId: spinDoctor.cardId, destination: { serverId: remoteId } };
     const newRemote: Action = { type: "click-install", cardId: spinDoctor.cardId, destination: { newRemote: true } };
@@ -92,9 +100,9 @@ describe("Corp policy: Send a Message's free rez", () => {
   function newRemoteWith(state: GameState, code: string): { state: GameState; cardId: InstanceId; remoteId: ServerId } {
     const before = new Set(Object.keys(state.corp.servers));
     const added = addToHq(state, code);
-    const next = install(added.state, added.cardId, { newRemote: true });
-    const remoteId = Object.keys(next.corp.servers).find((id) => !before.has(id)) as ServerId;
-    return { state: next, cardId: added.cardId, remoteId };
+    const next = installWithId(added.state, added.cardId, { newRemote: true });
+    const remoteId = Object.keys(next.state.corp.servers).find((id) => !before.has(id)) as ServerId;
+    return { state: next.state, cardId: next.cardId, remoteId };
   }
 
   type Placed = { code: string; serverId: ServerId | "asset-remote" };

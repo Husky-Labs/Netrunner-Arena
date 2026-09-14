@@ -5,7 +5,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
 import { maxHandSize } from "../../src/state/player.js";
-import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
 const AGENDA = "30067"; // Offworld Office: gains credits when scored, with no prompt
 const AGENDA_POINTS = agendaDef(AGENDA).agendaPoints;
@@ -75,9 +75,10 @@ describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   it("isn't offered when nothing can be scored, even with a card the Corp could rez", () => {
     const { state, ids: [agenda] } = corpTurn(3, [{ code: AGENDA, ready: false }]);
     const nico = putInHand(state, "corp", "30037"); // Nico Campaign, rez cost 2
-    let s = act(nico.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } });
-    s = act(s, { type: "click-credit" });
-    expect(legalActions(s, "corp")).toContainEqual({ type: "rez", cardId: nico.cardId });
+    const nicoInstall = apply(nico.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } });
+    expect(nicoInstall.error).toBeUndefined();
+    const s = act(nicoInstall.state, { type: "click-credit" });
+    expect(legalActions(s, "corp")).toContainEqual({ type: "rez", cardId: installedId(nicoInstall) });
     expect(s.cards[agenda!]!.counters.advancement).toBeLessThan(agendaDef(AGENDA).advancementCost);
 
     const ended = act(s, { type: "click-credit" });
