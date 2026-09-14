@@ -3,12 +3,13 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { PlayerView, ServerId } from "@netrunner/engine";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
 import { accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
 import { asideCardLayout, runBeatPlacement } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
+import type { CSSProperties } from "react";
 
 interface Offset {
   x: number;

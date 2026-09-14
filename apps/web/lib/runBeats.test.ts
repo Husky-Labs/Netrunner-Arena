@@ -1,8 +1,8 @@
 import type { CardCode } from "@netrunner/data";
+import { asideCardLayout, runBeatPlacement } from "./runBeats";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { accessOutcomeText, runBeatDurationMs, runBeatsFromEvents, runResultText, type AccessedCard, type RunBeat } from "./runBeats";
-import { asideCardLayout, runBeatPlacement } from "./runBeats";
 
 const A = "c-a" as InstanceId;
 const B = "c-b" as InstanceId;
