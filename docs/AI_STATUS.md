@@ -35,6 +35,7 @@ Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
+- Installing a program that doesn't fit: tries each way of trashing programs to make room and trashes the one the evaluator minds least (`completeInstall`). Such an install is scored as finished that way.
 
 **Corp** (`policy/corp.ts`, `policy/corpSearch.ts`):
 

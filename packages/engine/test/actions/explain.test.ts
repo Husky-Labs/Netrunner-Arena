@@ -26,7 +26,7 @@ describe("explainCardUnavailable — UI hint for an empty action list", () => {
       runner: { ...base.runner, credits: 20, memoryUnits: { ...base.runner.memoryUnits, used: base.runner.memoryUnits.available } },
     };
     const { state, cardId } = putInHand(flush, "runner", "30008"); // Leech, a program (has a memory cost)
-    expect(explainCardUnavailable(state, "runner", cardId)).toBe("Not enough memory units");
+    expect(explainCardUnavailable(state, "runner", cardId)).toBe("Needs 1 MU and only 0 MU is free.");
   });
 
   it("says nothing extra when it isn't this side's turn to act", () => {

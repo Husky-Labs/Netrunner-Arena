@@ -256,3 +256,46 @@ describe("log lines", () => {
     expect(describeAction(choosing, { type: "resolve-prompt", optionId: "done" })).toBe("Done");
   });
 });
+
+describe("installing a program over full memory", () => {
+  const MARJANAH = "c-marjanah" as InstanceId;
+  const CLEAVER = "c-cleaver" as InstanceId;
+  const TELEWORK = "c-telework" as InstanceId;
+
+  function memoryView(used: number): PlayerView {
+    return {
+      cards: {
+        [MARJANAH]: { id: MARJANAH, code: "30016", zone: { kind: "grip" } },
+        [CLEAVER]: { id: CLEAVER, code: "30006", zone: { kind: "rig-program" } },
+        [TELEWORK]: { id: TELEWORK, code: "30027", zone: { kind: "grip" } },
+      },
+      corp: { servers: {} },
+      runner: { memoryUnits: { available: 4, used } },
+      pendingPrompt: {
+        player: "runner",
+        kind: "choose-card",
+        options: [{ id: CLEAVER, label: "Cleaver" }],
+        min: 1,
+        max: 1,
+        source: MARJANAH,
+        text: "Installing Marjanah (1 MU): trash installed programs until it fits",
+      },
+    } as unknown as PlayerView;
+  }
+
+  it("says the install trashes programs to make room, and how much", () => {
+    const install = { type: "click-install", cardId: MARJANAH } as const;
+    expect(describeAction(memoryView(4), install)).toBe("Install Marjanah, trashing programs to free 1 MU");
+    expect(cardActionLabel(memoryView(4), install, 2)).toEqual({ title: "Install", detail: "2c · trash programs to free 1 MU" });
+  });
+
+  it("says nothing about memory for a program that fits, or a card that uses none", () => {
+    expect(describeAction(memoryView(3), { type: "click-install", cardId: MARJANAH })).toBe("Install Marjanah");
+    expect(cardActionLabel(memoryView(3), { type: "click-install", cardId: MARJANAH }, 0)).toEqual({ title: "Install", detail: "free" });
+    expect(describeAction(memoryView(4), { type: "click-install", cardId: TELEWORK })).toBe("Install Telework Contract");
+  });
+
+  it("gives each program its memory on the buttons that choose one to trash", () => {
+    expect(describeAction(memoryView(4), { type: "resolve-prompt", optionId: CLEAVER })).toBe("Cleaver (1 MU)");
+  });
+});

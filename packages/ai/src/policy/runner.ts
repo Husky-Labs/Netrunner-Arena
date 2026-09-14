@@ -1,10 +1,12 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  apply,
   encounterBreakers,
   getCardScript,
   view,
   type Action,
   type ApplyResult,
+  type Effect,
   type GameState,
   type InstanceId,
   type PlayerView,
@@ -13,7 +15,7 @@ import {
   type ServerId,
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
-import { WEIGHTS } from "../eval.js";
+import { evaluate, evaluateSimple, WEIGHTS } from "../eval.js";
 
 /**
  * Runner policy (spec §9.3): one explicit hard gate on top of the generic
@@ -176,20 +178,93 @@ function brokenSubroutineWeight(result: ApplyResult, action: Extract<Action, { t
   }, 0);
 }
 
+type EffectOption = { id: string; effect?: Effect };
+
+/** Whether answering with this option carries on a Runner install: each program to trash is the trash, then the rest of the prompt, which installs the card once it fits. */
+function continuesRunnerInstall(effect: Effect | undefined): boolean {
+  if (effect?.kind !== "sequence") return false;
+  const rest = effect.effects[1];
+  return rest?.kind === "chooseCards" && rest.afterwards?.kind === "finishRunnerInstall";
+}
+
+/** The prompt a program install raises when the program doesn't fit: trash installed programs until it does (CR §8.5.6c). */
+function isInstallTrashPrompt(runnerView: PlayerView): boolean {
+  const prompt = runnerView.pendingPrompt;
+  if (prompt?.player !== "runner" || prompt.kind !== "choose-card") return false;
+  return (prompt.options as EffectOption[]).some((option) => continuesRunnerInstall(option.effect));
+}
+
+function usesMemory(runnerView: PlayerView, cardId: string): boolean {
+  const code = runnerView.cards[cardId as InstanceId]?.code;
+  if (!code) return false;
+  const def = getCard(code as CardCode);
+  return def.typeCode === "program" && (def.memoryCost ?? 0) > 0;
+}
+
+type Score = (state: GameState) => number;
+
+/**
+ * Plays out an install's trash prompt the way the bot answers it: each
+ * program that frees memory is tried, down to the install, and the way of
+ * making room the evaluator minds least is kept, so a spare program goes
+ * before the only icebreaker for some kind of ice. `optionId` is the answer
+ * to give now: null, with `value` the state's own score, when no such
+ * prompt is up.
+ */
+function completeInstall(state: GameState, score: Score): { optionId: string | null; value: number } {
+  const runnerView = view(state, "runner");
+  if (!isInstallTrashPrompt(runnerView)) return { optionId: null, value: score(state) };
+  const options = runnerView.pendingPrompt!.options as EffectOption[];
+  const freeing = options.filter((option) => usesMemory(runnerView, option.id));
+  let best: { optionId: string | null; value: number } = { optionId: null, value: -Infinity };
+  for (const option of freeing.length > 0 ? freeing : options) {
+    const result = apply(state, { type: "resolve-prompt", optionId: option.id });
+    if (result.error) continue;
+    const value = completeInstall(result.state, score).value;
+    if (value > best.value) best = { optionId: option.id, value };
+  }
+  return best.optionId === null ? { optionId: null, value: score(state) } : best;
+}
+
+/**
+ * An install that has to trash programs first stops at that prompt, before
+ * the program is installed or paid for. Scored as it stands it would look
+ * like a click and a lost program; this scores it as the bot finishes it.
+ */
+function finishedInstallBonus(action: Action, result: ApplyResult, score: Score): number {
+  if (action.type !== "click-install" && action.type !== "resolve-prompt") return 0;
+  const completed = completeInstall(result.state, score);
+  return completed.optionId === null ? 0 : completed.value - score(result.state);
+}
+
 export function chooseRunnerAction(
   state: GameState,
   actions: readonly Action[],
   difficulty: Difficulty,
   botRng: RngState
 ): { action: Action; botRng: RngState } {
-  const gripSize = view(state, "runner").runner.grip.length;
+  const runnerView = view(state, "runner");
+  const score: Score = (s) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(s, "runner"), "runner");
 
+  if (isInstallTrashPrompt(runnerView)) {
+    const { optionId } = completeInstall(state, score);
+    const answer = actions.find((a) => a.type === "resolve-prompt" && a.optionId === optionId);
+    if (optionId !== null && answer) return { action: answer, botRng };
+  }
+
+  const gripSize = runnerView.runner.grip.length;
   const safeActions = actions.filter((a) => {
     if (a.type !== "run") return true;
     return knownLethalDamage(state, a.serverId) < gripSize;
   });
   const candidates = safeActions.length > 0 ? safeActions : actions;
-  return genericChooseAction(state, "runner", candidates, difficulty, botRng, (action, result) =>
-    action.type === "run" ? runValue(state, action.serverId) : midRunBonus(state, action, result)
+  return genericChooseAction(
+    state,
+    "runner",
+    candidates,
+    difficulty,
+    botRng,
+    (action, result) =>
+      (action.type === "run" ? runValue(state, action.serverId) : midRunBonus(state, action, result)) + finishedInstallBonus(action, result, score)
   );
 }

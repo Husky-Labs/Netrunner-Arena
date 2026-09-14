@@ -1,4 +1,4 @@
-import { getCard } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { BreakAbility, PumpAbility } from "../cards/types.js";
 import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
@@ -9,11 +9,22 @@ import { canUseAbility } from "./ability.js";
 import { canBreakSubroutines, canPumpStrength, effectiveCreditCost } from "./breaker.js";
 import { runnerSpendableCredits } from "./costs.js";
 import { canInstallCorp, canInstallRunner, installCost } from "./install.js";
+import { memoryCostOf, memoryWithEveryProgramTrashed } from "./installRules.js";
 import { canPlay } from "./play.js";
 import { canRez, rezCostOf } from "./rezScore.js";
 
 function creditsShortfall(required: number, available: number): string {
   return `Only ${available} of ${required} required credit${required === 1 ? "" : "s"} available.`;
+}
+
+/** Why a program won't fit even with every installed program trashed to make room (CR §8.5.6c). */
+function memoryShortfallText(state: GameState, code: CardCode): string {
+  const needed = memoryCostOf(code);
+  if (state.runner.rig.programs.length === 0) {
+    const { available, used } = state.runner.memoryUnits;
+    return `Needs ${needed} MU and only ${available - used} MU is free.`;
+  }
+  return `Needs ${needed} MU; even after trashing every installed program, only ${memoryWithEveryProgramTrashed(state)} MU would be free.`;
 }
 
 /** "3c", or "3c + 2c for this run" while the run has credits of its own (Overclock). */
@@ -135,9 +146,10 @@ export function encounterBreakers(state: GameState): EncounterBreakers | null {
  * blocker is affordability specifically — the most common thing a player
  * can't already see for themselves (clicks and rez status are visible on
  * the board; "this costs 4 and I have 1" usually isn't, without doing the
- * subtraction). Every other violation reason is surfaced verbatim, since
- * those messages (e.g. "Already used this turn", "Not enough memory
- * units") are already specific.
+ * subtraction), and memory, which gets its numbers too. Every other
+ * violation reason is surfaced verbatim, since those messages (e.g.
+ * "Already used this turn", "Limit 1 console per player") are already
+ * specific.
  *
  * Only covers the ONE action a card's zone/type would naturally offer
  * (install, play, ability, or rez) — enough for the common "I selected a
@@ -159,6 +171,7 @@ export function explainCardUnavailable(state: GameState, side: Side, cardId: Ins
     if (violation?.message === "Cannot afford install cost") {
       return creditsShortfall(installCost(state, card.code), available);
     }
+    if (violation?.message === "Not enough memory units") return memoryShortfallText(state, card.code);
     return violation?.message ?? null;
   }
 

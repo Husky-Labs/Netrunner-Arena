@@ -1,3 +1,4 @@
+import { getCard } from "@netrunner/data";
 import type { Counters } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
@@ -98,6 +99,14 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       return (context.eventAccessCount ?? 0) >= condition.amount;
     case "installedIceAtLeast":
       return Object.values(state.corp.servers).reduce((count, server) => count + server.ice.length, 0) >= condition.amount;
+    case "selfFitsInMemory": {
+      // Like installRules.ts's `hasMemoryFor`, which imports this file.
+      const card = context.selfId ? state.cards[context.selfId] : undefined;
+      if (!card) return false;
+      const def = getCard(card.code);
+      if (def.typeCode !== "program") return true;
+      return (def.memoryCost ?? 0) <= state.runner.memoryUnits.available - state.runner.memoryUnits.used;
+    }
     case "not":
       return !evaluateCondition(state, condition.condition, context);
   }
