@@ -60,6 +60,7 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Charging the 1-click score cost:** no measurable change (Corp 10.0% → 10.5% over 200 games).
 - **Before 2026-09-13** games ran 66.7 turns, with the Corp decking itself in 180 of 200. The Runner never ran, and the Corp mostly clicked for credits (an engine bug charged rez costs at install). The run bonus and the install-cost fix brought games to ~22 turns.
 - **Issues #3, #5 and #6** (Ansel/Brân installs, Overclock run credits, installing over cards) didn't move the numbers. Over 100 games the Corp answered all 310 install trash prompts with Done.
+- **Issue #34** (no asset installed over an unrezzed asset; an agenda still may, for the ice): 25 asset-over-asset installs → 0 over 200 games (seed 1), agenda-over-asset 44 → 52; Corp 46.5% → 46.0%, 35.0 → 34.7 turns.
 
 ## Where the Corp loses
 

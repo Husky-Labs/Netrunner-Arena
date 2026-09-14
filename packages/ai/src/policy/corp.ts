@@ -84,9 +84,12 @@ function isAgendaOrAsset(corpView: PlayerView, cardId: InstanceId): boolean {
 /**
  * Whether an install would trash a card worth keeping to make room: an
  * agenda or asset in a remote's root goes when another is installed there
- * (CR §8.5.6). Worth keeping is an agenda, a card with advancement
- * counters, or one the Corp paid to rez. To the evaluator, a root that
- * still holds a card looks the same, so it can't see the loss.
+ * (CR §8.5.6). An agenda, a card with advancement counters, or one the Corp
+ * paid to rez is always worth keeping. An asset is worth keeping from
+ * another asset too: a new remote holds the new one without losing a card
+ * (issue #34). Only an agenda may take an unrezzed asset's place, to use
+ * the ice already in front of it. To the evaluator, a root that still holds
+ * a card looks the same, so it can't see the loss.
  */
 function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean {
   const install = installOf(corpView, action);
@@ -94,7 +97,8 @@ function replacesCardWorthKeeping(corpView: PlayerView, action: Action): boolean
   const replaced = corpView.corp.servers[install.destination.serverId]?.root.find((id) => isAgendaOrAsset(corpView, id));
   const card = replaced ? corpView.cards[replaced] : undefined;
   if (!card?.code) return false;
-  return getCard(card.code as CardCode).typeCode === "agenda" || card.counters.advancement > 0 || card.rezzed;
+  if (getCard(card.code as CardCode).typeCode === "agenda" || card.counters.advancement > 0 || card.rezzed) return true;
+  return getCard(corpView.cards[install.cardId]!.code as CardCode).typeCode === "asset";
 }
 
 /**
