@@ -72,9 +72,9 @@ const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:t
  * menu: below it, the hand fan (stacked above this overlay) covers it in a
  * short window, and over the table it would hide the ice a Trojan's place
  * highlights. Any other set of actions is a column of equal, smaller buttons.
- * Its buttons ignore the pointer for a moment after it opens (see
- * lib/menuArming.ts): a card's menu can open with a button right under the
- * pointer, and the second click of a double-click would press it.
+ * Buttons that take a game action ignore the pointer for a moment after it
+ * opens (see lib/menuArming.ts): a card's menu can open with one right under
+ * the pointer, and the second click of a double-click would press it.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -128,8 +128,12 @@ export function ActionMenu({
   useLayoutEffect(() => {
     arming.current = armMenu(performance.now());
   }, [cardId]);
-  /** Every button in the menu goes through this, so the rest of the double-click that opened the menu can't press one. */
-  const guard =
+  /**
+   * Wraps the buttons that take a game action (each action, each place in the Install list), so the rest of the
+   * double-click that opened the menu can't press one. Buttons that only open or close part of the menu (Close,
+   * Install ▴) act at once: a stray click on them is harmless, and ignoring a deliberate one feels broken.
+   */
+  const guardAction =
     (handler: (event: MouseEvent<HTMLButtonElement>) => void) =>
     (event: MouseEvent<HTMLButtonElement>) => {
       if (isStrayMenuClick(arming.current, event.detail, performance.now())) return;
@@ -176,7 +180,7 @@ export function ActionMenu({
         title,
         detail,
         ariaLabel: `${describeAction(view, action)}${credits === null ? "" : ` · ${priceLabel(credits)}`}`,
-        onClick: guard(() => {
+        onClick: guardAction(() => {
           setTargetPreview(null);
           useGameStore.getState().requestAction(action);
           onClose();
@@ -196,7 +200,7 @@ export function ActionMenu({
             <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
             {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
           </div>
-          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={guard(onClose)}>
+          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
             Close
           </button>
         </div>
@@ -246,12 +250,12 @@ export function ActionMenu({
             ariaLabel={`Install ${def?.title ?? "this card"}: choose where`}
             aria-expanded={listOpen}
             aria-controls={listId}
-            onClick={guard((event) => {
+            onClick={(event) => {
               if (listOpen) return closeList();
               // A click with no pointer behind it came from the keyboard: start on the first place.
               focusFirstPlace.current = event.detail === 0;
               setListOpenFor(cardId);
-            })}
+            }}
           />
         </div>
       ) : items.length === 1 ? (

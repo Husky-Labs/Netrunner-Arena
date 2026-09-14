@@ -2,7 +2,8 @@
  * Keeps a menu that a click just opened from taking the rest of that click.
  * A card's menu opens on the first click of a double-click, and its buttons
  * can open right under the pointer, so the second click would fire one the
- * player never read.
+ * player never read. Only for buttons that take a game action: one that just
+ * closes the menu or part of it should act on every click.
  *
  * Two rules, since neither covers every case alone:
  * - For `MENU_ARMING_MS` after opening, pointer clicks are ignored. This
