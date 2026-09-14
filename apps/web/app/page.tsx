@@ -4,7 +4,7 @@ import { decidingSide, explainCardUnavailable, legalActions, view, type Instance
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { revealedView } from "../lib/reveal";
-import { useGameStore } from "../lib/store";
+import { canRewind, useGameStore } from "../lib/store";
 import { tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
@@ -50,6 +50,7 @@ export default function Page() {
   const confirmPendingRun = useGameStore((s) => s.confirmPendingRun);
   const cancelPendingRun = useGameStore((s) => s.cancelPendingRun);
   const rewindToTurnStart = useGameStore((s) => s.rewindToTurnStart);
+  const rewindOffered = useGameStore(canRewind);
   const goHome = useGameStore((s) => s.goHome);
   const highlightedCardIds = useGameStore((s) => s.highlightedCardIds);
   const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
@@ -174,7 +175,7 @@ export default function Page() {
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
             onHistory={() => setHistoryOpen(true)}
-            onRewind={rewindToTurnStart}
+            onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
           />
         </div>
