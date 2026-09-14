@@ -50,6 +50,7 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 - **Free ice rez** (Send a Message, any difficulty): never declines while ice can be rezzed. It picks by rez cost plus subroutines (ending the run counts double), times 3 on a remote with an agenda or asset, 2 on HQ or R&D.
 - **Discards** to hand size never pick an agenda while another card can go. Every card in HQ looks the same to the evaluator.
 - `isUnprotectedAgendaInstall` (Easy and Normal) vetoes installing an agenda into an unprotected remote unless it can be scored this turn.
+- In the scoring window after its last click, scores every agenda it can, then passes.
 - Installing into a server with cards in it: answers the trash prompt with Done, and won't install an agenda or asset over an agenda, an advanced card or a rezzed card.
 
 **Evaluator** (`eval.ts`): `runnerIcebreakerType` is 12 per kind of ice the Runner's breakers cover. At 5 the Runner won slightly more but installed a program about once every three games, so a human Corp would almost never see ice broken. `remoteIsSafe` values Corp remotes the Runner likely can't get into. Ice on Archives is worth 1 instead of 3 while no agenda is in it. Overclock's run credits aren't valued; only `runner.credits` is.
@@ -64,7 +65,6 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Before issue #2** (100-game trace, seed 1): the Corp installed 111 agendas, all behind one ice, and 97 were stolen from those remotes; it scored 13. HQ runs succeeded 99% of the time, 176 agendas were discarded to hand size, and with affordable ice on an approached remote the Corp declined to rez 154 times out of 272.
 - **Rebalancing `WEIGHTS`** (higher ice and advancement, lower cards in HQ): Corp from ~0% to ~14%, back when games ran ~64 turns.
 - **Relaxing `isUnprotectedAgendaInstall`** (before the search) to veto only a fully naked install with no clicks left: worse, Corp 14% → 8% over 50 games. Reverted; the gate's doc comment records it.
-- **Charging the 1-click score cost:** no measurable change (Corp 10.0% → 10.5% over 200 games).
 - **Before 2026-09-13** games ran 66.7 turns, with the Corp decking itself in 180 of 200. The Runner never ran, and the Corp mostly clicked for credits (an engine bug charged rez costs at install). The run bonus and the install-cost fix brought games to ~22 turns.
 - **Issues #3, #5 and #6** (Ansel/Brân installs, Overclock run credits, installing over cards) didn't move the numbers. Over 100 games the Corp answered all 310 install trash prompts with Done.
 - **Issue #34** (no asset installed over an unrezzed asset; an agenda still may, for the ice): 25 asset-over-asset installs → 0 over 200 games (seed 1), agenda-over-asset 44 → 52; Corp 46.5% → 46.0%, 35.0 → 34.7 turns.

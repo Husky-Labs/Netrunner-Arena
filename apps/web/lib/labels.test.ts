@@ -12,6 +12,7 @@ import {
   runnerCreditsLabel,
   seedNote,
   winReason,
+  turnControlsHeading,
 } from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
@@ -209,6 +210,12 @@ describe("trash decision labels", () => {
 describe("action labels", () => {
   it("spells out the credit instead of a raw token", () => {
     expect(describeAction({} as PlayerView, { type: "click-credit" })).toBe("Gain 1 credit");
+  });
+
+  it("offers End turn in the scoring window after the last click, and heads the buttons to say so", () => {
+    expect(describeAction({} as PlayerView, { type: "pass" })).toBe("End turn");
+    expect(turnControlsHeading([{ type: "pass" }])).toBe("Score an agenda or end your turn");
+    expect(turnControlsHeading([{ type: "click-credit" }, { type: "click-draw" }])).toBe("Choose an action");
   });
 
   it("says whether Continue leads to more ice or to the server", () => {

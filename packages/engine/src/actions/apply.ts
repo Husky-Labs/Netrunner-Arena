@@ -171,6 +171,12 @@ export function apply(state: GameState, action: Action): ApplyResult {
       const result = startRun(next, action.serverId);
       return finalize(result.state, result.events);
     }
+    case "pass": {
+      if (state.turn.phase !== "corp-action" || state.corp.clicks > 0) {
+        return fail(state, { message: "Only the window after the Corp's last click can be passed" });
+      }
+      return finalize({ ...state, turn: { ...state.turn, phase: "corp-discard" } }, []);
+    }
     case "no-rez": {
       if (state.run?.phase !== "approach-ice" && state.run?.phase !== "approach-server") {
         return fail(state, { message: "Not approaching ice or the server" });

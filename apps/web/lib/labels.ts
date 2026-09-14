@@ -246,6 +246,8 @@ export function describeAction(view: PlayerView, action: Action): string {
     }
     case "score":
       return `Score ${titleOf(view, action.cardId)}`;
+    case "pass":
+      return "End turn";
     case "run":
       return `Run on ${serverLabel(action.serverId)}`;
     case "no-rez":
@@ -307,6 +309,11 @@ export function describeAction(view: PlayerView, action: Action): string {
       return "Choose";
     }
   }
+}
+
+/** The heading over your turn's buttons. After the last click the turn waits only while an agenda can be scored. */
+export function turnControlsHeading(actions: readonly Action[]): string {
+  return actions.some((a) => a.type === "pass") ? "Score an agenda or end your turn" : "Choose an action";
 }
 
 /**

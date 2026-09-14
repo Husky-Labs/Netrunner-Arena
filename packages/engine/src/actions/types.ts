@@ -22,6 +22,8 @@ export type Action =
   | { type: "score"; cardId: InstanceId }
   | { type: "run"; serverId: ServerId }
   | { type: "no-rez" }
+  /** Closes the paid-ability window after the Corp's last click (CR §5.6.2a), ending its action phase. Offered only while that window is open. */
+  | { type: "pass" }
   /** `subroutineIndices` picks which subroutines on the encountered ice to break, when the ability can't break all the eligible ones; omitted, it breaks the first eligible ones. */
   | { type: "break-subroutines"; breakerId: InstanceId; abilityIndex: number; subroutineIndices?: number[] }
   | { type: "pump-strength"; breakerId: InstanceId; abilityIndex: number }

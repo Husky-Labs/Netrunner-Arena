@@ -15,9 +15,9 @@ Entry format:
 ## Paid-ability windows outside the action phase
 
 - **Where:** `packages/engine/src/phases/turn.ts` (`advance`), `packages/engine/src/actions/rezScore.ts`
-- **Rule:** CR §5.6.1b, §5.6.2a and §5.6.3b give the Corp a window to rez non-ice cards and score agendas in the draw phase (before the mandatory draw) and the discard phase, not only the action phase.
-- **What we do:** `rez` and `score` are legal whenever it's the Corp's turn with no prompt pending, but `advance()` runs the draw phase and a discard phase with nothing to discard straight through, so those two windows are never offered. It only matters if something changes between them and the action phase. The likely card is Nico Campaign (3 credits when the Corp's turn begins), depending on where that window sits relative to "when your turn begins" in CR §5.6.1, which hasn't been checked. This under-offers a window, never over-offers one.
-- **Status:** open, low impact. Fix: pause `advance()` in `corp-draw` before the draw and at the end of `corp-discard`.
+- **Rule:** CR v26.03 §5.6.1b gives the Corp a window to rez non-ice cards and score agendas in the draw phase, before its turn formally begins. §5.6.2a gives one after every action, the last included. §5.6.3b gives one after discarding, for rezzing and paid abilities but not scoring.
+- **What we do:** after the Corp's last click, the action phase waits in the §5.6.2a window only while an agenda can be scored, until the Corp scores it or passes. With nothing to score it ends at once, so there's no window after the last click just to rez or use a paid ability. The draw-phase and discard-phase windows are never offered. The draw-phase one matters only for an agenda the Corp passed on scoring, or if something changes before the turn begins. This under-offers a window, never over-offers one.
+- **Status:** open, low impact. Fix: a draw-phase window before `turn-begins` in `corp-turn-begin`, which `pass` would move on from.
 
 ## Rez windows during a run
 

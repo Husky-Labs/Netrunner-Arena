@@ -198,6 +198,8 @@ export function legalActions(state: GameState, side: Side): Action[] {
         if (!canScore(state, cardId)) actions.push({ type: "score", cardId });
       }
     }
+    // The action phase only waits at 0 clicks in the window after the last click (phases/turn.ts).
+    if (state.turn.phase === "corp-action" && state.corp.clicks === 0) actions.push({ type: "pass" });
   } else {
     if (isActionPhase) {
       for (const cardId of state.runner.grip) {
