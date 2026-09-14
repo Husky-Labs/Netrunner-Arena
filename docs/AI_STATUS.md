@@ -33,6 +33,7 @@ Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #
 **Runner** (`policy/runner.ts`):
 
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
+- Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
 

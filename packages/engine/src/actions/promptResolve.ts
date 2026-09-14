@@ -3,7 +3,7 @@ import { resolveEffect, type EffectContext } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
-import { resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
+import { resolveAccessOrder, resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
 import { resumeSubroutines } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
@@ -18,6 +18,7 @@ const EFFECT_PROMPT_KINDS = new Set(["effect-choice", "effect-choice-subroutine"
  *   rather than tracked as a counter.
  * - "access-trash-decision" (CR §7.2.2, M4) — pay-to-trash during a breach.
  * - "carnivore-grip-cost" — one grip card toward Carnivore's cost.
+ * - "access-order" (CR §7.3.4) — the next card a breach accesses.
  * - "effect-choice" / "choose-card" (spec §6.6, generalized) — an option's
  *   effect (see effects/types.ts's `choice` and `chooseCards`). The
  *   "-subroutine" variants were raised by a subroutine; once they're
@@ -55,6 +56,13 @@ export function applyResolvePrompt(
       return { state, events: [], error: { message: "Must choose a card from the grip" } };
     }
     return resolveCarnivoreGripCost(state, optionId as InstanceId);
+  }
+
+  if (prompt.kind === "access-order") {
+    if (optionId === null || !(prompt.options as { id: string }[]).some((o) => o.id === optionId)) {
+      return { state, events: [], error: { message: "Must choose one of the offered cards to access" } };
+    }
+    return resolveAccessOrder(state, optionId);
   }
 
   if (EFFECT_PROMPT_KINDS.has(prompt.kind)) {

@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  ACCESS_ORDER_DECK_OPTION,
   encounterBreakers,
   getCardScript,
   view,
@@ -182,7 +183,16 @@ export function chooseRunnerAction(
   difficulty: Difficulty,
   botRng: RngState
 ): { action: Action; botRng: RngState } {
-  const gripSize = view(state, "runner").runner.grip.length;
+  const runnerView = view(state, "runner");
+  const gripSize = runnerView.runner.grip.length;
+
+  // Which card a breach accesses next: R&D's or HQ's first, to see what the
+  // central holds before paying to trash a root card. Scored 1-ply, the
+  // lookahead would see the card each option accesses before choosing.
+  if (runnerView.pendingPrompt?.kind === "access-order") {
+    const deck = actions.find((a) => a.type === "resolve-prompt" && a.optionId === ACCESS_ORDER_DECK_OPTION);
+    if (deck) return { action: deck, botRng };
+  }
 
   const safeActions = actions.filter((a) => {
     if (a.type !== "run") return true;
