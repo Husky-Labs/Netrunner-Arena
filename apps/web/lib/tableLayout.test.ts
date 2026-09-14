@@ -7,6 +7,7 @@ import {
   SERVER_LAYOUT,
   fitCardWidth,
   largestFitting,
+  readoutMetrics,
   rigSize,
   serverRowSize,
   tableMetrics,
@@ -89,13 +90,56 @@ describe("rigSize", () => {
   });
 });
 
+describe("readoutMetrics", () => {
+  it("has the design's sizes at scale 1", () => {
+    const r = readoutMetrics(1);
+    expect([r.portrait, r.credits, r.stat, r.label]).toEqual([120, 26, 22, 11]);
+  });
+
+  it("is tall enough for the portrait and the credit badge hanging below it", () => {
+    for (const scale of [0.5, 1, 1.3]) {
+      const r = readoutMetrics(scale);
+      expect(r.height).toBeGreaterThanOrEqual(r.portrait + r.badgeOverhang);
+    }
+  });
+
+  it("keeps small text legible when scaled down", () => {
+    const r = readoutMetrics(0.5);
+    expect(r.label).toBeGreaterThanOrEqual(10);
+    expect(r.subtitle).toBeGreaterThanOrEqual(11);
+    // The column of name, tiles and score line then outgrows the portrait, and the height follows it.
+    expect(r.height).toBeGreaterThan(r.portrait + r.badgeOverhang);
+  });
+});
+
 describe("tableMetrics", () => {
   it("scales with the screen but stays within bounds", () => {
     const laptop = tableMetrics(1280, 720);
     const desktop = tableMetrics(2560, 1440);
     expect(laptop.handCardWidth).toBeLessThan(desktop.handCardWidth);
     expect(desktop.handCardWidth).toBeLessThanOrEqual(240);
-    expect(laptop.bottomBandHeight).toBeGreaterThan(laptop.avatarSize);
+    expect(laptop.readout.portrait).toBeLessThan(desktop.readout.portrait);
+  });
+
+  it("makes both bands tall enough for their readouts", () => {
+    for (const [w, h] of [[1280, 720], [1672, 941], [2560, 1440]] as const) {
+      const m = tableMetrics(w, h);
+      expect(m.topBandHeight).toBeGreaterThan(m.opponentReadout.height);
+      expect(m.bottomBandHeight).toBeGreaterThan(m.readout.height);
+    }
+  });
+
+  it("fits your readout in the band the hand already needs at 1672×941", () => {
+    const m = tableMetrics(1672, 941);
+    expect(m.readout.portrait).toBe(120);
+    expect(m.bottomBandHeight).toBe(Math.round(m.handCardWidth * CARD_ASPECT * 0.6));
+  });
+
+  it("shrinks the opponent's readout only on short windows", () => {
+    const laptop = tableMetrics(1280, 720);
+    expect(laptop.opponentReadout.height).toBeLessThan(laptop.readout.height);
+    const desktop = tableMetrics(1672, 941);
+    expect(desktop.opponentReadout).toEqual(desktop.readout);
   });
 
   it("lets the card menu grow with the screen but stop just above the highest a hand card rises", () => {
