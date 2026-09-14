@@ -1,4 +1,5 @@
 import type { CardCode } from "@netrunner/data";
+import { asideCardLayout, runBeatPlacement } from "./runBeats";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
@@ -223,5 +224,44 @@ describe("run result text", () => {
   it("says where an untouched card ends up", () => {
     expect(accessOutcomeText({ kind: "left" }, "hq" as ServerId).caption).toBe("Goes back to HQ");
     expect(accessOutcomeText({ kind: "left" }, RD).caption).toBe("Stays in R&D");
+  });
+});
+
+describe("runBeatPlacement", () => {
+  const trashDecision = (player: "corp" | "runner") =>
+    ({ player, kind: "access-trash-decision", options: [], min: 1, max: 1, source: B }) as PlayerView["pendingPrompt"];
+  const placement = (viewer: "corp" | "runner", pendingPrompt: PlayerView["pendingPrompt"], winner: PlayerView["winner"] = null) =>
+    runBeatPlacement(viewWith({ viewer, pendingPrompt, winner }));
+
+  it("shows beats mid-table when the human has nothing to decide", () => {
+    expect(placement("runner", null)).toBe("center");
+    expect(placement("corp", null)).toBe("center");
+  });
+
+  it("sets the last card aside when the human Runner's next access decision opens", () => {
+    expect(placement("runner", trashDecision("runner"))).toBe("aside");
+  });
+
+  it("sets the AI Runner's accesses aside when the human Corp has a decision", () => {
+    const corpChoice = { player: "corp", kind: "effect-choice", options: [], min: 1, max: 1, source: null } as unknown as PlayerView["pendingPrompt"];
+    expect(placement("corp", corpChoice)).toBe("aside");
+  });
+
+  it("leaves beats mid-table while the AI is the one deciding", () => {
+    expect(placement("corp", trashDecision("runner"))).toBe("center");
+  });
+
+  it("leaves beats mid-table once the game is over", () => {
+    expect(placement("runner", trashDecision("runner"), "corp")).toBe("center");
+  });
+});
+
+describe("asideCardLayout", () => {
+  it("stacks one or two cards in a column, then shrinks them into more columns", () => {
+    expect(asideCardLayout(1)).toEqual({ columns: 1, cardWidthRem: 7 });
+    expect(asideCardLayout(2)).toEqual({ columns: 1, cardWidthRem: 7 });
+    expect(asideCardLayout(3)).toEqual({ columns: 2, cardWidthRem: 5.5 });
+    expect(asideCardLayout(6)).toEqual({ columns: 2, cardWidthRem: 4.5 });
+    expect(asideCardLayout(9)).toEqual({ columns: 3, cardWidthRem: 4 });
   });
 });
