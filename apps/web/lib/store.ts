@@ -115,7 +115,7 @@ interface GameStore {
   pauseRunBeat(id: number): void;
   /** Lets a paused beat carry on with the time it had left. */
   resumeRunBeat(id: number): void;
-  /** The persistent "End Turn" action: there's no voluntary-pass action in Netrunner (CR §5.4.2 — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. */
+  /** The persistent "End Turn" action: clicks can't be passed (CR §5.6.2b — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. The scoring window after the Corp's last click is closed by the engine's `pass` action instead. */
   endTurn(): void;
 
   humanView(): PlayerView | null;

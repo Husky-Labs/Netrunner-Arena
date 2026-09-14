@@ -2,7 +2,7 @@
 
 import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
-import { describeAction } from "../lib/labels";
+import { describeAction, turnControlsHeading } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 
@@ -62,7 +62,7 @@ export function TurnControls({
     return (
       <div className="flex w-full flex-col items-stretch gap-1.5">
         <span className={`text-center text-xs font-semibold uppercase tracking-wide ${humanSide === "corp" ? "text-corp-red" : "text-runner-blue"}`}>
-          Choose an action
+          {turnControlsHeading(shownActions)}
         </span>
         {shownActions.map((action, i) => {
           // A trailing "(all 3 clicks)" goes on the detail line, so the pill stays short.

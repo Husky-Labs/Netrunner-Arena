@@ -51,11 +51,11 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   // enough clicks+credits to fully advance it this turn (a fast-advance
   // line) — a rough check, not full fast-advance-chain reasoning. Agendas
   // have no install cost, so credits are unaffected by the install itself.
-  // The +1 isn't a score cost (scoring is free): the action phase ends at 0
-  // clicks, and no scoring window follows it, so a click must be left over.
+  // Scoring is free, and an agenda advanced with the last click is scored in
+  // the window after it.
   const advancementNeeded = def.advancementCost;
   const clicksAfterInstall = state.corp.clicks - 1;
-  const canFastAdvance = clicksAfterInstall >= advancementNeeded + 1 && state.corp.credits >= advancementNeeded;
+  const canFastAdvance = clicksAfterInstall >= advancementNeeded && state.corp.credits >= advancementNeeded;
   return !canFastAdvance;
 }
 
@@ -157,6 +157,10 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
 }
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
+  // The window after the last click (CR §5.6.2a): score what can be scored, then pass.
+  if (actions.some((a) => a.type === "pass")) {
+    return { action: actions.find((a) => a.type === "score") ?? actions.find((a) => a.type === "pass")!, botRng };
+  }
   // Easy rezzes only the approach-triggered upgrades; ice it leaves to the evaluator.
   const rez = rezOnApproach(state, actions, difficulty !== "easy");
   if (rez) return { action: rez, botRng };
