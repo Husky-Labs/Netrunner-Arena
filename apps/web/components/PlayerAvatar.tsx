@@ -1,36 +1,165 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import type { Action, PlayerView, Side } from "@netrunner/engine";
-import type { ReactNode } from "react";
+import type { Action, InstanceId, PlayerView, Side } from "@netrunner/engine";
+import type { CSSProperties, ReactNode } from "react";
 import { useGameStore } from "../lib/store";
+import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
 
 const BASE_CLICKS: Record<Side, number> = { corp: 3, runner: 4 };
 
+const SIDE_STYLE: Record<Side, { text: string; ring: string; tile: string; label: string; pip: string }> = {
+  corp: {
+    text: "text-corp-red",
+    ring: "border-corp-red/70",
+    tile: "border-corp-red/30 bg-corp-red/[0.07]",
+    label: "text-corp-red/80",
+    pip: "border-corp-red bg-corp-red",
+  },
+  runner: {
+    text: "text-runner-blue",
+    ring: "border-runner-blue/70",
+    tile: "border-runner-blue/30 bg-runner-blue/[0.07]",
+    label: "text-runner-blue/80",
+    pip: "border-runner-blue bg-runner-blue",
+  },
+};
+
+/** More scored agendas than this and all but the first two collapse into a "+N" chip, so the score line never wraps. */
+const SCORE_LINE_MAX = 3;
+
 function Pips({ count, max, side }: { count: number; max: number; side: Side }) {
-  const filled = side === "corp" ? "bg-corp-red" : "bg-runner-blue";
   return (
-    <span className="flex items-center gap-0.5" aria-label={`Clicks: ${count} of ${max}`}>
+    <span className="mt-[calc(var(--readout-gap)/2)] flex items-center gap-[calc(var(--readout-pip)/3)]" aria-label={`Clicks: ${count} of ${max}`}>
       {Array.from({ length: max }).map((_, i) => (
-        <span key={i} className={`h-2 w-2 rounded-full border border-line ${i < count ? filled : "bg-transparent"}`} />
+        <span
+          key={i}
+          className={`h-[var(--readout-pip)] w-[var(--readout-pip)] rounded-full border ${i < count ? SIDE_STYLE[side].pip : "border-line"}`}
+        />
       ))}
     </span>
   );
 }
 
-function Chip({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
+/**
+ * A big number over a small uppercase label. A tile at 0 stays, dimmed, so
+ * the row doesn't shift as stats come and go. `alert` (tags, bad publicity)
+ * turns it red and adds a thicker ring and a ⚠, so it doesn't rely on color.
+ */
+function StatTile({
+  side,
+  label,
+  value,
+  dim = false,
+  alert = false,
+  children,
+}: {
+  side: Side;
+  label: string;
+  value: ReactNode;
+  dim?: boolean;
+  alert?: boolean;
+  children?: ReactNode;
+}) {
+  const style = SIDE_STYLE[side];
   return (
-    <span className={`rounded bg-ink/80 px-1.5 py-0.5 text-[10px] leading-none ${alert ? "font-semibold text-corp-red" : "text-[#c3c9d6]"}`}>
-      {children}
+    <div
+      className={`flex min-w-[calc(var(--readout-stat)*2.4)] flex-col items-center rounded-md border px-[calc(var(--readout-gap)*2)] py-[var(--readout-gap)] ${
+        alert ? "border-corp-red bg-corp-red/[0.12] ring-1 ring-inset ring-corp-red" : style.tile
+      } ${dim ? "opacity-50" : ""}`}
+    >
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <span className={`text-[length:var(--readout-stat)] font-bold leading-none tabular-nums ${alert ? "text-corp-red" : "text-[#e7e9ee]"}`}>
+          {value}
+        </span>
+        {children}
+      </div>
+      <span
+        className={`mt-[calc(var(--readout-gap)/2)] flex items-center gap-[0.3em] whitespace-nowrap text-[length:var(--readout-label)] font-semibold uppercase leading-none tracking-wider ${
+          alert ? "text-corp-red" : style.label
+        }`}
+      >
+        {alert && <span aria-hidden>{"⚠︎"}</span>}
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function agendaOf(view: PlayerView, id: InstanceId) {
+  const code = view.cards[id]?.code;
+  const agenda = code ? getCard(code as CardCode) : null;
+  if (!agenda) return null;
+  return { title: agenda.title, points: "agendaPoints" in agenda ? agenda.agendaPoints : 0 };
+}
+
+function AgendaChip({ view, id }: { view: PlayerView; id: InstanceId }) {
+  const agenda = agendaOf(view, id);
+  if (!agenda) return null;
+  return (
+    <span
+      className="flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-[#e7e9ee]"
+      title={`${agenda.title} · ${agenda.points} agenda point${agenda.points === 1 ? "" : "s"}`}
+      onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
+      onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+    >
+      <span className="min-w-0 truncate">
+        {agenda.title} · {agenda.points}
+      </span>
     </span>
   );
 }
 
 /**
- * One player's identity at the table, Arena-style: a round portrait with the
- * credit pool as its big number (the closest Netrunner analog to a life
- * total — the number you watch every turn), click pips, and small chips for
- * the stats that matter less often. Replaces the old full-width stat bars.
+ * Every scored or stolen agenda by name, on one line of fixed height (so the
+ * readout's height never changes). Past `SCORE_LINE_MAX`, the rest sit behind
+ * a "+N" chip that lists them on hover, where each can still be hovered to
+ * zoom.
+ */
+function ScoreLine({ view, side, ids, placement }: { view: PlayerView; side: Side; ids: readonly InstanceId[]; placement: "top" | "bottom" }) {
+  const shown = ids.length > SCORE_LINE_MAX ? ids.slice(0, SCORE_LINE_MAX - 1) : ids;
+  const hidden = ids.slice(shown.length);
+  return (
+    // `w-0 min-w-full`: long agenda names truncate to the tiles' width instead of widening the readout.
+    <div className="flex h-[var(--readout-score-h)] w-0 min-w-full items-stretch gap-1" aria-label={`${side === "corp" ? "Corp" : "Runner"} score area`}>
+      {shown.map((id) => (
+        <AgendaChip key={id} view={view} id={id} />
+      ))}
+      {hidden.length > 0 && (
+        <span className="group relative flex flex-shrink-0">
+          <span
+            className="flex items-center rounded border border-accent/60 bg-ink/80 px-1.5 text-[length:var(--readout-label)] font-semibold leading-none text-accent"
+            aria-label={`${hidden.length} more: ${hidden.map((id) => agendaOf(view, id)?.title).join(", ")}`}
+          >
+            +{hidden.length}
+          </span>
+          {/* Padding rather than margin, so the pointer can cross to the list without leaving the group. */}
+          <span
+            role="tooltip"
+            className={`invisible absolute left-0 z-40 group-hover:visible ${placement === "top" ? "top-full pt-1" : "bottom-full pb-1"}`}
+          >
+            <span className="flex flex-col gap-1 rounded border border-line bg-panel p-1 shadow-lg [&>*]:h-[var(--readout-score-h)] [&>*]:max-w-none [&>*]:whitespace-nowrap">
+              {hidden.map((id) => (
+                <AgendaChip key={id} view={view} id={id} />
+              ))}
+            </span>
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One player's readout at the table, Arena-style: a round portrait with the
+ * credit pool in a big badge on it (the closest Netrunner analog to a life
+ * total — the number you watch every turn), then the identity's name, a row
+ * of labeled stat tiles and the score line. Both seats use it: the
+ * opponent's at top left, yours at bottom left.
+ *
+ * Sizes come in as `size` (from `tableMetrics`) and reach the classes as CSS
+ * variables; `readoutMetrics` mirrors this layout to work out the bands'
+ * heights, so a change to spacing here belongs there too.
  *
  * The credit badge doubles as the "gain 1 credit" click target whenever that
  * basic action is legal — a mouse shortcut only. `TurnControls` still offers
@@ -38,112 +167,130 @@ function Chip({ children, alert = false }: { children: ReactNode; alert?: boolea
  * the credit count rather than the action: Playwright's strict `getByRole`
  * would otherwise find two "Gain 1 [credit]" buttons.
  *
- * The Runner's avatar carries `data-run-anchor="runner"`, where
- * `RunPathOverlay` starts its line to the attacked server.
+ * The Runner's portrait carries `data-run-anchor="runner"`, where
+ * `RunPathOverlay` starts its line to the attacked server and `RunResult`
+ * sends stolen agendas.
  */
-export function PlayerAvatar({ view, side, creditAction }: { view: PlayerView; side: Side; creditAction?: Action | null }) {
+export function PlayerAvatar({
+  view,
+  side,
+  size,
+  placement,
+  creditAction,
+}: {
+  view: PlayerView;
+  side: Side;
+  size: ReadoutMetrics;
+  /** Which band it sits in, so the score line's overflow list opens toward the table. */
+  placement: "top" | "bottom";
+  creditAction?: Action | null;
+}) {
   const player = side === "corp" ? view.corp : view.runner;
   const identity = view.cards[player.identity];
   const def = identity?.code ? getCard(identity.code as CardCode) : null;
-  const ring = side === "corp" ? "border-corp-red/70" : "border-runner-blue/70";
-  const nameColor = side === "corp" ? "text-corp-red" : "text-runner-blue";
+  const style = SIDE_STYLE[side];
+  const colon = def ? def.title.indexOf(": ") : -1;
+  const title = def ? (colon >= 0 ? def.title.slice(0, colon) : def.title) : "";
+  const subtitle = def && colon >= 0 ? def.title.slice(colon + 2) : "";
   const clicksMax = Math.max(BASE_CLICKS[side], player.clicks);
   // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
   const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
 
-  const badgeBase = `rounded-full border-2 bg-ink px-2 py-0.5 text-sm font-bold leading-none ${nameColor}`;
+  const badgeBase = `block whitespace-nowrap rounded-full border-2 bg-ink px-[0.3em] py-[calc(var(--readout-gap)/2)] text-[length:var(--readout-credits)] font-bold leading-none tabular-nums ${style.text}`;
+  const creditText = (
+    <>
+      {player.credits}
+      <span className="text-[0.6em]">c</span>
+    </>
+  );
   const credits = creditAction ? (
     <button
       type="button"
       aria-label={`Credits: ${player.credits}`}
       title="Click: gain 1 credit"
       onClick={() => useGameStore.getState().requestAction(creditAction)}
-      className={`focus-ring ${badgeBase} border-runner-blue shadow-[0_0_10px_rgba(0,209,255,0.45)] transition-transform hover:scale-110`}
+      className={`focus-ring ${badgeBase} border-runner-blue shadow-[0_0_14px_rgba(0,209,255,0.5)] transition-transform hover:scale-110`}
     >
-      {player.credits}c
+      {creditText}
     </button>
   ) : (
-    <span aria-label={`Credits: ${player.credits}`} className={`${badgeBase} ${ring}`}>
-      {player.credits}c
+    <span aria-label={`Credits: ${player.credits}`} className={`${badgeBase} ${style.ring}`}>
+      {creditText}
     </span>
   );
 
+  const clicks = (
+    <StatTile side={side} label="Clicks" value={player.clicks} dim={player.clicks === 0}>
+      <Pips count={player.clicks} max={clicksMax} side={side} />
+    </StatTile>
+  );
+  const agenda = <StatTile side={side} label="Agenda" value={`${player.agendaPoints}/7`} dim={player.agendaPoints === 0} />;
+  const memory = view.runner.memoryUnits.available - view.runner.memoryUnits.used;
+
   return (
-    <div className="flex max-w-[min(34vw,340px)] items-center gap-2.5" data-run-anchor={side === "runner" ? "runner" : undefined}>
-      <div
-        className="relative flex-shrink-0"
-        style={{ width: "var(--avatar, 64px)", height: "var(--avatar, 64px)" }}
-        onMouseEnter={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
-        onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
-      >
-        {def ? (
-          <img
-            src={`https://card-images.netrunnerdb.com/v2/medium/${def.code}.jpg`}
-            alt=""
-            aria-hidden
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className={`h-full w-full rounded-full border-2 ${ring} object-cover object-top shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}
-          />
-        ) : (
-          <div className={`h-full w-full rounded-full border-2 ${ring} bg-panel`} />
-        )}
-        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2">
-          {credits}
-          {runCredits > 0 && (
-            <span
-              aria-label={`Credits for this run: ${runCredits}`}
-              title="Spendable only during this run, lost when it ends"
-              className="absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[10px] font-semibold leading-none text-runner-blue"
-            >
-              +{runCredits}c this run
-            </span>
-          )}
+    <div className="flex max-w-[var(--readout-max-w)] items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
+      {/* The padding makes room in the flow for the badge hanging below the portrait. */}
+      <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
+        <div
+          className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]"
+          data-run-anchor={side === "runner" ? "runner" : undefined}
+          onMouseEnter={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
+          onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+        >
+          <div className={`h-full w-full overflow-hidden rounded-full border-[3px] ${style.ring} bg-panel shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}>
+            {def && (
+              // Zoomed past the title bar and into the art, which fills the card's upper half.
+              <img
+                src={`https://card-images.netrunnerdb.com/v2/medium/${def.code}.jpg`}
+                alt=""
+                aria-hidden
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="h-full w-full scale-[1.35] object-cover [object-position:50%_30%]"
+              />
+            )}
+          </div>
+          <div className="absolute left-1/2 z-10 -translate-x-1/2" style={{ bottom: "calc(var(--readout-overhang) * -1)" }}>
+            {credits}
+            {runCredits > 0 && (
+              <span
+                aria-label={`Credits for this run: ${runCredits}`}
+                title="Spendable only during this run, lost when it ends"
+                className="absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
+              >
+                +{runCredits}c this run
+              </span>
+            )}
+          </div>
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="truncate text-xs">
-          <span className={`font-semibold ${nameColor}`}>{side === "corp" ? "Corp" : "Runner"}</span>
-          {def && <span className="text-[#9aa3b8]"> · {def.title}</span>}
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Pips count={player.clicks} max={clicksMax} side={side} />
-          <Chip>{player.agendaPoints}/7 AP</Chip>
+      <div className="flex min-w-0 flex-col gap-[var(--readout-gap)]">
+        <div className="flex min-w-0 flex-col">
+          <span className={`text-[length:var(--readout-label)] font-semibold uppercase leading-none tracking-widest ${style.text}`}>
+            {side === "corp" ? "Corp" : "Runner"}
+          </span>
+          <span className="truncate text-[length:var(--readout-title)] leading-[1.25]">
+            <span className="font-semibold text-[#e7e9ee]">{title}</span>
+            {subtitle && <span className="ml-[0.4em] text-[length:var(--readout-subtitle)] italic text-[#9aa3b8]">{subtitle}</span>}
+          </span>
+        </div>
+        <div className="flex items-stretch gap-[calc(var(--readout-gap)*1.5)]">
+          {clicks}
+          {agenda}
           {side === "corp" ? (
             <>
-              {view.corp.badPublicity > 0 && <Chip alert>Bad pub {view.corp.badPublicity}</Chip>}
-              {view.corp.tags > 0 && <Chip alert>Tags {view.corp.tags}</Chip>}
+              <StatTile side={side} label="Bad Pub" value={view.corp.badPublicity} dim={view.corp.badPublicity === 0} alert={view.corp.badPublicity > 0} />
+              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} />}
             </>
           ) : (
             <>
-              <Chip>{view.runner.memoryUnits.available - view.runner.memoryUnits.used} MU</Chip>
-              {view.runner.link > 0 && <Chip>Link {view.runner.link}</Chip>}
-              <Chip alert={view.runner.tags > 0}>Tags {view.runner.tags}</Chip>
+              <StatTile side={side} label="MU" value={memory} dim={memory <= 0} />
+              <StatTile side={side} label="Tags" value={view.runner.tags} dim={view.runner.tags === 0} alert={view.runner.tags > 0} />
+              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} />}
             </>
           )}
         </div>
-        {player.scoreArea.length > 0 && (
-          // The score area: every scored or stolen agenda by name. Hover one to see the card.
-          <div className="flex flex-wrap gap-1" aria-label={`${side === "corp" ? "Corp" : "Runner"} score area`}>
-            {player.scoreArea.map((id) => {
-              const code = view.cards[id]?.code;
-              const agenda = code ? getCard(code as CardCode) : null;
-              if (!agenda) return null;
-              const points = "agendaPoints" in agenda ? agenda.agendaPoints : 0;
-              return (
-                <span
-                  key={id}
-                  className="max-w-[10rem] truncate rounded border border-accent/40 bg-ink/80 px-1.5 py-0.5 text-[10px] leading-none text-[#e7e9ee]"
-                  title={`${agenda.title} · ${points} agenda point${points === 1 ? "" : "s"}`}
-                  onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
-                  onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
-                >
-                  {agenda.title} · {points}
-                </span>
-              );
-            })}
-          </div>
-        )}
+        <ScoreLine view={view} side={side} ids={player.scoreArea} placement={placement} />
       </div>
     </div>
   );

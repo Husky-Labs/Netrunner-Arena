@@ -23,13 +23,90 @@ export interface Size {
   height: number;
 }
 
-/** Viewport-derived sizes for everything that isn't a battlefield card: the hand, avatars, piles, overlays. */
+/** One player's readout (`PlayerAvatar`): portrait, credit badge, name, stat tiles and score line. All px. */
+export interface ReadoutMetrics {
+  portrait: number;
+  /** Font sizes: the credit number, a stat tile's number, the small uppercase labels (and score chips), the identity's title and subtitle. */
+  credits: number;
+  stat: number;
+  label: number;
+  title: number;
+  subtitle: number;
+  /** The readout's spacing unit: the gap between its rows, and a tile's vertical padding. */
+  gap: number;
+  pip: number;
+  scoreHeight: number;
+  /** How far the credit badge hangs below the portrait. */
+  badgeOverhang: number;
+  /** The readout's full height, badge included. */
+  height: number;
+  maxWidth: number;
+}
+
+/** A window this tall gets the readout the design called for: a 120px portrait, 26px credits, 22px stat numbers, 11px labels. */
+export const READOUT_DESIGN_HEIGHT = 941;
+const TITLE_LEADING = 1.25;
+
+/** Mirrors `PlayerAvatar`'s classes, which read these sizes back through `readoutCssVars`. */
+export function readoutMetrics(scale: number): ReadoutMetrics {
+  const px = (design: number, min = 0) => Math.max(min, Math.round(design * scale));
+  const portrait = px(120);
+  const credits = px(26);
+  const stat = px(22);
+  const label = px(11, 10);
+  const title = px(20, 13);
+  const subtitle = px(13, 11);
+  const gap = px(4, 2);
+  const pip = px(7, 5);
+  const scoreHeight = Math.round(label * 1.6);
+  // The badge: a `leading-none` number, `gap / 2` padding above and below, a 2px border.
+  const badgeOverhang = Math.round((credits + gap + 4) * 0.35);
+  // The column beside the portrait: side label over title; the tiles (1px border, `gap` padding, number, pips, label, `gap / 2` between); the score line.
+  const name = label + title * TITLE_LEADING;
+  const tiles = 2 + 2 * gap + stat + gap / 2 + pip + gap / 2 + label;
+  const column = name + gap + tiles + gap + scoreHeight;
+  return {
+    portrait,
+    credits,
+    stat,
+    label,
+    title,
+    subtitle,
+    gap,
+    pip,
+    scoreHeight,
+    badgeOverhang,
+    height: Math.ceil(Math.max(portrait + badgeOverhang, column)),
+    maxWidth: px(480),
+  };
+}
+
+export function readoutCssVars(r: ReadoutMetrics): Record<`--${string}`, string> {
+  return {
+    "--readout-portrait": `${r.portrait}px`,
+    "--readout-credits": `${r.credits}px`,
+    "--readout-stat": `${r.stat}px`,
+    "--readout-label": `${r.label}px`,
+    "--readout-title": `${r.title}px`,
+    "--readout-subtitle": `${r.subtitle}px`,
+    "--readout-gap": `${r.gap}px`,
+    "--readout-pip": `${r.pip}px`,
+    "--readout-score-h": `${r.scoreHeight}px`,
+    "--readout-overhang": `${r.badgeOverhang}px`,
+    "--readout-max-w": `${r.maxWidth}px`,
+  };
+}
+
+/** Viewport-derived sizes for everything that isn't a battlefield card: the hand, readouts, piles, overlays. */
 export interface TableMetrics {
   handCardWidth: number;
   /** How much of the hand shows above the bottom edge — the hand runs off-screen and rises on hover, like Arena's. Also the bottom band's height. */
   bottomBandHeight: number;
-  avatarSize: number;
   topBandHeight: number;
+  /** Your readout, at the bottom. */
+  readout: ReadoutMetrics;
+  /** The opponent's readout, at the top. */
+  opponentReadout: ReadoutMetrics;
   zoomWidth: number;
   stageCardWidth: number;
   /** The right-hand column holding the Runner's piles and the turn controls. */
@@ -44,12 +121,22 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   const w = width > 0 ? width : 1280;
   const h = height > 0 ? height : 800;
   const handCardWidth = Math.round(clamp(h * 0.19, 96, 240));
-  const avatarSize = Math.round(clamp(h * 0.075, 44, 84));
+  const scale = clamp(h / READOUT_DESIGN_HEIGHT, 0.7, 1.3);
+  const readout = readoutMetrics(scale);
+  // Every px of top band comes out of the two halves, and on a short window a
+  // crowded Corp half would visibly shrink its cards. So the opponent's
+  // readout gives some back: 80% of yours at 720px tall, the same from the
+  // design height up.
+  const opponentShrink = clamp(0.8 + (0.2 * (h - 720)) / (READOUT_DESIGN_HEIGHT - 720), 0.8, 1);
+  const opponentReadout = readoutMetrics(scale * opponentShrink);
   return {
     handCardWidth,
-    bottomBandHeight: Math.round(Math.max(handCardWidth * CARD_ASPECT * 0.6, avatarSize + 34)),
-    avatarSize,
-    topBandHeight: avatarSize + 22,
+    // Your readout sits `mb-3` above the bottom edge, with a little air above it.
+    bottomBandHeight: Math.round(Math.max(handCardWidth * CARD_ASPECT * 0.6, readout.height + 16)),
+    // The opponent's sits under `pt-2`, with a little air below it.
+    topBandHeight: opponentReadout.height + 14,
+    readout,
+    opponentReadout,
     zoomWidth: Math.round(clamp(h * 0.3, 180, 300)),
     stageCardWidth: Math.round(clamp(h * 0.22, 120, 220)),
     controlsWidth: Math.round(clamp(w * 0.13, 168, 232)),
@@ -58,12 +145,11 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   };
 }
 
-/** The CSS custom properties `CardView`'s size classes (and a few overlays) read. */
+/** The CSS custom properties `CardView`'s size classes (and a few overlays) read. The readouts carry their own, from `readoutCssVars`. */
 export function tableCssVars(m: TableMetrics): Record<`--${string}`, string> {
   return {
     "--hand-card-w": `${m.handCardWidth}px`,
     "--hand-visible": `${m.bottomBandHeight}px`,
-    "--avatar": `${m.avatarSize}px`,
     "--zoom-w": `${m.zoomWidth}px`,
     "--stage-card-w": `${m.stageCardWidth}px`,
     "--pile-w": `${m.pileWidth}px`,
