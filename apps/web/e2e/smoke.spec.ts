@@ -5,7 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
  * including a run with an encounter, assert the log and board update. Not
  * a rules test; a wiring test." With seed 29, Runner/Normal and the default
  * starter decks (lib/deck.ts), the Corp installs an ice (Whitespace) on
- * Remote 1 on turn 1 and rezzes it when it's approached — deterministic given
+ * Remote 1 on turn 1 and an agenda behind it, and rezzes Whitespace when it's
+ * approached — deterministic given
  * the fixed seed and decks, so running on Remote 1 always produces a real ice
  * encounter here. It depends on the Corp bot's opening and the decks, so a
  * change to either can move it.
@@ -53,16 +54,19 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.getByRole("button", { name: "Run on Remote 1" }).click();
 
   // A real encounter: Whitespace's subroutine list renders with break state.
+  // The Runner has no breakers, so both of its subroutines are unbroken.
   await expect(page.getByText("Whitespace's subroutines")).toBeVisible();
-  await expect(page.getByText("Unbroken:", { exact: false })).toBeVisible();
+  await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(2);
 
   await page.getByRole("button", { name: "Continue (resolve unbroken subroutines)" }).click();
 
-  // Subroutine resolution is paced (spec §10.3) rather than instant — this
-  // is a web-first assertion, so Playwright retries until the (short,
-  // ~500ms) reveal finishes, the run actually completes, and the
-  // encounter stage it belongs to unmounts.
-  await expect(page.getByText("Unbroken:", { exact: false })).not.toBeVisible();
+  // Whitespace's first subroutine takes 3 of the Runner's 5 credits, so its
+  // second (6 credits or less) ends the run. Subroutine resolution is paced
+  // (spec §10.3) rather than instant, and each line reads "Resolved:" as it's
+  // revealed — a count rather than visibility, so the half-revealed state
+  // (one line still "Unbroken:") retries instead of tripping strict mode, until
+  // the reveal finishes, the run completes, and the encounter stage unmounts.
+  await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(0);
 
   await openHistory(page);
   await expect(page.getByTestId("history-log")).toContainText("run complete");
