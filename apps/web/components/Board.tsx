@@ -2,8 +2,17 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId, type Side } from "@netrunner/engine";
-import type { CSSProperties } from "react";
-import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, rigSize, serverRowSize, type ServerColumnShape } from "../lib/tableLayout";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  BOARD_CARD_MAX,
+  BOARD_CARD_MIN,
+  fitCardWidth,
+  overflowsAtMin,
+  rigSize,
+  serverRowSize,
+  type ServerColumnShape,
+  type Size,
+} from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
 import { STAGE_WIDTH } from "./EncounterStage";
@@ -37,7 +46,9 @@ interface ZoneProps {
  * R&D and Archives, left to right (spec §10.1), centered as a group. The
  * row picks its own `--card-w` — the largest card at which every column
  * fits the half, both across and down — so the Corp's side of the table
- * shrinks as it builds up instead of scrolling.
+ * shrinks as it builds up instead of scrolling. Only when even the smallest
+ * cards are too wide does the row scroll sideways (`FittedRow`), keeping the
+ * attacked server in view.
  */
 export function ServerRow({
   view,
@@ -60,13 +71,20 @@ export function ServerRow({
       iceCount: server?.ice.length ?? 0,
     };
   });
-  const cardWidth = fitCardWidth((w) => serverRowSize(columns, w, reserveRunButton), box, BOARD_CARD_MIN, BOARD_CARD_MAX);
+  const measure = (w: number) => serverRowSize(columns, w, reserveRunButton);
+  const cardWidth = fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX);
+  const attacked = view.run?.attackedServer ?? null;
 
   return (
-    <div
-      ref={ref}
-      className={`flex h-full w-full justify-center gap-3 transition-[padding] duration-300 ${facing === "down" ? "items-start" : "items-end"}`}
-      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
+    <FittedRow
+      label="servers"
+      measureRef={ref}
+      box={box}
+      cardWidth={cardWidth}
+      overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
+      reserveLeft={reserveLeft}
+      keepInView={attacked ? `[data-server-id="${attacked}"]` : null}
+      rowClassName={`gap-3 ${facing === "down" ? "items-start" : "items-end"}`}
     >
       {ids.map((serverId) => (
         <ServerTile
@@ -83,7 +101,7 @@ export function ServerRow({
           reserveRunButton={reserveRunButton}
         />
       ))}
-    </div>
+    </FittedRow>
   );
 }
 
@@ -99,12 +117,8 @@ export function ServerRow({
 export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing, reserveLeft }: ZoneProps) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const { programs, hardware, resources } = view.runner.rig;
-  const cardWidth = fitCardWidth(
-    (w) => rigSize({ programs: programs.length, hardware: hardware.length, resources: resources.length }, w),
-    box,
-    BOARD_CARD_MIN,
-    BOARD_CARD_MAX
-  );
+  const measure = (w: number) => rigSize({ programs: programs.length, hardware: hardware.length, resources: resources.length }, w);
+  const cardWidth = fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX);
   const labelEdge = facing === "down" ? "flex-col" : "flex-col-reverse";
 
   const group = (label: string, ids: readonly InstanceId[]) => {
@@ -137,14 +151,135 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
   };
 
   return (
-    <div
-      ref={ref}
-      className={`flex h-full w-full justify-center gap-8 transition-[padding] duration-300 ${facing === "up" ? "items-start" : "items-end"}`}
-      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
+    <FittedRow
+      label="rig"
+      measureRef={ref}
+      box={box}
+      cardWidth={cardWidth}
+      overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
+      reserveLeft={reserveLeft}
+      keepInView={null}
+      rowClassName={`gap-8 ${facing === "up" ? "items-start" : "items-end"}`}
     >
       {group("Programs", programs)}
       {group("Hardware", hardware)}
       {group("Resources", resources)}
+    </FittedRow>
+  );
+}
+
+const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+/**
+ * The frame both halves' rows sit in, centered. It passes `--card-w` down and
+ * reserves room for the run's center stage. Its inner box is the one
+ * measured, so padding narrows the space the cards fit into.
+ *
+ * Cards shrink to fit, but on a narrow window even the smallest can leave a
+ * row too wide (a phone, or the servers beside the run stage). Then, and only
+ * then, the row scrolls sideways inside itself, never the page: a fade and a
+ * ‹ › button mark each side with more, and `keepInView` (the attacked server)
+ * is scrolled to whenever it or the row's size changes. The row is centered
+ * with auto margins rather than `justify-center`, which would push an
+ * overflowing row's left end out of reach.
+ */
+function FittedRow({
+  label,
+  measureRef,
+  box,
+  cardWidth,
+  overflowing,
+  reserveLeft,
+  keepInView,
+  rowClassName,
+  children,
+}: {
+  /** What the scroll buttons say they scroll: "Scroll servers right". */
+  label: string;
+  measureRef: (element: HTMLDivElement | null) => void;
+  box: Size;
+  cardWidth: number;
+  overflowing: boolean;
+  reserveLeft: boolean;
+  /** A selector for something in the row to keep scrolled into view. */
+  keepInView: string | null;
+  rowClassName: string;
+  children: ReactNode;
+}) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const setScroller = useCallback(
+    (element: HTMLDivElement | null) => {
+      scrollerRef.current = element;
+      measureRef(element);
+    },
+    [measureRef]
+  );
+  const [more, setMore] = useState({ left: false, right: false });
+
+  const updateMore = useCallback(() => {
+    const el = scrollerRef.current;
+    const next =
+      el && overflowing
+        ? { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+        : { left: false, right: false };
+    setMore((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, [overflowing]);
+  // After every render too: cards come and go without a scroll event.
+  useEffect(updateMore);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || !overflowing || !keepInView) return;
+    const target = el.querySelector(keepInView);
+    if (!target) return;
+    const viewport = el.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const delta = rect.left < viewport.left ? rect.left - viewport.left : rect.right > viewport.right ? rect.right - viewport.right : 0;
+    if (delta !== 0) el.scrollLeft += delta;
+  }, [keepInView, overflowing, box.width]);
+
+  const scroll = (direction: -1 | 1) => {
+    const el = scrollerRef.current;
+    if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: scrollBehavior() });
+  };
+
+  return (
+    <div
+      className="h-full w-full transition-[padding] duration-300"
+      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
+    >
+      <div className="relative h-full w-full">
+        <div
+          ref={setScroller}
+          onScroll={updateMore}
+          className={`h-full w-full ${overflowing ? "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]" : ""}`}
+        >
+          <div className={`mx-auto flex h-full w-max ${rowClassName}`}>{children}</div>
+        </div>
+        {more.left && <ScrollHint side="left" label={`Scroll ${label} left`} onClick={() => scroll(-1)} />}
+        {more.right && <ScrollHint side="right" label={`Scroll ${label} right`} onClick={() => scroll(1)} />}
+      </div>
+    </div>
+  );
+}
+
+/** A fade over one end of a scrolling row, with a round button that scrolls it. Under the run stage (z-15). */
+function ScrollHint({ side, label, onClick }: { side: "left" | "right"; label: string; onClick: () => void }) {
+  return (
+    <div
+      className={`pointer-events-none absolute inset-y-0 z-[14] flex w-12 items-center from-ink/90 to-transparent ${
+        side === "left" ? "left-0 justify-start bg-gradient-to-r" : "right-0 justify-end bg-gradient-to-l"
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+        className="focus-ring pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/85 text-lg leading-none text-[#9aa3b8] shadow-lg hover:border-accent hover:text-accent"
+      >
+        <span aria-hidden>{side === "left" ? "‹" : "›"}</span>
+      </button>
     </div>
   );
 }

@@ -48,9 +48,12 @@ export function RunPathOverlay({ attackedServer }: { attackedServer: ServerId | 
 
     recompute();
     window.addEventListener("resize", recompute);
+    // Captured, so a server row scrolling sideways on a narrow window (`ServerRow`) moves the line with it.
+    window.addEventListener("scroll", recompute, true);
     const interval = window.setInterval(recompute, 400);
     return () => {
       window.removeEventListener("resize", recompute);
+      window.removeEventListener("scroll", recompute, true);
       window.clearInterval(interval);
     };
   }, [attackedServer]);

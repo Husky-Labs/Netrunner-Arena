@@ -105,6 +105,81 @@ export function readoutCssVars(r: ReadoutMetrics): Record<`--${string}`, string>
   };
 }
 
+/**
+ * Narrow windows. The table is sized from its height first; below about
+ * 1000px wide the width starts to bind, and then the readouts shrink so the
+ * top band's buttons and the bottom band's hand keep their room, and the hand
+ * card is capped at a share of the width. `page.tsx` also lets the readouts
+ * shrink below that rather than push anything else aside.
+ */
+
+/** The Runner's stat tiles, the wider of the two readouts' (the Corp has Clicks, Agenda and Bad Pub). Link, and the Corp's Tags, only show above 0 and aren't counted. */
+const READOUT_TILE_LABELS: readonly { text: string; alert: boolean }[] = [
+  { text: "Clicks", alert: false },
+  { text: "Agenda", alert: false },
+  { text: "MU", alert: false },
+  { text: "Tags", alert: true },
+];
+/** A stat label's advance per character (uppercase, semibold, `tracking-wider`) in ems, and the ⚠ an alert tile adds; generous, so the estimate errs wide. */
+const LABEL_EM_PER_CHAR = 0.75;
+const ALERT_GLYPH_EM = 1.3;
+
+/**
+ * The narrowest `PlayerAvatar` gets at these sizes: the portrait, the gap and
+ * the row of stat tiles. The name truncates and the score line never widens
+ * it. Each tile is at least 2.4 stat-numbers wide, or its label plus its
+ * padding and border.
+ */
+export function readoutWidth(r: ReadoutMetrics): number {
+  const tiles = READOUT_TILE_LABELS.map(({ text, alert }) => {
+    const label = r.label * (text.length * LABEL_EM_PER_CHAR + (alert ? ALERT_GLYPH_EM : 0));
+    return Math.max(r.stat * 2.4, label + 4 * r.gap + 2);
+  });
+  const row = tiles.reduce((sum, tile) => sum + tile, 0) + (tiles.length - 1) * 1.5 * r.gap;
+  return Math.ceil(r.portrait + 3 * r.gap + row);
+}
+
+/** How small width can make a readout, as a share of its design size. Below this (a phone) it overflows: under the top band's buttons, or into the hand. */
+export const READOUT_MIN_SCALE = 0.55;
+
+/** The largest scale, at most `preferred`, whose readout fits `room` px across, in steps of 0.01, stopping at `READOUT_MIN_SCALE`. */
+export function fitReadoutScale(preferred: number, room: number): number {
+  let scale = preferred;
+  while (scale > READOUT_MIN_SCALE && readoutWidth(readoutMetrics(scale)) > room) {
+    scale = Math.max(READOUT_MIN_SCALE, Math.round((scale - 0.01) * 100) / 100);
+  }
+  return scale;
+}
+
+/** `page.tsx`'s gutters: `px-3` at the table's side edges, `gap-3` between the pieces of a band, and the 24px `controlsReserve` adds to the controls column. */
+const EDGE = 12;
+const BAND_GAP = 12;
+const CONTROLS_GUTTER = 24;
+
+/** `TableMenu`: two `h-8 w-8` round buttons, `gap-2` apart. */
+export const TABLE_MENU_WIDTH = 72;
+
+/** `RunnerPiles` at `compact` size: two cards at 70% of `--pile-w`, `gap-2` apart, each column at least as wide as its 9px label ("Heap 12", "Stack"). */
+export function compactPilesWidth(pileWidth: number): number {
+  const card = Math.round(pileWidth * 0.7);
+  return Math.max(card, 52) + 8 + Math.max(card, 36);
+}
+
+/** Room for the opponent's readout in the top band: the width less the edges and the cluster on the right. Always leaves room for the Runner's piles beside the menu, which only show when the Runner is the opponent. */
+export function topBandReadoutRoom(width: number, pileWidth: number): number {
+  return width - 2 * EDGE - BAND_GAP - compactPilesWidth(pileWidth) - BAND_GAP - TABLE_MENU_WIDTH;
+}
+
+/** A hand card is at most this share of the window's width. */
+export const HAND_WIDTH_SHARE = 0.2;
+/** The hand's slot between your readout and the controls keeps room for this many card widths: a 5-card hand at `HandFan`'s tightest overlap, 20% of a card each after the first. */
+export const HAND_SLOT_MIN_CARDS = 1.8;
+
+/** Room for your readout in the bottom band: the width less the left edge, the hand's slot and the controls column with its gutter. */
+export function bottomBandReadoutRoom(width: number, controlsWidth: number, handCardWidth: number): number {
+  return width - EDGE - BAND_GAP - HAND_SLOT_MIN_CARDS * handCardWidth - (controlsWidth + CONTROLS_GUTTER);
+}
+
 /** Viewport-derived sizes for everything that isn't a battlefield card: the hand, readouts, piles, overlays. */
 export interface TableMetrics {
   handCardWidth: number;
@@ -130,15 +205,17 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   // Before the first measurement lands, assume a small laptop rather than rendering with zeros.
   const w = width > 0 ? width : 1280;
   const h = height > 0 ? height : 800;
-  const handCardWidth = Math.round(clamp(h * 0.19, 96, 240));
+  const handCardWidth = Math.round(clamp(Math.min(h * 0.19, w * HAND_WIDTH_SHARE), 96, 240));
+  const controlsWidth = Math.round(clamp(w * 0.13, 168, 232));
+  const pileWidth = Math.round(clamp(h * 0.06, 40, 68));
   const scale = clamp(h / READOUT_DESIGN_HEIGHT, 0.7, 1.3);
-  const readout = readoutMetrics(scale);
+  const readout = readoutMetrics(fitReadoutScale(scale, bottomBandReadoutRoom(w, controlsWidth, handCardWidth)));
   // Every px of top band comes out of the two halves, and on a short window a
   // crowded Corp half would visibly shrink its cards. So the opponent's
   // readout gives some back: 80% of yours at 720px tall, the same from the
   // design height up.
   const opponentShrink = clamp(0.8 + (0.2 * (h - 720)) / (READOUT_DESIGN_HEIGHT - 720), 0.8, 1);
-  const opponentReadout = readoutMetrics(scale * opponentShrink);
+  const opponentReadout = readoutMetrics(fitReadoutScale(scale * opponentShrink, topBandReadoutRoom(w, pileWidth)));
   const handReach = handCardWidth * CARD_ASPECT * HAND_HOVER_SCALE + HAND_LIFT_GAP;
   return {
     handCardWidth,
@@ -150,8 +227,8 @@ export function tableMetrics(width: number, height: number): TableMetrics {
     opponentReadout,
     zoomWidth: Math.round(clamp(h * 0.3, 180, 300)),
     stageCardWidth: Math.round(clamp(h * 0.22, 120, 220)),
-    controlsWidth: Math.round(clamp(w * 0.13, 168, 232)),
-    pileWidth: Math.round(clamp(h * 0.06, 40, 68)),
+    controlsWidth,
+    pileWidth,
     peekWidth: Math.round(clamp(h * 0.045, 30, 52)),
     menuMaxHeight: Math.floor(h - handReach - MENU_HAND_GAP - MENU_TOP),
   };
@@ -195,6 +272,15 @@ export function fitCardWidth(measure: (cardWidth: number) => Size, box: Size, mi
     const size = measure(w);
     return size.width <= box.width && size.height <= box.height;
   }, min, max);
+}
+
+/**
+ * Whether `measure`'s content is wider than `box` even with the smallest
+ * cards, so the row can't fit by shrinking and scrolls sideways inside itself
+ * instead (`FittedRow` in Board.tsx). False until the box is measured.
+ */
+export function overflowsAtMin(measure: (cardWidth: number) => Size, box: Size, min: number): boolean {
+  return box.width > 0 && measure(min).width > box.width;
 }
 
 /** Mirrors `ServerTile`'s classes: `gap-3` between columns, `gap-1` inside one, `p-1` plus a 1px border, a 14px label, a 22px Run button. */
