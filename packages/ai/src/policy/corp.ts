@@ -5,6 +5,7 @@ import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import {
   apply,
+  getCardScript,
   isRemoteId,
   view,
   type Action,
@@ -14,6 +15,7 @@ import {
   type InstanceId,
   type PlayerView,
   type RngState,
+  type ServerId,
 } from "@netrunner/engine";
 
 /**
@@ -108,6 +110,46 @@ function discardsAgenda(corpView: PlayerView, action: Action): boolean {
   return !!code && getCard(code as CardCode).typeCode === "agenda";
 }
 
+/** The unrezzed installed ice a prompt option rezzes ignoring all costs (Send a Message), or null. */
+function freeIceRezOf(corpView: PlayerView, option: EffectOption): { cardId: InstanceId; serverId: ServerId } | null {
+  const first = option.effect?.kind === "sequence" ? option.effect.effects[0] : option.effect;
+  if (first?.kind !== "applyCardAction" || first.action.kind !== "rezIgnoringCost") return null;
+  const card = corpView.cards[first.cardId];
+  if (!card?.code || card.rezzed || card.zone.kind !== "server-ice") return null;
+  return { cardId: first.cardId, serverId: card.zone.serverId };
+}
+
+/** What ice is worth rezzing for free: the rez cost it saves plus its subroutines (1 for one that can end the run, else 0.5), times what its server protects (a remote with an agenda or asset 3, HQ or R&D 2, anything else 1). */
+function freeRezValue(corpView: PlayerView, cardId: InstanceId, serverId: ServerId): number {
+  const code = corpView.cards[cardId]!.code as CardCode;
+  const subroutines = (getCardScript(code)?.subroutines ?? []).reduce((sum, sub) => sum + (/"kind":"end(The)?Run/.test(JSON.stringify(sub.effect)) ? 1 : 0.5), 0);
+  const server = corpView.corp.servers[serverId];
+  const protects = server?.kind === "remote" && server.root.some((id) => isAgendaOrAsset(corpView, id)) ? 3 : serverId === "hq" || serverId === "rd" ? 2 : 1;
+  const def = getCard(code);
+  return (("cost" in def ? (def.cost ?? 0) : 0) + subroutines) * protects;
+}
+
+/**
+ * A prompt to rez installed ice ignoring all costs: the most valuable ice,
+ * never Done while there's ice to rez. To the evaluator a rez is only rezzed
+ * ice (and rezzing weak ice reads as a less safe remote), so it declined or
+ * took cheap ice over a Brân.
+ */
+function freeIceRez(corpView: PlayerView, actions: readonly Action[]): Action | null {
+  const prompt = corpView.pendingPrompt;
+  if (prompt?.player !== "corp") return null;
+  let best: { action: Action; value: number } | null = null;
+  for (const action of actions) {
+    if (action.type !== "resolve-prompt") continue;
+    const option = (prompt.options as EffectOption[]).find((o) => o.id === action.optionId);
+    const ice = option ? freeIceRezOf(corpView, option) : null;
+    if (!ice) continue;
+    const value = freeRezValue(corpView, ice.cardId, ice.serverId);
+    if (!best || value > best.value) best = { action, value };
+  }
+  return best?.action ?? null;
+}
+
 /** The state after the bot answers an install's trash prompt with Done, or `state` itself when no such prompt is up. */
 function finishInstall(state: GameState): GameState {
   if (!isInstallTrashPrompt(view(state, "corp"))) return state;
@@ -159,6 +201,8 @@ export function chooseCorpAction(state: GameState, actions: readonly Action[], d
   const rez = rezOnApproach(state, actions, difficulty !== "easy");
   if (rez) return { action: rez, botRng };
   const corpView = view(state, "corp");
+  const freeRez = freeIceRez(corpView, actions);
+  if (freeRez) return { action: freeRez, botRng };
   // Trash nothing more when installing. Trashing ice to lower an ice install
   // cost always loses more (an installed ice) than it saves (a credit).
   if (isInstallTrashPrompt(corpView)) {
