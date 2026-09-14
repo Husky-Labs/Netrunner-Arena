@@ -779,9 +779,9 @@ export function describeEvent(view: PlayerView, event: GameEvent): string | null
     case "flatlined":
       return "The Runner flatlined.";
     case "hand-kept":
-      return `The ${sideLabel(event.side)} kept their opening hand.`;
+      return `${who(event.side)} kept their opening hand.`;
     case "mulligan-taken":
-      return `The ${sideLabel(event.side)} took a mulligan and drew a new opening hand.`;
+      return `${who(event.side)} took a mulligan and drew a new opening hand.`;
 
     case "gained-credits":
       return amount ? `${who(event.side)} gained ${plural(amount, "credit")}.` : null;
