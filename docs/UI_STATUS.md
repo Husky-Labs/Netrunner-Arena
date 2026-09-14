@@ -12,7 +12,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## The table
 
-- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of turn, Quit).
+- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and two round buttons (`TableMenu`): History, which opens the log, and the ⚙ menu (Rewind to start of your turn, Quit). Rewind goes back to the start of your latest turn, even during the AI's turn, and the AI replays the same way from there. Before your first turn it restarts the game.
 - **Corp half** (`ServerRow` → `ServerTile`): each server is a column: remotes, then HQ, R&D, Archives. Root cards and the central piles sit at the Corp's edge, ice lies sideways stacking toward the Runner, and a Run button sits at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources as labeled groups on one row.
 - **Bottom band:** your readout, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.

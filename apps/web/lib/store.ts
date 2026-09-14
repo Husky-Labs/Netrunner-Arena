@@ -38,11 +38,12 @@ interface BotRngs {
   runner: RngState;
 }
 
-/** One AI action, already resolved — the action taken, the state right after it, and the events it produced. Revealed one at a time instead of all at once, so the opponent's turn is watchable rather than a single jump-cut (spec/UX: "no animation"). */
+/** One AI action, already resolved — the action taken, the state right after it, the events it produced, and the bots' RNGs after it. Revealed one at a time instead of all at once, so the opponent's turn is watchable rather than a single jump-cut (spec/UX: "no animation"). */
 interface AiStep {
   action: Action;
   state: GameState;
   events: GameEvent[];
+  botRngs: BotRngs;
 }
 
 /** A card the opponent just put into play, shown large for a moment by `AiReveal`. `seq` tells two reveals of the same card in a row apart. */
@@ -74,7 +75,10 @@ interface GameStore {
   runConfirm: { serverId: ServerId; damage: number; gripSize: number } | null;
   warnedLethalThisGame: boolean;
   botRngs: BotRngs;
+  /** The start of the human's latest turn (the start of the game before their first), which Rewind restores. */
   turnStartSnapshot: string | null;
+  /** The bots' RNGs at `turnStartSnapshot`, so the AI plays the same way again after a rewind. */
+  turnStartBotRngs: BotRngs;
   logLengthAtSnapshot: number;
   /** AI actions still waiting to be revealed on screen; non-empty while the opponent's turn is playing out. */
   pendingAiSteps: AiStep[];
@@ -238,9 +242,21 @@ function computeAiSteps(
     const result = apply(current, choice.action);
     if (result.error) break; // a bot returning an illegal action is a bug, not something to paper over here
     current = result.state;
-    steps.push({ action: choice.action, state: current, events: result.events });
+    steps.push({ action: choice.action, state: current, events: result.events, botRngs: rngs });
   }
   return { steps, botRngs: rngs };
+}
+
+/**
+ * Re-pins the rewind snapshot when going from `before` to `after` begins one
+ * of the human's turns; otherwise changes nothing. Rewinding to the start of
+ * the AI's turn would only let the human watch that turn again, and its
+ * playback would have to be restarted. `botRngs` are the bots' RNGs at
+ * `after`, and `logLength` is the log's length once `after` is showing.
+ */
+function turnStartPin(before: GameState, after: GameState, humanSide: Side, botRngs: BotRngs, logLength: number): Partial<GameStore> {
+  if (after.turn.turnNumber === before.turn.turnNumber || after.turn.activePlayer !== humanSide) return {};
+  return { turnStartSnapshot: serialize(after), turnStartBotRngs: botRngs, logLengthAtSnapshot: logLength };
 }
 
 /**
@@ -291,6 +307,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   warnedLethalThisGame: false,
   botRngs: { corp: seedRng(1), runner: seedRng(2) },
   turnStartSnapshot: null,
+  turnStartBotRngs: { corp: seedRng(1), runner: seedRng(2) },
   logLengthAtSnapshot: 0,
   pendingAiSteps: [],
   highlightedCardIds: [],
@@ -322,6 +339,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       warnedLethalThisGame: false,
       botRngs,
       turnStartSnapshot: serialize(initial),
+      turnStartBotRngs: botRngs,
       logLengthAtSnapshot: 0,
       pendingAiSteps: [],
       highlightedCardIds: [],
@@ -390,7 +408,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearPlaybackTimer();
     clearRunBeatTimer();
     pendingEncounterCommit = null;
-    const { turnStartSnapshot, logLengthAtSnapshot, log } = get();
+    const { turnStartSnapshot, turnStartBotRngs, logLengthAtSnapshot, log, humanSide, difficulty } = get();
     if (!turnStartSnapshot) return;
     const restored = deserialize(turnStartSnapshot);
     set({
@@ -409,6 +427,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       revealedSubroutineIndices: [],
       runBeats: [],
     });
+    // Before the human's first turn the snapshot is the start of the game,
+    // which the AI may be the one to play from.
+    const { steps, botRngs } = computeAiSteps(restored, humanSide, difficulty, turnStartBotRngs);
+    set({ botRngs, pendingAiSteps: steps });
+    scheduleNextAiStep(set, get);
   },
 
   goHome() {
@@ -522,10 +545,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 }));
 
-/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot exactly when the turn number actually changes, same as the old one-shot batch update did, just checked per step instead of once at the end. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
+/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot when the step begins one of the human's turns. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
-  const { gameState: prev, log, turnStartSnapshot, logLengthAtSnapshot, humanSide, aiReveal } = get();
-  const turnChanged = prev ? step.state.turn.turnNumber !== prev.turn.turnNumber : false;
+  const { gameState: prev, log, humanSide, aiReveal } = get();
   const choice = prev ? aiChoiceEvent(prev, step.action) : null;
   const newLog = [
     ...log,
@@ -541,8 +563,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     gameState: step.state,
     log: newLog,
     phase: step.state.winner !== null ? "gameover" : "playing",
-    turnStartSnapshot: turnChanged ? serialize(step.state) : turnStartSnapshot,
-    logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
+    ...(prev ? turnStartPin(prev, step.state, humanSide, step.botRngs, newLog.length) : {}),
     highlightedCardIds: step.events.flatMap(eventCardIds),
     currentStepLabel: label,
     aiReveal: revealed && cardId !== null ? { cardId, label, seq: ++aiRevealSeq } : aiReveal,
@@ -605,7 +626,7 @@ function commitHumanResult(
   humanSide: Side,
   difficulty: Difficulty
 ): void {
-  const { gameState, log, botRngs, turnStartSnapshot, logLengthAtSnapshot } = get();
+  const { gameState, log, botRngs } = get();
   if (!gameState) return;
 
   // Defensive: whatever this commits supersedes any subroutine reveal still
@@ -614,7 +635,6 @@ function commitHumanResult(
   // leaving `resolvingIceId` stuck with no timer left to clear it).
   clearPlaybackTimer();
   pendingEncounterCommit = null;
-  const turnChanged = result.state.turn.turnNumber !== gameState.turn.turnNumber;
   const newLog = [...log, ...toLogEntries(gameState, result.events)];
   set({
     gameState: result.state,
@@ -630,8 +650,7 @@ function commitHumanResult(
     currentStepLabel: null,
     aiReveal: null,
     phase: result.state.winner !== null ? "gameover" : "playing",
-    turnStartSnapshot: turnChanged ? serialize(result.state) : turnStartSnapshot,
-    logLengthAtSnapshot: turnChanged ? newLog.length : logLengthAtSnapshot,
+    ...turnStartPin(gameState, result.state, humanSide, botRngs, newLog.length),
   });
   // Acting moves on from the human's own accessed cards, which otherwise wait for them.
   const waiting = get().runBeats[0];
