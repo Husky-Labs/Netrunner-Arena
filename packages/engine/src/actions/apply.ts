@@ -7,7 +7,8 @@ import { applyAdvance, applyPurge, applyRemoveTag, applyTrashResource, canAdvanc
 import { applyPlay, canPlay } from "./play.js";
 import { applyResolvePrompt } from "./promptResolve.js";
 import { applyRez, applyScore, canRez, canScore } from "./rezScore.js";
-import { advance, checkWinConditions } from "../phases/turn.js";
+import { checkpoint } from "../phases/checkpoint.js";
+import { advance } from "../phases/turn.js";
 import {
   applyContinueEncounter,
   applyContinueMovement,
@@ -30,23 +31,30 @@ const CLICK_CREDIT_COST = { clicks: 1, credits: 0 };
  * trigger/phase cycle.
  */
 function finalize(state: GameState, events: GameEvent[]): ApplyResult {
-  let current = checkWinConditions(state);
   const allEvents = [...events];
-  let pendingEvents = events;
+  const first = checkpoint(state, allEvents);
+  let current = first.state;
+  allEvents.push(...first.events);
+  // Cards the checkpoint trashed are news to triggers too.
+  let pendingEvents = [...events, ...first.events];
 
   for (let i = 0; i < 100; i++) {
     if (current.winner !== null) break;
     const triggered = fireTriggers(current, pendingEvents);
-    current = checkWinConditions(triggered.state);
     allEvents.push(...triggered.events);
+    const afterTriggers = checkpoint(triggered.state, allEvents);
+    current = afterTriggers.state;
+    allEvents.push(...afterTriggers.events);
 
     if (current.winner !== null || current.pendingPrompt !== null) break;
     const advanced = advance(current);
-    current = checkWinConditions(advanced.state);
     allEvents.push(...advanced.events);
+    const afterAdvance = checkpoint(advanced.state, allEvents);
+    current = afterAdvance.state;
+    allEvents.push(...afterAdvance.events);
 
-    if (advanced.events.length === 0) break;
-    pendingEvents = advanced.events;
+    pendingEvents = [...afterTriggers.events, ...advanced.events, ...afterAdvance.events];
+    if (pendingEvents.length === 0) break;
   }
 
   return { state: current, events: allEvents };

@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  activeUniqueCopy,
   encounterBreakers,
   getCardScript,
   view,
@@ -184,7 +185,10 @@ export function chooseRunnerAction(
 ): { action: Action; botRng: RngState } {
   const gripSize = view(state, "runner").runner.grip.length;
 
+  const runnerView = view(state, "runner");
   const safeActions = actions.filter((a) => {
+    // A second copy of a unique card only trashes the first (CR §10.1.1).
+    if (a.type === "click-install") return !activeUniqueCopy(runnerView, a.cardId);
     if (a.type !== "run") return true;
     return knownLethalDamage(state, a.serverId) < gripSize;
   });

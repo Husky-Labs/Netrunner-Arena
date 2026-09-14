@@ -4,6 +4,7 @@ import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import {
+  activeUniqueCopy,
   apply,
   isRemoteId,
   view,
@@ -165,7 +166,9 @@ export function chooseCorpAction(state: GameState, actions: readonly Action[], d
     const done = actions.find((a) => a.type === "resolve-prompt" && a.optionId === "done");
     if (done) return { action: done, botRng };
   }
-  const keeping = actions.filter((a) => !replacesCardWorthKeeping(corpView, a) && !discardsAgenda(corpView, a));
+  const keeping = actions.filter(
+    (a) => !replacesCardWorthKeeping(corpView, a) && !discardsAgenda(corpView, a) && !(a.type === "rez" && activeUniqueCopy(corpView, a.cardId))
+  );
   const kept = keeping.length > 0 ? keeping : actions;
   const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : kept;

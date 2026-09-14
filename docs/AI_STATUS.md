@@ -33,6 +33,7 @@ Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #
 **Runner** (`policy/runner.ts`):
 
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
+- Never installs a unique card while a copy is installed (`activeUniqueCopy`); it would only trash the first.
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
 
@@ -40,7 +41,7 @@ Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #
 
 - **Search** (Normal and Hard): on an action-phase decision that offers an install into a remote, an advance or a score, each such candidate is charged `runnerReplyLoss` of the state it leaves; every other candidate is charged the loss of the state as it stands, so it stays 1-ply. The loss plays the Runner's next turn as one run on each server that holds an agenda: the Runner policy decides the run from its own view of the belief state (its visible rig and current credits), and the simulated Corp rezzes as it would. A run that gets in costs what the Corp knows is there: every agenda in a remote (unless it can still be scored this turn), an agenda's share of HQ, R&D's share judged by count rather than order, everything in Archives. Runs are cached per decision.
 - **Safe home**: when agendas wait in HQ, an iced remote with no agenda is checked with the best one placed in it. If the simulated Runner wouldn't get in, the state gets back that agenda's share of HQ. This is what makes the Corp build a scoring remote before installing into it.
-- **Rez on approach** (Normal and Hard): rezzes approached ice whenever it can pay, and an upgrade with an approached-server trigger (Manegarm Skunkworks, Anoetic Void) at any difficulty. To the evaluator a rez is only spent credits, and rezzing weak ice even reads as a less safe remote.
+- **Rez on approach** (Normal and Hard): rezzes approached ice whenever it can pay, and an upgrade with an approached-server trigger (Manegarm Skunkworks, Anoetic Void) at any difficulty. To the evaluator a rez is only spent credits, and rezzing weak ice even reads as a less safe remote. Neither here nor on its own turn does it rez a unique card while a copy is rezzed (`activeUniqueCopy`).
 - **Discards** to hand size never pick an agenda while another card can go. Every card in HQ looks the same to the evaluator.
 - `isUnprotectedAgendaInstall` (Easy and Normal) vetoes installing an agenda into an unprotected remote unless it can be scored this turn.
 - Installing into a server with cards in it: answers the trash prompt with Done, and won't install an agenda or asset over an agenda, an advanced card or a rezzed card.

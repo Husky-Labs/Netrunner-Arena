@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  activeUniqueCopy,
   evaluateCondition,
   getCardScript,
   isRemoteId,
@@ -69,6 +70,11 @@ function isAgendaOrAsset(view: PlayerView, cardId: InstanceId): boolean {
 function replacedByInstall(view: PlayerView, cardId: InstanceId, serverId: ServerId): InstanceId | null {
   if (!isAgendaOrAsset(view, cardId)) return null;
   return view.corp.servers[serverId]?.root.find((id) => isAgendaOrAsset(view, id)) ?? null;
+}
+
+/** "trashing the installed copy" when installing or rezzing unique `cardId` trashes the active copy (CR §10.1.1), else null. */
+function uniqueCopyNote(view: PlayerView, cardId: InstanceId, state: "installed" | "rezzed"): string | null {
+  return activeUniqueCopy(view, cardId) ? `trashing the ${state} copy` : null;
 }
 
 function clicksLabel(clicks: number): string {
@@ -210,7 +216,10 @@ export function describeAction(view: PlayerView, action: Action): string {
     case "click-install": {
       const title = titleOf(view, action.cardId);
       if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}`;
-      if (!action.destination) return `Install ${title}`;
+      if (!action.destination) {
+        const note = uniqueCopyNote(view, action.cardId, "installed");
+        return `Install ${title}${note ? `, ${note}` : ""}`;
+      }
       if ("newRemote" in action.destination) return `Install ${title} in a new remote server`;
       const replaced = replacedByInstall(view, action.cardId, action.destination.serverId);
       return `Install ${title} in ${serverLabel(action.destination.serverId)}${replaced ? `, trashing ${titleOf(view, replaced)}` : ""}`;
@@ -233,7 +242,8 @@ export function describeAction(view: PlayerView, action: Action): string {
       return `Play ${titleOf(view, action.cardId)}`;
     case "rez": {
       const cost = rezCost(view, action.cardId);
-      return `Rez ${titleOf(view, action.cardId)}${cost !== null ? ` (${cost}c)` : ""}`;
+      const note = uniqueCopyNote(view, action.cardId, "rezzed");
+      return `Rez ${titleOf(view, action.cardId)}${cost !== null ? ` (${cost}c)` : ""}${note ? `, ${note}` : ""}`;
     }
     case "score":
       return `Score ${titleOf(view, action.cardId)}`;
@@ -312,12 +322,12 @@ export function cardActionLabel(view: PlayerView, action: Action, credits: numbe
   const price = credits === null ? null : priceLabel(credits);
   switch (action.type) {
     case "click-install":
-      return label("Install", installPlace(view, action), price);
+      return label("Install", installPlace(view, action), uniqueCopyNote(view, action.cardId, "installed"), price);
     case "play":
       return label("Play", price);
     case "rez": {
       const cost = rezCost(view, action.cardId);
-      return label("Rez", cost === null ? null : priceLabel(cost));
+      return label("Rez", cost === null ? null : priceLabel(cost), uniqueCopyNote(view, action.cardId, "rezzed"));
     }
     case "click-advance":
       return label("Advance");
@@ -409,6 +419,7 @@ export function describeEvent(view: PlayerView, event: GameEvent): string {
 
   switch (event.kind) {
     case "trashed":
+      if (event.unique) return `${title ?? "A card"} trashed: only one copy of a unique card can be active`;
       return `${sideLabel(typeof event.by === "string" ? event.by : event.side)} trashed ${title ?? "a card"}`;
     case "damage-trashed":
       return `Damage trashed ${title ?? "a card"} from the grip`;

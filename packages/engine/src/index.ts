@@ -27,3 +27,4 @@ export * from "./actions/legal.js";
 export * from "./actions/apply.js";
 export * from "./actions/explain.js";
 export { installCost } from "./actions/installRules.js";
+export { activeUniqueCopy } from "./phases/checkpoint.js";
