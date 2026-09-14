@@ -1,18 +1,32 @@
-import type { Action, InstanceId, PlayerView } from "@netrunner/engine";
+import type { Action, InstanceId, PlayerView, RedactedCard } from "@netrunner/engine";
+
+/** The cards among the options of the viewer's pending prompt. None for an access decision, whose options aren't cards, or for a prompt that's the opponent's to answer. */
+function promptOptionCards(view: PlayerView): RedactedCard[] {
+  const prompt = view.pendingPrompt;
+  if (!prompt || prompt.player !== view.viewer || prompt.kind === "access-trash-decision") return [];
+  return prompt.options
+    .map((option) => (typeof option === "string" ? option : (option as { id?: unknown }).id))
+    .map((id) => (typeof id === "string" ? view.cards[id as InstanceId] : undefined))
+    .filter((card): card is RedactedCard => card !== undefined);
+}
 
 /**
  * Cards the viewer's pending prompt lets them choose by clicking the card
- * itself: options that are cards in the view (a card to discard, to trash,
- * to shuffle into R&D). Empty for an access decision, whose options aren't
- * cards, and for a prompt that's the opponent's to answer.
+ * itself: options that are cards on the table or in the hand (a card to
+ * discard, to trash, to shuffle into R&D).
  */
 export function promptCardIds(view: PlayerView): Set<InstanceId> {
-  const prompt = view.pendingPrompt;
-  if (!prompt || prompt.player !== view.viewer || prompt.kind === "access-trash-decision") return new Set();
-  const ids = prompt.options
-    .map((option) => (typeof option === "string" ? option : (option as { id?: unknown }).id))
-    .filter((id): id is InstanceId => typeof id === "string" && TABLE_ZONES.has(view.cards[id as InstanceId]?.zone.kind ?? ""));
-  return new Set(ids);
+  return new Set(promptOptionCards(view).filter((card) => TABLE_ZONES.has(card.zone.kind)).map((card) => card.id));
+}
+
+/**
+ * Face-up cards the viewer's pending prompt offers that aren't drawn anywhere
+ * to click: an icebreaker in the stack (Mutual Favor), a card in Archives.
+ * `PromptBar` draws these as cards, so each can be read before it's chosen
+ * (issue #31).
+ */
+export function offTablePromptCardIds(view: PlayerView): Set<InstanceId> {
+  return new Set(promptOptionCards(view).filter((card) => card.code !== null && !TABLE_ZONES.has(card.zone.kind)).map((card) => card.id));
 }
 
 /** Zones whose cards are each drawn on the table or in the hand, so they can glow and be clicked. R&D, the stack and Archives are only piles. */

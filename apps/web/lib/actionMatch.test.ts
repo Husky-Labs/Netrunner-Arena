@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { cardPickerOptions } from "./actionMatch";
+import { cardPickerOptions, offTablePromptCardIds } from "./actionMatch";
 
 /** A `choose-card` prompt over `count` cards sitting in R&D — not drawn on the table, so none are individually clickable. */
 function rdSearchView(count: number, optional = true): PlayerView {
@@ -49,5 +49,41 @@ describe("cardPickerOptions", () => {
     const view = rdSearchView(26);
     view.pendingPrompt = { ...view.pendingPrompt!, kind: "discard-to-hand-size" };
     expect(cardPickerOptions(view)).toBeNull();
+  });
+});
+
+/** The Runner's Mutual Favor prompt: one option per icebreaker in their own stack. */
+function stackSearchView(): PlayerView {
+  const ids = ["c-stack-0", "c-stack-1"] as InstanceId[];
+  const cards = Object.fromEntries(ids.map((id, i) => [id, { id, code: String(i), zone: { kind: "stack" } }]));
+  const options = ids.map((id, i) => ({ id, label: `Breaker ${i}`, effect: {} }));
+  return {
+    viewer: "runner",
+    cards,
+    pendingPrompt: { player: "runner", kind: "effect-choice", options, min: 1, max: 1, source: null },
+  } as unknown as PlayerView;
+}
+
+describe("offTablePromptCardIds", () => {
+  it("lists face-up options that aren't drawn on the table, like a stack search", () => {
+    expect([...offTablePromptCardIds(stackSearchView())]).toEqual(["c-stack-0", "c-stack-1"]);
+  });
+
+  it("leaves out cards on the table, hidden cards and options that aren't cards", () => {
+    const view = stackSearchView();
+    view.cards["c-grip-0" as InstanceId] = { id: "c-grip-0", code: "9", zone: { kind: "grip" } } as never;
+    view.cards["c-rd-0" as InstanceId] = { id: "c-rd-0", code: null, zone: { kind: "rd" } } as never;
+    (view.pendingPrompt!.options as { id: string; label: string; effect: unknown }[]).push(
+      { id: "c-grip-0", label: "A grip card", effect: {} },
+      { id: "c-rd-0", label: "a card", effect: {} },
+      { id: "done", label: "Done", effect: {} },
+    );
+    expect([...offTablePromptCardIds(view)]).toEqual(["c-stack-0", "c-stack-1"]);
+  });
+
+  it("ignores prompts that aren't the viewer's own", () => {
+    const view = stackSearchView();
+    view.pendingPrompt = { ...view.pendingPrompt!, player: "corp" };
+    expect(offTablePromptCardIds(view).size).toBe(0);
   });
 });
