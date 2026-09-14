@@ -2,7 +2,7 @@
 
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { motion, useReducedMotion } from "framer-motion";
-import { CARD_ASPECT } from "../lib/tableLayout";
+import { CARD_ASPECT, HAND_HOVER_SCALE, HAND_LIFT_GAP } from "../lib/tableLayout";
 import { CardView } from "./CardView";
 
 const MAX_ROTATE = 8; // degrees, outermost cards of a full hand
@@ -52,7 +52,7 @@ export function HandFan({
   const fanWidth = count > 0 ? cardWidth + (count - 1) * overlap : 0;
   const maxRotate = Math.min(MAX_ROTATE, count * 1.5);
   const hiddenHeight = Math.max(0, cardHeight - visibleHeight);
-  const lift = -(hiddenHeight + 12);
+  const lift = -(hiddenHeight + HAND_LIFT_GAP);
   const glow = tone === "corp" ? "bg-corp-red/20" : "bg-runner-blue/20";
 
   return (
@@ -73,7 +73,7 @@ export function HandFan({
             style={{ left: i * overlap, zIndex: isSelected ? 40 : i, transformOrigin: "50% 100%" }}
             initial={false}
             animate={{ rotate: isSelected ? 0 : rotate, y: isSelected ? lift : Math.abs(offset) * cardWidth * 0.04 }}
-            whileHover={reduceMotion ? {} : { y: lift, rotate: 0, scale: 1.04, zIndex: 50 }}
+            whileHover={reduceMotion ? {} : { y: lift, rotate: 0, scale: HAND_HOVER_SCALE, zIndex: 50 }}
             transition={{ duration: reduceMotion ? 0 : 0.15 }}
           >
             <CardView

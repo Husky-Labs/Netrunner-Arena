@@ -1,6 +1,14 @@
 import type { InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessedTrashCost, describeAction, describeEvent, runnerCreditsLabel } from "./labels";
+import {
+  accessedTrashCost,
+  cardActionLabel,
+  describeAction,
+  describeEvent,
+  installChoiceLabel,
+  installMenuDetail,
+  runnerCreditsLabel,
+} from "./labels";
 
 const ACCESSED = "c-accessed" as InstanceId;
 
@@ -74,6 +82,93 @@ describe("Corp install labels", () => {
     expect(describeAction(installView, { type: "click-install", cardId: MANEGARM, destination: { serverId: REMOTE } })).toBe(
       "Install Manegarm Skunkworks in Remote 1"
     );
+  });
+});
+
+describe("card menu button labels", () => {
+  const ICE = "c-tithe" as InstanceId;
+  const TROJAN = "c-tranquilizer" as InstanceId;
+  const OFFWORLD = "c-offworld" as InstanceId;
+  const NICO = "c-nico" as InstanceId;
+  const OUTER = "c-outer" as InstanceId;
+  const INNER = "c-inner" as InstanceId;
+  const TELEWORK = "c-telework" as InstanceId;
+  const FERMENTER = "c-fermenter" as InstanceId;
+  const SPIN = "c-spin" as InstanceId;
+  const REMOTE = "remote-0" as ServerId;
+
+  const view = {
+    cards: {
+      [SPIN]: { id: SPIN, code: "30053" },
+      [ICE]: { id: ICE, code: "30073" },
+      [TROJAN]: { id: TROJAN, code: "30017" },
+      [OFFWORLD]: { id: OFFWORLD, code: "30067" },
+      [NICO]: { id: NICO, code: "30037" },
+      [OUTER]: { id: OUTER, code: null },
+      [INNER]: { id: INNER, code: null },
+      [TELEWORK]: { id: TELEWORK, code: "30027" },
+      [FERMENTER]: { id: FERMENTER, code: "30007" },
+    },
+    corp: {
+      servers: {
+        hq: { kind: "hq", remoteId: null, ice: [INNER, OUTER], root: [] },
+        [REMOTE]: { kind: "remote", remoteId: REMOTE, ice: [], root: [NICO] },
+      },
+    },
+  } as unknown as PlayerView;
+
+  it("puts where an ice goes and its price in the detail, since the header already names the card", () => {
+    expect(cardActionLabel(view, { type: "click-install", cardId: ICE, destination: { serverId: "hq" } }, 0)).toEqual({ title: "Install", detail: "on HQ · free" });
+    expect(cardActionLabel(view, { type: "click-install", cardId: ICE, destination: { newRemote: true } }, 2)).toEqual({
+      title: "Install",
+      detail: "on a new remote · 2c",
+    });
+  });
+
+  it("installs other Corp cards in a server, and says what that trashes", () => {
+    expect(cardActionLabel(view, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } }, 0)).toEqual({
+      title: "Install",
+      detail: "in Remote 1, trashing Nico Campaign · free",
+    });
+  });
+
+  it("names the host ice for a Trojan", () => {
+    expect(cardActionLabel(view, { type: "click-install", cardId: TROJAN, hostTarget: INNER }, 1)).toEqual({
+      title: "Install",
+      detail: "on unrezzed ice (HQ, 2nd from outside) · 1c",
+    });
+  });
+
+  it("shows just the price for a card with one place to go, and nothing when the price isn't known", () => {
+    expect(cardActionLabel(view, { type: "click-install", cardId: TELEWORK }, 1)).toEqual({ title: "Install", detail: "1c" });
+    expect(cardActionLabel(view, { type: "click-install", cardId: TELEWORK }, null)).toEqual({ title: "Install", detail: undefined });
+  });
+
+  it("leads each place in the install list with where the card goes", () => {
+    expect(installChoiceLabel(view, { type: "click-install", cardId: ICE, destination: { serverId: "hq" } })).toBe("HQ");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: ICE, destination: { newRemote: true } })).toBe("New remote");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } })).toBe("Remote 1, trashing Nico Campaign");
+    expect(installChoiceLabel(view, { type: "click-install", cardId: TROJAN, hostTarget: INNER })).toBe("Unrezzed ice (HQ, 2nd from outside)");
+  });
+
+  it("sums up the install list on its button: how many places and their price range", () => {
+    expect(installMenuDetail([0, 0, 0, 0, 0])).toBe("5 places · free");
+    expect(installMenuDetail([0, 1, 2])).toBe("3 places · 0–2c");
+    expect(installMenuDetail([null, null, null])).toBe("3 places");
+  });
+
+  it("gives a rez its cost and an ability its text and costs", () => {
+    expect(cardActionLabel(view, { type: "rez", cardId: ICE }, null)).toEqual({ title: "Rez", detail: "1c" });
+    expect(cardActionLabel(view, { type: "rez", cardId: SPIN }, null)).toEqual({ title: "Rez", detail: "free" });
+    expect(cardActionLabel(view, { type: "use-ability", cardId: TELEWORK, abilityIndex: 0 }, null)).toEqual({
+      title: "Use",
+      detail: "Take 3 credits from here · 1 click",
+    });
+    expect(cardActionLabel(view, { type: "use-ability", cardId: FERMENTER, abilityIndex: 0 }, null)).toEqual({
+      title: "Use",
+      detail: "Gain 2 credits for each hosted virus counter · 1 click, trash this",
+    });
+    expect(cardActionLabel(view, { type: "click-advance", cardId: NICO }, null)).toEqual({ title: "Advance", detail: undefined });
   });
 });
 

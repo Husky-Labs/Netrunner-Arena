@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CARD_ASPECT,
+  HAND_HOVER_SCALE,
+  HAND_LIFT_GAP,
   RIG_LAYOUT,
   SERVER_LAYOUT,
   fitCardWidth,
@@ -138,6 +140,20 @@ describe("tableMetrics", () => {
     expect(laptop.opponentReadout.height).toBeLessThan(laptop.readout.height);
     const desktop = tableMetrics(1672, 941);
     expect(desktop.opponentReadout).toEqual(desktop.readout);
+  });
+
+  it("lets the card menu grow with the screen but stop just above the highest a hand card rises", () => {
+    const menuTop = 40;
+    let previous = 0;
+    for (const height of [480, 520, 768, 1080, 1440]) {
+      const m = tableMetrics(1280, height);
+      const hoveredHandTop = height - (m.handCardWidth * CARD_ASPECT * HAND_HOVER_SCALE + HAND_LIFT_GAP);
+      const menuBottom = menuTop + m.menuMaxHeight;
+      expect(menuBottom).toBeLessThan(hoveredHandTop);
+      expect(hoveredHandTop - menuBottom).toBeLessThanOrEqual(17);
+      expect(m.menuMaxHeight).toBeGreaterThan(previous);
+      previous = m.menuMaxHeight;
+    }
   });
 
   it("falls back to laptop-sized defaults before the first measurement", () => {

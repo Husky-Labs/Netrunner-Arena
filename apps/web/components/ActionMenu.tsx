@@ -2,10 +2,10 @@
 
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
-import { useEffect } from "react";
-import { describeAction } from "../lib/labels";
+import { useEffect, useId, useRef, useState } from "react";
+import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, priceLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
-import { CardText } from "./CardText";
+import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
 
 /** "ICE - Barrier - Sentry", "Program - Icebreaker - Decoder", plus cost/strength/etc — the line that answers "what even is this card?" at a glance. */
@@ -47,6 +47,12 @@ function creditCost(state: GameState | null, action: Action): number | null {
   return null;
 }
 
+/** From this many places to install (ice from HQ always has four), one Install button opens a list of them instead of a button per place. */
+const INSTALL_LIST_MIN = 3;
+
+/** A thin, dark scrollbar for the rare list too long for the menu. */
+const THIN_SCROLLBAR = "[scrollbar-color:#2a3240_transparent] [scrollbar-width:thin]";
+
 /**
  * The one contextual menu component (spec §10.3), doubling as the "hover/
  * focus shows a large zoom panel" requirement (spec §10.2) since a click is
@@ -54,8 +60,17 @@ function creditCost(state: GameState | null, action: Action): number | null {
  * whichever legal actions are "about" the currently-selected card — see
  * lib/actionMatch.ts. Shows the full card image plus its type/subtype/stat
  * line so it's never ambiguous what kind of card is selected, even before
- * reading the text. The actions come first, above the card, so a long list
- * (ice has five places to go) is never pushed out of sight by the image.
+ * reading the text. Nothing in the menu scrolls: the image shrinks to the
+ * height left between the header and the actions, and the text printed on
+ * it is the card's text (`CardView` draws a text card if the image fails).
+ * The actions sit in a footer under the card. One action is a big button. An
+ * install with several places to go is one big Install button whose list of
+ * places opens just above it, over the card, which stays in view but dimmed;
+ * picking one installs it, and Escape or a click anywhere else closes the
+ * list. It stays inside the
+ * menu: below it, the hand fan (stacked above this overlay) covers it in a
+ * short window, and over the table it would hide the ice a Trojan's place
+ * highlights. Any other set of actions is a column of equal, smaller buttons.
  *
  * Rendered by `page.tsx` as a `fixed`, top-anchored overlay with a dim
  * (but click-through, via `pointer-events-none`) backdrop — not inline in
@@ -71,9 +86,10 @@ function creditCost(state: GameState | null, action: Action): number | null {
  * next thing tried) still wasn't safe: the hand row lives at the bottom
  * of the screen, and a raised/selected card there can climb high enough
  * for a centered popup's own bottom edge to reach it. Pinning to the top
- * of the viewport plus a conservative `max-h` guarantees the popup never
- * grows tall enough to reach the hand, regardless of viewport size or how
- * high a selected card rises.
+ * of the viewport with a `max-h` of `--menu-max-h` (`tableMetrics`), which
+ * stops just above the highest a selected or hovered hand card rises, keeps
+ * the popup clear of the hand at any viewport size while giving the card as
+ * much height as that leaves.
  */
 export function ActionMenu({
   view,
@@ -93,59 +109,146 @@ export function ActionMenu({
   const def = card?.code ? getCard(card.code as CardCode) : null;
   const setTargetPreview = useGameStore((s) => s.setTargetPreview);
   const gameState = useGameStore((s) => s.gameState);
+  // Which card's install list is open, so selecting another card never finds it already open.
+  const [listOpenFor, setListOpenFor] = useState<InstanceId | null>(null);
+  const listOpen = listOpenFor === cardId;
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const focusFirstPlace = useRef(false);
   // A hovered button's mouseleave never fires when the menu closes under the pointer (another card clicked, a prompt opening).
   useEffect(() => () => setTargetPreview(null), [cardId, setTargetPreview]);
 
+  useEffect(() => {
+    if (!listOpen) return;
+    if (focusFirstPlace.current) listRef.current?.querySelector("button")?.focus();
+    focusFirstPlace.current = false;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setListOpenFor(null);
+      setTargetPreview(null);
+      // The footer's own button, not the first place in the list.
+      triggerRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [listOpen, setTargetPreview]);
+
+  const closeList = () => {
+    setListOpenFor(null);
+    setTargetPreview(null);
+  };
+
+  const previewHandlers = (target: InstanceId | null) =>
+    target
+      ? {
+          onMouseEnter: () => setTargetPreview(target),
+          onMouseLeave: () => setTargetPreview(null),
+          onFocus: () => setTargetPreview(target),
+          onBlur: () => setTargetPreview(null),
+        }
+      : {};
+
+  const items = actions.map((action) => {
+    const credits = creditCost(gameState, action);
+    const { title, detail } = cardActionLabel(view, action, credits);
+    return {
+      action,
+      credits,
+      button: {
+        title,
+        detail,
+        ariaLabel: `${describeAction(view, action)}${credits === null ? "" : ` · ${priceLabel(credits)}`}`,
+        onClick: () => {
+          setTargetPreview(null);
+          useGameStore.getState().requestAction(action);
+          onClose();
+        },
+        ...previewHandlers(actionTarget(action)),
+      },
+    };
+  });
+  const installList = items.length >= INSTALL_LIST_MIN && actions.every((action) => action.type === "click-install");
+
   return (
-    <div className="mx-auto flex max-h-[52vh] w-full max-w-sm flex-col gap-2 overflow-y-auto rounded-lg border border-accent/60 bg-panel p-3 shadow-lg">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col">
-          <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
-          {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
+    // A set width: the card is sized from the height left, so it gives the menu no width of its own.
+    <div className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
+      <div className="relative flex min-h-0 flex-col">
+        <div className="flex flex-shrink-0 items-start justify-between gap-2 p-3 pb-2">
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
+            {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
+          </div>
+          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+            Close
+          </button>
         </div>
-        <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
-          Close
-        </button>
+        {/* As tall as a card the menu's full width, plus padding, and the one part that shrinks when the menu reaches its cap; the card fits the height left. */}
+        <div className="flex min-h-0 basis-[32rem] justify-center px-3 pb-3 [container-type:size]">
+          {card && <CardView card={card} size="menu" zoomable={false} />}
+        </div>
+        {installList && listOpen && (
+          // Dims the header and card rather than hiding them, with the places at the bottom, next to the Install
+          // button. The dim lets clicks through to the backdrop behind it, so clicking it closes the list.
+          <div id={listId} ref={listRef} className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-end rounded-t-lg bg-ink/75 p-3">
+            <div className="pointer-events-auto flex min-h-0 flex-col gap-2">
+              <span className="flex-shrink-0 text-sm font-semibold [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">Install {def?.title ?? "this card"} where?</span>
+              {/* Two columns, so a late-game ice's long list of places still fits a short window without scrolling. */}
+              <div className={`grid min-h-0 grid-cols-2 gap-1 overflow-y-auto ${THIN_SCROLLBAR}`}>
+                {items.map(({ action, credits, button }, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={button.ariaLabel}
+                    className="focus-ring flex items-baseline justify-between gap-2 rounded-md border border-accent/50 bg-panel px-2.5 py-1 text-left text-sm text-[#e7e9ee] shadow-md transition-colors hover:border-accent hover:bg-[#322e25] hover:text-accent"
+                    onClick={button.onClick}
+                    {...previewHandlers(actionTarget(action))}
+                  >
+                    <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
+                    {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-      {actions.length === 0 ? (
-        <div className="flex flex-col gap-0.5">
+      {items.length === 0 ? (
+        <div className="flex flex-shrink-0 flex-col gap-0.5 border-t border-line p-3">
           <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
           {noActionsReason && <span className="text-xs text-red-400">{noActionsReason}</span>}
         </div>
+      ) : installList ? (
+        <div ref={triggerRef} className="flex-shrink-0 border-t border-line p-3">
+          {listOpen && <div className="fixed inset-0" aria-hidden onClick={closeList} />}
+          <BigButton
+            tone="accent"
+            className="w-full"
+            title="Install ▴"
+            detail={installMenuDetail(items.map((item) => item.credits))}
+            ariaLabel={`Install ${def?.title ?? "this card"}: choose where`}
+            aria-expanded={listOpen}
+            aria-controls={listId}
+            onClick={(event) => {
+              if (listOpen) return closeList();
+              // A click with no pointer behind it came from the keyboard: start on the first place.
+              focusFirstPlace.current = event.detail === 0;
+              setListOpenFor(cardId);
+            }}
+          />
+        </div>
+      ) : items.length === 1 ? (
+        <div className="flex-shrink-0 border-t border-line p-3">
+          <BigButton tone="accent" className="w-full" {...items[0]!.button} />
+        </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((action, i) => {
-            const target = actionTarget(action);
-            const preview = target
-              ? {
-                  onMouseEnter: () => setTargetPreview(target),
-                  onMouseLeave: () => setTargetPreview(null),
-                  onFocus: () => setTargetPreview(target),
-                  onBlur: () => setTargetPreview(null),
-                }
-              : {};
-            const cost = creditCost(gameState, action);
-            return (
-              <button
-                key={i}
-                type="button"
-                className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-accent"
-                onClick={() => {
-                  setTargetPreview(null);
-                  useGameStore.getState().requestAction(action);
-                  onClose();
-                }}
-                {...preview}
-              >
-                {describeAction(view, action)}
-                {cost !== null && <span className="text-[#9aa3b8]"> · {cost === 0 ? "free" : `${cost}c`}</span>}
-              </button>
-            );
-          })}
+        // Scrolls only once the buttons alone would fill the menu, leaving some of the card above them.
+        <div className={`flex max-h-[40vh] flex-shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-line p-3 ${THIN_SCROLLBAR}`}>
+          {items.map((item, i) => (
+            <ChoiceButton key={i} {...item.button} />
+          ))}
         </div>
       )}
-      {card && <CardView card={card} size="large" zoomable={false} className="self-center" />}
-      {def?.text && <CardText text={def.text} className="text-xs text-[#c3c9d6]" />}
     </div>
   );
 }
