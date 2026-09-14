@@ -76,7 +76,7 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   const logAfter = await page.getByTestId("history-log").innerText();
   expect(logAfter.length).toBeGreaterThan(logBefore.length);
   expect(logAfter).toContain("The Runner drew");
-  expect(logAfter).toContain('Ping fired "End the run".');
+  expect(logAfter).toContain('Whitespace fired "If the Runner has 6 credits or less, end the run".');
   await page.getByRole("button", { name: "Close" }).click();
 
   // Board update: HQ (the Corp's hand) is still rendered as face-down cards to the Runner.
