@@ -47,6 +47,8 @@ interface CardViewProps {
   legal?: boolean;
   /** A short note across the bottom of the card, e.g. what's hosted on it ("+ Botulus") or what it's hosted on ("on Diviner"). Also read out as part of its name. */
   badge?: string | null;
+  /** Replaces the card's own accessible name, for a card that stands for something else: a pile's top card, which opens the pile. */
+  ariaLabel?: string;
 }
 
 /** Glyph and colors per token kind. The glyph means a token is never told apart by color alone. `︎` keeps ☣ and ⚡ as text rather than color emoji. */
@@ -102,7 +104,7 @@ function clearHover(id: InstanceId) {
  * reliably deliver mouse events to disabled buttons, and hover is how every
  * face-up card opens `HoverZoom`.
  */
-export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge }: CardViewProps) {
+export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge, ariaLabel }: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const isFaceDown = card.code === null;
   const sizing = SIZES[size];
@@ -209,7 +211,7 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       onClick={handleClick}
       aria-disabled={onClick ? undefined : true}
       tabIndex={onClick ? undefined : -1}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       data-table-card-id={rotated ? undefined : tableCardId}
       {...hoverHandlers}
     >

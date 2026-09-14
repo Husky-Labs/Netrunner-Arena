@@ -25,6 +25,7 @@ import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { describeAction, eventCardIds } from "./labels";
+import type { DiscardPile } from "./piles";
 import {
   holdRunBeatTimer,
   releaseRunBeatTimer,
@@ -88,6 +89,8 @@ interface GameStore {
   selectedCardId: InstanceId | null;
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
+  /** The discard pile being looked through in `PileViewer`, if any. */
+  openPile: DiscardPile | null;
   /** The card an action button in the open card menu would target (a Trojan's host ice), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
   runConfirm: { serverId: ServerId; damage: number; gripSize: number } | null;
@@ -124,6 +127,7 @@ interface GameStore {
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
   setHoveredCard(id: InstanceId | null): void;
+  setOpenPile(pile: DiscardPile | null): void;
   setTargetPreview(id: InstanceId | null): void;
   rewindToTurnStart(): void;
   goHome(): void;
@@ -320,6 +324,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   log: [],
   selectedCardId: null,
   hoveredCardId: null,
+  openPile: null,
   targetPreviewId: null,
   runConfirm: null,
   warnedLethalThisGame: false,
@@ -353,6 +358,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log: [],
       selectedCardId: null,
       hoveredCardId: null,
+      openPile: null,
       runConfirm: null,
       warnedLethalThisGame: false,
       botRngs,
@@ -418,6 +424,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ hoveredCardId: id });
   },
 
+  setOpenPile(pile) {
+    set({ openPile: pile });
+  },
+
   setTargetPreview(id) {
     set({ targetPreviewId: id });
   },
@@ -459,6 +469,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       phase: "home",
       gameState: null,
+      openPile: null,
       log: [],
       selectedCardId: null,
       hoveredCardId: null,

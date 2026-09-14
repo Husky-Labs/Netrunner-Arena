@@ -1,7 +1,10 @@
 "use client";
 
+import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import type { CSSProperties, ReactNode } from "react";
+import { promptChoosesFromPile } from "../lib/actionMatch";
+import { cardCount, pileButtonLabel, pileContents, pileSize, type DiscardPile } from "../lib/piles";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -62,21 +65,60 @@ function Pile({ label, children }: { label: string; children: ReactNode }) {
  */
 export function RunnerPiles({ view, drawAction, compact = false }: { view: PlayerView; drawAction?: Action | null; compact?: boolean }) {
   const stackCount = view.runner.stack.length;
-  const heap = view.runner.heap;
-  const topHeapId = heap[heap.length - 1];
-  const topHeap = topHeapId ? view.cards[topHeapId] : undefined;
 
   return (
     <div
       className="flex items-end gap-2"
       style={{ "--card-w": compact ? "calc(var(--pile-w, 56px) * 0.7)" : "var(--pile-w, 56px)" } as CSSProperties}
     >
-      <Pile label={`Heap ${heap.length}`}>
-        {topHeap ? <CardView card={topHeap} /> : <DeckBack count={0} ariaLabel="Heap, empty" />}
+      <Pile label={`Heap ${view.runner.heap.length}`}>
+        <DiscardPileButton view={view} pile="heap" />
       </Pile>
       <Pile label="Stack">
         <DeckBack count={stackCount} ariaLabel={`Stack, ${stackCount} cards`} action={drawAction ?? null} />
       </Pile>
+    </div>
+  );
+}
+
+/**
+ * A discard pile on the table, the Runner's Heap or the Corp's Archives:
+ * its newest face-up card, or a card back while it has none. Archives also
+ * shows its count on the card (the Heap's is in its label). Clicking it opens
+ * `PileViewer` on the whole pile (issue #65), so it's a button named for the
+ * pile ("View your Heap, 3 cards (top: Overclock)"), and hovering the top
+ * card still enlarges it. It's only a picture while the pile is empty, or
+ * while a prompt is choosing cards from this pile, since that prompt shows
+ * those cards itself. `data-pile` is where `PileViewer` puts focus back.
+ */
+export function DiscardPileButton({ view, pile }: { view: PlayerView; pile: DiscardPile }) {
+  const size = pileSize(view, pile);
+  const top = pileContents(view, pile).faceUp[0];
+  const canOpen = size > 0 && !promptChoosesFromPile(view, pile);
+  const open = () => useGameStore.getState().setOpenPile(pile);
+  const label = pileButtonLabel(view, pile);
+  const name = pile === "heap" ? "Heap" : "Archives";
+
+  let face: ReactNode;
+  if (top) {
+    const title = top.code ? getCard(top.code as CardCode).title : null;
+    face = canOpen ? <CardView card={top} onClick={open} ariaLabel={`${label}${title ? ` (top: ${title})` : ""}`} /> : <CardView card={top} />;
+  } else if (canOpen) {
+    face = (
+      <button type="button" aria-label={label} className="focus-ring block rounded-md" onClick={open}>
+        <DeckBack count={size} ariaLabel="" />
+      </button>
+    );
+  } else {
+    face = <DeckBack count={size} ariaLabel={size === 0 ? `${name}, empty` : `${name}, ${cardCount(size)}`} />;
+  }
+
+  return (
+    <div data-pile={pile} className="relative">
+      {face}
+      {pile === "archives" && top && (
+        <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{size}</span>
+      )}
     </div>
   );
 }
