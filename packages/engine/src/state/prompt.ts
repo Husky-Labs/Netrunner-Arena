@@ -9,8 +9,8 @@ import type { Side } from "./side.js";
  * anything — this is what keeps the engine serializable and replayable.
  *
  * `kind` says how to read `options`: "discard-to-hand-size" and
- * "carnivore-grip-cost" list card ids; "access-trash-decision" lists option
- * names; "effect-choice" and "choose-card" (and their "-subroutine"
+ * "carnivore-grip-cost" list card ids; "access-trash-decision" and
+ * "mulligan" (`phases/mulligan.ts`) list option names; "effect-choice" and "choose-card" (and their "-subroutine"
  * variants, raised while an ice's subroutines are resolving) list
  * `{ id, label, effect }`.
  */

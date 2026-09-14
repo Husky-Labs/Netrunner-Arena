@@ -3,6 +3,7 @@ import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js"
 import { evaluate, evaluateSimple } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
+import { mulliganAction } from "./mulligan.js";
 import {
   apply,
   isRemoteId,
@@ -155,6 +156,8 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
 }
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
+  const mulligan = mulliganAction(state, "corp", actions);
+  if (mulligan) return { action: mulligan, botRng };
   // Easy rezzes only the approach-triggered upgrades; ice it leaves to the evaluator.
   const rez = rezOnApproach(state, actions, difficulty !== "easy");
   if (rez) return { action: rez, botRng };

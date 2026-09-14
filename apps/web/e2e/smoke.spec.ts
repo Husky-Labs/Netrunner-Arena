@@ -37,6 +37,9 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.getByRole("button", { name: "New game" }).click();
 
   await expect(page.getByRole("button", { name: "Game menu" })).toBeVisible();
+  // Before turn 1 the Corp AI answers its mulligan (it keeps on this seed),
+  // then the Runner is asked: keep, so the opening below stays the same.
+  await page.getByRole("button", { name: "Keep hand" }).click();
   // The Corp AI's opening turn plays out on a timer (paced reveal, spec
   // §10.3) before control returns to us — "Choose an action" only appears
   // once that's finished and it's genuinely the Runner's turn, so wait for
@@ -81,6 +84,7 @@ test("a selected card's menu closes from its Close button", async ({ page }) => 
   await page.getByRole("button", { name: "runner", exact: true }).click();
   await page.getByPlaceholder("random").fill("1");
   await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Keep hand" }).click();
   await expect(page.getByText("Choose an action")).toBeVisible();
 
   // The last card in the fan is the top one, so no neighbor overlaps its center.

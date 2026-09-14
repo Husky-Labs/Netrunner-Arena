@@ -4,7 +4,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, Prompt, PlayerView } from "@netrunner/engine";
 import type { CSSProperties } from "react";
 import { cardPickerOptions, offTablePromptCardIds, promptCardIds } from "../lib/actionMatch";
-import { describeAction } from "../lib/labels";
+import { describeAction, describeEvent, mulliganPromptText } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardPicker } from "./CardPicker";
 import { CardView } from "./CardView";
@@ -39,13 +39,15 @@ function choose(action: PromptAction) {
  * there and clicking one chooses it; the buttons here are the same choices.
  * Face-up cards with nowhere on the table to glow (an icebreaker in the
  * stack, a card in Archives) are drawn in the bar itself, and hovering one
- * shows it large. `"access-trash-decision"` is the one exception —
- * `page.tsx` routes that kind to `AccessPanel` instead, so it never reaches
- * this component.
+ * shows it large. The mulligan before turn 1 is the exception here: it's the
+ * opening hand shown large in `MulliganPanel`. `"access-trash-decision"` is
+ * the other — `page.tsx` routes that kind to `AccessPanel` instead, so it
+ * never reaches this component.
  */
 export function PromptBar({ view, actions }: { view: PlayerView; actions: PromptAction[] }) {
   const prompt = view.pendingPrompt;
   if (!prompt || actions.length === 0) return null;
+  if (prompt.kind === "mulligan") return <MulliganPanel view={view} actions={actions} />;
 
   const sourceCard = prompt.source ? view.cards[prompt.source] : null;
   const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
@@ -96,6 +98,59 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
             ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Before turn 1 (CR §1.6.6): the opening hand, drawn large enough to read,
+ * with Keep hand and Mulligan. A centered overlay like `AccessPanel`, which
+ * is safe because nothing else is legal while the prompt is up. The Runner
+ * decides second, so it also says what the Corp chose.
+ */
+function MulliganPanel({ view, actions }: { view: PlayerView; actions: PromptAction[] }) {
+  const side = view.viewer;
+  const opponentChoice = useGameStore((s) => {
+    for (let i = s.log.length - 1; i >= 0; i--) {
+      const event = s.log[i]!.event;
+      if ((event.kind === "hand-kept" || event.kind === "mulligan-taken") && event.side !== side) return event;
+    }
+    return null;
+  });
+  const hand = side === "corp" ? view.corp.hq : view.runner.grip;
+  const { heading, detail } = mulliganPromptText(side);
+
+  return (
+    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 p-4">
+      <div className="flex max-h-full max-w-[min(96vw,84rem)] flex-col items-center gap-3 overflow-y-auto rounded-lg border border-accent bg-panel p-4 shadow-lg">
+        <span className="text-sm font-semibold uppercase tracking-wide text-accent">{heading}</span>
+        {opponentChoice && <span className="text-xs text-[#e7e9ee]">{describeEvent(view, opponentChoice)}</span>}
+        <span className="max-w-xl text-center text-xs text-[#c3c9d6]">{detail}</span>
+        <div
+          data-testid="mulligan-hand"
+          className="flex flex-wrap justify-center gap-3"
+          style={{ "--hand-card-w": "clamp(7rem, min(16vw, 32vh), 15rem)" } as CSSProperties}
+        >
+          {hand.map((id) => {
+            const card = view.cards[id];
+            return card ? <CardView key={id} card={card} size="hand" zoomable={false} /> : null;
+          })}
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {actions.map((action) => (
+            <button
+              key={String(action.optionId)}
+              type="button"
+              className={`focus-ring rounded px-4 py-1.5 text-sm font-semibold ${
+                action.optionId === "keep" ? "bg-accent text-ink hover:bg-accent/85" : "border border-line bg-ink hover:border-accent"
+              }`}
+              onClick={() => choose(action)}
+            >
+              {describeAction(view, action)}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

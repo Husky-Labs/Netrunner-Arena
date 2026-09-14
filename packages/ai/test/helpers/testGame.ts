@@ -1,5 +1,5 @@
 import { ALL_CARDS, asCardCode, type CardCode } from "@netrunner/data";
-import { decidingSide, newGame, type GameState } from "@netrunner/engine";
+import { decidingSide, newGame, type GameSetup, type GameState } from "@netrunner/engine";
 
 export { decidingSide };
 
@@ -14,12 +14,22 @@ function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
   return deck;
 }
 
-export function baselineGame(seed = 7): GameState {
-  return newGame({
+function setup(seed: number): GameSetup {
+  return {
     seed,
     corp: { identityCode: CORP_IDENTITY, deckCodes: buildDeck(CORP_POOL, 40) },
     runner: { identityCode: RUNNER_IDENTITY, deckCodes: buildDeck(RUNNER_POOL, 40) },
-  });
+  };
+}
+
+/** A game in the Corp's first turn, both players having kept their opening hands. */
+export function baselineGame(seed = 7): GameState {
+  return newGame({ ...setup(seed), mulligan: { corp: false, runner: false } });
+}
+
+/** A game at the Corp's mulligan prompt, as the sim and the app start one. */
+export function mulliganGame(seed = 7): GameState {
+  return newGame(setup(seed));
 }
 
 export { CORP_POOL, RUNNER_POOL };

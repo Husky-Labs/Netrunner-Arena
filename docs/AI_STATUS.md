@@ -30,6 +30,8 @@ Easy vs Easy (50 games, seed 1): Corp 0%, 18.0 turns, the same as before issue #
 
 ## How the bots play
 
+**Mulligan** (`policy/mulligan.ts`, both sides, every difficulty): the Corp redraws a hand with no ice and no economy, the Runner one with no icebreaker and no economy; otherwise they keep. An economy card is any non-ice, non-agenda card whose script gives its player credits.
+
 **Runner** (`policy/runner.ts`):
 
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
