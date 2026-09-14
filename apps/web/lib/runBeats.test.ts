@@ -1,7 +1,19 @@
 import type { CardCode } from "@netrunner/data";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { accessOutcomeText, runBeatDurationMs, runBeatsFromEvents, runResultText, type AccessedCard, type RunBeat } from "./runBeats";
+import {
+  accessOutcomeText,
+  holdRunBeatTimer,
+  releaseRunBeatTimer,
+  RUN_BEAT_MAX_HOLD_MS,
+  runBeatDurationMs,
+  runBeatsFromEvents,
+  runBeatTimerDueInMs,
+  runResultText,
+  startRunBeatTimer,
+  type AccessedCard,
+  type RunBeat,
+} from "./runBeats";
 
 const A = "c-a" as InstanceId;
 const B = "c-b" as InstanceId;
@@ -141,6 +153,47 @@ describe("runBeatDurationMs", () => {
     const result: RunBeat = { kind: "result", serverId: RD, byHuman: true, outcome: "successful", accessCount: 1, stoleAgenda: false, endedBy: null };
     expect(runBeatDurationMs(result)).toBe(1600);
     expect(runBeatDurationMs({ ...result, byHuman: false })).toBe(1600);
+  });
+});
+
+describe("run beat timer", () => {
+  it("counts down to the beat's end", () => {
+    const timer = startRunBeatTimer(1500, 1000);
+    expect(runBeatTimerDueInMs(timer, 1000)).toBe(1500);
+    expect(runBeatTimerDueInMs(timer, 2000)).toBe(500);
+    expect(runBeatTimerDueInMs(timer, 9000)).toBe(0);
+  });
+
+  it("carries on with the time it had left after a hover", () => {
+    const held = holdRunBeatTimer(startRunBeatTimer(1500, 0), 1000);
+    expect(held).toMatchObject({ state: "held", remainingMs: 500 });
+    const released = releaseRunBeatTimer(held, 3000);
+    expect(released).toEqual({ state: "running", endsAt: 3500, holdLeftMs: RUN_BEAT_MAX_HOLD_MS - 2000 });
+  });
+
+  it("ends a hold that outlasts the cap, so a resting pointer can't stall the AI's turn", () => {
+    const held = holdRunBeatTimer(startRunBeatTimer(1500, 0), 1000);
+    expect(runBeatTimerDueInMs(held, 1000)).toBe(RUN_BEAT_MAX_HOLD_MS);
+    const released = releaseRunBeatTimer(held, 1000 + RUN_BEAT_MAX_HOLD_MS + 60_000);
+    expect(released).toMatchObject({ state: "running", holdLeftMs: 0 });
+    expect(runBeatTimerDueInMs(released, 1000 + RUN_BEAT_MAX_HOLD_MS + 60_000)).toBe(500);
+  });
+
+  it("caps the hold across every hover of the same beat", () => {
+    let timer = startRunBeatTimer(1500, 0);
+    timer = releaseRunBeatTimer(holdRunBeatTimer(timer, 100), 100 + RUN_BEAT_MAX_HOLD_MS - 1000);
+    timer = holdRunBeatTimer(timer, RUN_BEAT_MAX_HOLD_MS);
+    expect(runBeatTimerDueInMs(timer, RUN_BEAT_MAX_HOLD_MS)).toBe(1000);
+    timer = releaseRunBeatTimer(timer, RUN_BEAT_MAX_HOLD_MS + 1000);
+    expect(timer.holdLeftMs).toBe(0);
+    expect(holdRunBeatTimer(timer, RUN_BEAT_MAX_HOLD_MS + 1200)).toBe(timer);
+  });
+
+  it("ignores a hold while held and a release while running", () => {
+    const running = startRunBeatTimer(1500, 0);
+    expect(releaseRunBeatTimer(running, 500)).toBe(running);
+    const held = holdRunBeatTimer(running, 500);
+    expect(holdRunBeatTimer(held, 900)).toBe(held);
   });
 });
 
