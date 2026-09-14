@@ -11,9 +11,12 @@ import { CardView } from "./CardView";
  * `action` is given (a legal `click-draw`), the pile itself is the draw
  * button: a shortcut for the labeled "Draw 1 card" button in
  * `TurnControls`, named for the pile rather than the action so the two stay
- * distinguishable to Playwright's strict `getByRole`.
+ * distinguishable to Playwright's strict `getByRole`. An empty pile is never
+ * a shortcut: the draw is still legal, but it draws nothing (or loses the
+ * game, for R&D), so it stays on the labeled button, which says so.
  */
-export function DeckBack({ count, ariaLabel, action }: { count: number; ariaLabel: string; action?: Action | null }) {
+export function DeckBack({ count, ariaLabel, action: offered }: { count: number; ariaLabel: string; action?: Action | null }) {
+  const action = count > 0 ? offered : null;
   const className = `relative flex aspect-[300/419] w-[var(--card-w,7rem)] flex-shrink-0 items-center justify-center rounded-md border ${
     count === 0
       ? "border-dashed border-line bg-transparent"
