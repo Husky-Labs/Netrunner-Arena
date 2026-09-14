@@ -43,8 +43,8 @@ Entry format:
 ## Installing over cards already in a server (CR §8.5.6)
 
 - **Where:** `packages/engine/src/effects/resolve.ts` (`installTo`, `finishCorpInstall`, `selfServer` pool), `packages/engine/src/actions/install.ts`, `packages/engine/src/actions/installRules.ts`
-- **What we do:** `click-install` names only the card and the server. Installing an agenda or asset into a remote that holds one trashes the old card as part of the install (the button says so). Then, if anything else is installed there, a `chooseCards` prompt lets the Corp trash cards one at a time until Done. The cost is paid after that, counting only the ice left. Ansel 1.0 installs the same way.
-- **Simplifications:** the card is placed before the Corp chooses what to trash, so a remote emptied by trashing isn't destroyed under it (the cost and on-install effects still wait). Affordability is checked with nothing trashed, so ice the Corp could only pay for after trashing ice isn't offered. Brân 1.0's install doesn't offer to trash.
+- **What we do:** `click-install` names only the card and the server. Installing an agenda or asset into a remote that holds one trashes the old card as part of the install (the button says so). Then, when the card is ice and the server already has ice, a `chooseCards` prompt lets the Corp trash that ice one piece at a time until Done. The cost is paid after that, counting only the ice left. Ansel 1.0 installs the same way.
+- **Simplifications:** the card is placed before the Corp chooses what to trash, so a remote emptied by trashing isn't destroyed under it (the cost and on-install effects still wait). Affordability is checked with nothing trashed, so ice the Corp could only pay for after trashing ice isn't offered. Brân 1.0's install doesn't offer to trash. Only ice can be trashed this way, and only while installing ice, where it lowers the cost: trashing an upgrade, or a root card while installing ice, isn't offered, since no card in the pool gains from it.
 - **Status:** simplification.
 
 ## Installing a program over full memory (CR §8.5.6c)

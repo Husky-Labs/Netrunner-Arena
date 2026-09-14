@@ -24,7 +24,8 @@ import { CardText } from "./CardText";
 export type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
 
 const SIZES: Record<CardSize, { image: "medium" | "large"; width: string; fixedAspect: boolean }> = {
-  board: { image: "medium", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
+  // Large too: a board card on a sparse table is wider than the medium image, and twice that on a 2x screen.
+  board: { image: "large", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
   hand: { image: "large", width: "w-[var(--hand-card-w,12rem)]", fixedAspect: true },
   stage: { image: "large", width: "w-[var(--stage-card-w,12rem)]", fixedAspect: true },
   menu: { image: "large", width: "w-[min(100cqw,calc(100cqh/1.4))]", fixedAspect: true },
@@ -51,6 +52,10 @@ interface CardViewProps {
   badge?: string | null;
   /** Replaces the card's own accessible name, for a card that stands for something else: a pile's top card, which opens the pile, or a prompt option ("Choose Hedge Fund (in Archives)"). */
   ariaLabel?: string | undefined;
+  /** An installed icebreaker's strength right now, drawn on the card and read out with its name. Highlighted when it isn't the printed strength. */
+  strength?: number | null;
+  /** Whether to tag an unrezzed installed card "unrezzed". Off where the card is shown for another reason, like the result of accessing it. */
+  showRezState?: boolean;
 }
 
 /** What a card hidden from the viewer is called: where it is is all there is to say. */
@@ -116,7 +121,21 @@ function clearHover(id: InstanceId) {
  * The clickable button carries `data-card-id`, so `ActionMenu` can hand focus
  * back to the card that opened it.
  */
-export function CardView({ card, size = "board", rotated = false, zoomable = true, className, onClick, selected, highlighted, legal, badge, ariaLabel }: CardViewProps) {
+export function CardView({
+  card,
+  size = "board",
+  rotated = false,
+  zoomable = true,
+  className,
+  onClick,
+  selected,
+  highlighted,
+  legal,
+  badge,
+  ariaLabel,
+  strength = null,
+  showRezState = true,
+}: CardViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const isFaceDown = card.code === null;
   const sizing = SIZES[size];
@@ -195,15 +214,25 @@ export function CardView({ card, size = "board", rotated = false, zoomable = tru
       </div>
     );
   }
-  // Tokens are part of what the card is right now, so they're in its name ("Nico Campaign, 6 credits").
-  const label = ariaLabel ?? [title, ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  // Strength and tokens are part of what the card is right now, so they're in its name ("Echelon, strength 4", "Nico Campaign, 6 credits").
+  const label = ariaLabel ?? [title, ...(strength !== null ? [`strength ${strength}`] : []), ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  const printed = card.code ? getCard(card.code as CardCode) : null;
+  const strengthChanged = strength !== null && printed !== null && "strength" in printed && strength !== (printed.strength ?? 0);
 
   // On a sideways card these sit on the unrotated wrapper so they stay readable.
   const badges = (
     <>
       <CardTokens counters={card.counters} />
-      {!isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
+      {showRezState && !isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
         <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-[#9aa3b8]">unrezzed</span>
+      )}
+      {strength !== null && (
+        <span
+          className={`pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/90 px-1 text-[clamp(9px,11cqw,14px)] font-bold leading-tight ${strengthChanged ? "text-accent" : "text-[#e7e9ee]"}`}
+          aria-hidden
+        >
+          Str {strength}
+        </span>
       )}
       {badge && (
         <span

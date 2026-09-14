@@ -60,15 +60,20 @@ body {
 @keyframes card-target {
   50% {
     box-shadow:
-      0 0 0 4px rgba(224, 167, 46, 1),
-      0 0 22px 6px rgba(224, 167, 46, 0.7);
+      0 0 0 4px rgba(var(--target-rgb), 1),
+      0 0 22px 6px rgba(var(--target-rgb), 0.7);
   }
 }
 .card-target {
+  --target-rgb: 224, 167, 46;
   box-shadow:
-    0 0 0 3px rgba(224, 167, 46, 0.9),
-    0 0 14px 3px rgba(224, 167, 46, 0.45);
+    0 0 0 3px rgba(var(--target-rgb), 0.9),
+    0 0 14px 3px rgba(var(--target-rgb), 0.45);
   animation: card-target 1.2s ease-in-out infinite;
+}
+/* The card an install would trash. */
+.card-target-trash {
+  --target-rgb: 255, 59, 56;
 }
 @media (prefers-reduced-motion: reduce) {
   .card-target {

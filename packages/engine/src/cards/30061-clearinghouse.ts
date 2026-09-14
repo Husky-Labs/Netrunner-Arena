@@ -15,7 +15,8 @@ import type { CardScript } from "./types.js";
  *
  * Trashing is the cost, so it happens first, and the asset is gone even
  * when the damage flatlines the Runner. The damage counts the counters it
- * had when trashed (`EffectContext.lastKnownCounters`).
+ * had when trashed (`EffectContext.lastKnownCounters`). The prompt names
+ * that amount, filled in from its counters when the prompt comes up.
  */
 const clearinghouse: CardScript = {
   code: asCardCode("30061"),
@@ -28,10 +29,11 @@ const clearinghouse: CardScript = {
       effect: {
         kind: "choice",
         side: "corp",
+        text: "Clearinghouse: trash it to do {advancement} meat damage?",
         options: [
           {
             id: "trash-for-damage",
-            label: "Trash for meat damage",
+            label: "Trash to do {advancement} meat damage",
             effect: { kind: "sequence", effects: [{ kind: "trashSelf" }, { kind: "meatDamagePerSelfAdvancementCounter", base: 0 }] },
           },
           { id: "keep", label: "Keep it installed", effect: { kind: "sequence", effects: [] } },

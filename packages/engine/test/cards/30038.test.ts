@@ -137,9 +137,7 @@ describe("30038 Ansel 1.0", () => {
     s = apply(s, { type: "resolve-prompt", optionId: remoteId }).state;
     expect(s.corp.servers[remoteId]!.root).toEqual([assetId]);
     expect(s.corp.archivesFaceDown).toContain(old.cardId);
-    // Then the optional trash, with Ansel itself still in the server.
-    expect(options(s).map((o) => o.id)).toEqual([iceId, "done"]);
-    s = apply(s, { type: "resolve-prompt", optionId: "done" }).state;
+    // Nothing more is asked: trashing Ansel wouldn't lower an asset's install cost.
     expect(s.pendingPrompt).toBeNull();
     expect(s.run?.phase).toBe("movement");
   });

@@ -1,6 +1,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { BreakAbility, PumpAbility } from "../cards/types.js";
+import type { Condition } from "../effects/types.js";
 import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
@@ -13,8 +14,10 @@ import { memoryCostOf, memoryWithEveryProgramTrashed } from "./installRules.js";
 import { canPlay } from "./play.js";
 import { canRez, rezCostOf } from "./rezScore.js";
 
+/** "Costs 4c and you have 1c." A cost check that fails with the credits there failed on clicks. */
 function creditsShortfall(required: number, available: number): string {
-  return `Only ${available} of ${required} required credit${required === 1 ? "" : "s"} available.`;
+  if (available >= required) return "Not enough clicks.";
+  return `Costs ${required}c and you have ${available}c.`;
 }
 
 /** Why a program won't fit even with every installed program trashed to make room (CR §8.5.6c). */
@@ -134,6 +137,18 @@ export function encounterBreakers(state: GameState): EncounterBreakers | null {
   return { iceId, iceStrength, unbrokenSubroutines, breakers };
 }
 
+/** A play condition as the rule it states, for a card it keeps from being played. */
+function playConditionText(condition: Condition): string {
+  switch (condition.kind) {
+    case "runnerTagged":
+      return "Play only if the Runner is tagged.";
+    case "madeSuccessfulRunLastTurn":
+      return "Play only if the Runner made a successful run during their last turn.";
+    default:
+      return "This card's play condition isn't met.";
+  }
+}
+
 /**
  * A short, human-readable reason a selected card currently offers no
  * actions — shown under "No actions available" in the card popup
@@ -181,6 +196,8 @@ export function explainCardUnavailable(state: GameState, side: Side, cardId: Ins
     if (violation?.message === "Cannot afford play cost") {
       return creditsShortfall(def.cost ?? 0, available);
     }
+    const playCondition = getCardScript(card.code)?.playCondition;
+    if (playCondition && violation?.message === "This card's play condition isn't met") return playConditionText(playCondition);
     return violation?.message ?? null;
   }
 

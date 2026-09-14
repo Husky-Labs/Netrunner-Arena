@@ -88,7 +88,7 @@ function AccessedCardView({
         // Set aside, the hand size is narrowed to fit the column.
         style={aside ? ({ "--hand-card-w": `${asideWidthRem}rem` } as CSSProperties) : undefined}
       >
-        <CardView card={{ ...base, code: card.code }} size={aside ? "hand" : size} zoomable={false} />
+        <CardView card={{ ...base, code: card.code }} size={aside ? "hand" : size} zoomable={false} showRezState={false} />
         {stamp && (
           <motion.span
             className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded bg-ink/85 font-black uppercase ${

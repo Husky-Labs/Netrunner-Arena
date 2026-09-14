@@ -40,6 +40,14 @@ describe("30061 Clearinghouse", () => {
     expect(options.map((o) => o.id).sort()).toEqual(["keep", "trash-for-damage"]);
   });
 
+  it("says how much meat damage trashing it would do, from its counters when it asks", () => {
+    const { state } = installAndAdvance(2);
+    const s = toNextCorpTurn(state);
+    expect(s.pendingPrompt?.text).toBe("Clearinghouse: trash it to do 2 meat damage?");
+    const options = s.pendingPrompt!.options as { id: string; label: string }[];
+    expect(options.find((o) => o.id === "trash-for-damage")?.label).toBe("Trash to do 2 meat damage");
+  });
+
   it("deals meat damage equal to hosted advancement counters and trashes itself when that option is chosen", () => {
     const { state, cardId } = installAndAdvance(2);
     const s = toNextCorpTurn(state);

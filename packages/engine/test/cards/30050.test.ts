@@ -3,6 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
+import { moveCard } from "../../src/state/zones.js";
 import { putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
@@ -37,12 +38,17 @@ describe("30050 Anoetic Void", () => {
     expect(options.map((o) => o.id).sort()).toEqual(["decline", "pay"]);
   });
 
-  it("does not offer paying if the Corp cannot afford both the credits and the HQ cards", () => {
+  it("doesn't ask when the Corp can't pay both the credits and the HQ cards, and the run goes on", () => {
     const { state, remoteId } = install();
     const poor = { ...state, corp: { ...state.corp, credits: 0 } };
-    const result = runToServer(poor, remoteId);
-    const options = result.state.pendingPrompt!.options as { id: string }[];
-    expect(options.map((o) => o.id).sort()).toEqual(["decline"]);
+    const oneCardInHq = state.corp.hq.slice(1).reduce((s, id) => moveCard(s, id, { kind: "archives", faceup: false }), state);
+    expect(oneCardInHq.corp.hq).toHaveLength(1);
+    for (const s of [poor, oneCardInHq]) {
+      const result = runToServer(s, remoteId);
+      expect(result.error).toBeUndefined();
+      expect(result.state.pendingPrompt?.player).not.toBe("corp");
+      expect(result.events.some((e) => e.kind === "breach-begins")).toBe(true);
+    }
   });
 
   it("pays 2 credits, trashes the 2 HQ cards the Corp chooses, and ends the run", () => {
