@@ -142,7 +142,7 @@ export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipA
           style={style}
           onPointerEnter={clearTimer}
           onPointerLeave={scheduleClose}
-          className="fixed z-[60] max-w-[18rem] rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs leading-snug text-[#e7e9ee] shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+          className="fixed z-[60] max-w-[18rem] cursor-default select-none rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs leading-snug text-[#e7e9ee] shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
         >
           {text}
         </div>,

@@ -281,7 +281,8 @@ export function PlayerAvatar({
   const memory = view.runner.memoryUnits.available - view.runner.memoryUnits.used;
 
   return (
-    <div className="flex max-w-[var(--readout-max-w)] items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
+    // Not selectable, with the arrow cursor rather than a text caret: it's a display to hover for tips, not text to copy.
+    <div className="flex max-w-[var(--readout-max-w)] cursor-default select-none items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
       {/* The padding makes room in the flow for the badge hanging below the portrait. */}
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
         <div
