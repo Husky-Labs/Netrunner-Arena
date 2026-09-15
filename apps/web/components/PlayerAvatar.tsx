@@ -3,10 +3,22 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, PlayerView, Side } from "@netrunner/engine";
 import type { CSSProperties, ReactNode } from "react";
+import {
+  AGENDA_POINTS_TO_WIN,
+  BASE_CLICKS,
+  agendaTip,
+  badPublicityTip,
+  clicksTip,
+  creditsTip,
+  linkTip,
+  memoryTip,
+  runCreditsTip,
+  scoredAgendaTip,
+  tagsTip,
+} from "../lib/glossary";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
-
-const BASE_CLICKS: Record<Side, number> = { corp: 3, runner: 4 };
+import { useTip, type TipPlacement } from "./Tip";
 
 const SIDE_STYLE: Record<Side, { text: string; ring: string; tile: string; label: string; pip: string }> = {
   corp: {
@@ -45,11 +57,14 @@ function Pips({ count, max, side }: { count: number; max: number; side: Side }) 
  * A big number over a small uppercase label. A tile at 0 stays, dimmed, so
  * the row doesn't shift as stats come and go. `alert` (tags, bad publicity)
  * turns it red and adds a thicker ring and a ⚠, so it doesn't rely on color.
+ * It's focusable so the keyboard can reach its tip.
  */
 function StatTile({
   side,
   label,
   value,
+  tip,
+  tipPlacement,
   dim = false,
   alert = false,
   children,
@@ -57,32 +72,41 @@ function StatTile({
   side: Side;
   label: string;
   value: ReactNode;
+  tip: string;
+  tipPlacement: TipPlacement;
   dim?: boolean;
   alert?: boolean;
   children?: ReactNode;
 }) {
   const style = SIDE_STYLE[side];
+  const { anchor, tip: tipNode } = useTip(tip, tipPlacement);
+  // The tip is a sibling, not a child: React bubbles a portal's events up its component tree.
   return (
-    <div
-      className={`flex min-w-[calc(var(--readout-stat)*2.4)] flex-col items-center rounded-md border px-[calc(var(--readout-gap)*2)] py-[var(--readout-gap)] ${
-        alert ? "border-corp-red bg-corp-red/[0.12] ring-1 ring-inset ring-corp-red" : style.tile
-      } ${dim ? "opacity-50" : ""}`}
-    >
-      <div className="flex flex-1 flex-col items-center justify-center">
-        <span className={`text-[length:var(--readout-stat)] font-bold leading-none tabular-nums ${alert ? "text-corp-red" : "text-[#e7e9ee]"}`}>
-          {value}
-        </span>
-        {children}
-      </div>
-      <span
-        className={`mt-[calc(var(--readout-gap)/2)] flex items-center gap-[0.3em] whitespace-nowrap text-[length:var(--readout-label)] font-semibold uppercase leading-none tracking-wider ${
-          alert ? "text-corp-red" : style.label
-        }`}
+    <>
+      <div
+        {...anchor}
+        tabIndex={0}
+        className={`focus-ring flex min-w-[calc(var(--readout-stat)*2.4)] flex-col items-center rounded-md border px-[calc(var(--readout-gap)*2)] py-[var(--readout-gap)] ${
+          alert ? "border-corp-red bg-corp-red/[0.12] ring-1 ring-inset ring-corp-red" : style.tile
+        } ${dim ? "opacity-50" : ""}`}
       >
-        {alert && <span aria-hidden>{"⚠︎"}</span>}
-        {label}
-      </span>
-    </div>
+        <div className="flex flex-1 flex-col items-center justify-center">
+          <span className={`text-[length:var(--readout-stat)] font-bold leading-none tabular-nums ${alert ? "text-corp-red" : "text-[#e7e9ee]"}`}>
+            {value}
+          </span>
+          {children}
+        </div>
+        <span
+          className={`mt-[calc(var(--readout-gap)/2)] flex items-center gap-[0.3em] whitespace-nowrap text-[length:var(--readout-label)] font-semibold uppercase leading-none tracking-wider ${
+            alert ? "text-corp-red" : style.label
+          }`}
+        >
+          {alert && <span aria-hidden>{"⚠︎"}</span>}
+          {label}
+        </span>
+      </div>
+      {tipNode}
+    </>
   );
 }
 
@@ -93,20 +117,34 @@ function agendaOf(view: PlayerView, id: InstanceId) {
   return { title: agenda.title, points: "agendaPoints" in agenda ? agenda.agendaPoints : 0 };
 }
 
-function AgendaChip({ view, id }: { view: PlayerView; id: InstanceId }) {
+/** A scored or stolen agenda. Hovering or focusing it shows the card large, as with the portrait, and its tip. */
+function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: Side; id: InstanceId; tipPlacement: TipPlacement }) {
   const agenda = agendaOf(view, id);
+  const { anchor, tip } = useTip(scoredAgendaTip(view, side, id), tipPlacement);
   if (!agenda) return null;
   return (
-    <span
-      className="flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-[#e7e9ee]"
-      title={`${agenda.title} · ${agenda.points} agenda point${agenda.points === 1 ? "" : "s"}`}
-      onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
-      onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
-    >
-      <span className="min-w-0 truncate">
-        {agenda.title} · {agenda.points}
+    <>
+      <span
+        {...anchor}
+        tabIndex={0}
+        className="focus-ring flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-[#e7e9ee]"
+        onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
+        onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+        onFocus={(event) => {
+          anchor.onFocus(event);
+          useGameStore.getState().setHoveredCard(id);
+        }}
+        onBlur={() => {
+          anchor.onBlur();
+          useGameStore.getState().setHoveredCard(null);
+        }}
+      >
+        <span className="min-w-0 truncate">
+          {agenda.title} · {agenda.points}
+        </span>
       </span>
-    </span>
+      {tip}
+    </>
   );
 }
 
@@ -119,16 +157,19 @@ function AgendaChip({ view, id }: { view: PlayerView; id: InstanceId }) {
 function ScoreLine({ view, side, ids, placement }: { view: PlayerView; side: Side; ids: readonly InstanceId[]; placement: "top" | "bottom" }) {
   const shown = ids.length > SCORE_LINE_MAX ? ids.slice(0, SCORE_LINE_MAX - 1) : ids;
   const hidden = ids.slice(shown.length);
+  const tipPlacement: TipPlacement = placement === "top" ? "bottom" : "top";
   return (
     // `w-0 min-w-full`: long agenda names truncate to the tiles' width instead of widening the readout.
     <div className="flex h-[var(--readout-score-h)] w-0 min-w-full items-stretch gap-1" aria-label={`${side === "corp" ? "Corp" : "Runner"} score area`}>
       {shown.map((id) => (
-        <AgendaChip key={id} view={view} id={id} />
+        <AgendaChip key={id} view={view} side={side} id={id} tipPlacement={tipPlacement} />
       ))}
       {hidden.length > 0 && (
+        // Focusing the "+N" chip opens the list too, and focus stays within while tabbing through it.
         <span className="group relative flex flex-shrink-0">
           <span
-            className="flex items-center rounded border border-accent/60 bg-ink/80 px-1.5 text-[length:var(--readout-label)] font-semibold leading-none text-accent"
+            tabIndex={0}
+            className="focus-ring flex items-center rounded border border-accent/60 bg-ink/80 px-1.5 text-[length:var(--readout-label)] font-semibold leading-none text-accent"
             aria-label={`${hidden.length} more: ${hidden.map((id) => agendaOf(view, id)?.title).join(", ")}`}
           >
             +{hidden.length}
@@ -136,11 +177,11 @@ function ScoreLine({ view, side, ids, placement }: { view: PlayerView; side: Sid
           {/* Padding rather than margin, so the pointer can cross to the list without leaving the group. */}
           <span
             role="tooltip"
-            className={`invisible absolute left-0 z-40 group-hover:visible ${placement === "top" ? "top-full pt-1" : "bottom-full pb-1"}`}
+            className={`invisible absolute left-0 z-40 group-focus-within:visible group-hover:visible ${placement === "top" ? "top-full pt-1" : "bottom-full pb-1"}`}
           >
             <span className="flex flex-col gap-1 rounded border border-line bg-panel p-1 shadow-lg [&>*]:h-[var(--readout-score-h)] [&>*]:max-w-none [&>*]:whitespace-nowrap">
               {hidden.map((id) => (
-                <AgendaChip key={id} view={view} id={id} />
+                <AgendaChip key={id} view={view} side={side} id={id} tipPlacement={tipPlacement} />
               ))}
             </span>
           </span>
@@ -195,6 +236,9 @@ export function PlayerAvatar({
   const clicksMax = Math.max(BASE_CLICKS[side], player.clicks);
   // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
   const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
+  const tipPlacement: TipPlacement = placement === "top" ? "bottom" : "top";
+  const creditsTipped = useTip(creditsTip(view, side, !!creditAction), tipPlacement);
+  const runCreditsTipped = useTip(runCreditsTip(view), tipPlacement);
 
   const badgeBase = `block whitespace-nowrap rounded-full border-2 bg-ink px-[0.3em] py-[calc(var(--readout-gap)/2)] text-[length:var(--readout-credits)] font-bold leading-none tabular-nums ${style.text}`;
   const creditText = (
@@ -205,30 +249,40 @@ export function PlayerAvatar({
   );
   const credits = creditAction ? (
     <button
+      {...creditsTipped.anchor}
       type="button"
       aria-label={`Credits: ${player.credits}`}
-      title="Click: gain 1 credit"
       onClick={() => useGameStore.getState().requestAction(creditAction)}
       className={`focus-ring ${badgeBase} border-runner-blue shadow-[0_0_14px_rgba(0,209,255,0.5)] transition-transform hover:scale-110`}
     >
       {creditText}
     </button>
   ) : (
-    <span aria-label={`Credits: ${player.credits}`} className={`${badgeBase} ${style.ring}`}>
+    <span {...creditsTipped.anchor} tabIndex={0} aria-label={`Credits: ${player.credits}`} className={`focus-ring ${badgeBase} ${style.ring}`}>
       {creditText}
     </span>
   );
 
   const clicks = (
-    <StatTile side={side} label="Clicks" value={player.clicks} dim={player.clicks === 0}>
+    <StatTile side={side} label="Clicks" value={player.clicks} tip={clicksTip(view, side)} tipPlacement={tipPlacement} dim={player.clicks === 0}>
       <Pips count={player.clicks} max={clicksMax} side={side} />
     </StatTile>
   );
-  const agenda = <StatTile side={side} label="Agenda" value={`${player.agendaPoints}/7`} dim={player.agendaPoints === 0} />;
+  const agenda = (
+    <StatTile
+      side={side}
+      label="Agenda"
+      value={`${player.agendaPoints}/${AGENDA_POINTS_TO_WIN}`}
+      tip={agendaTip(view, side)}
+      tipPlacement={tipPlacement}
+      dim={player.agendaPoints === 0}
+    />
+  );
   const memory = view.runner.memoryUnits.available - view.runner.memoryUnits.used;
 
   return (
-    <div className="flex max-w-[var(--readout-max-w)] items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
+    // Not selectable, with the arrow cursor rather than a text caret: it's a display to hover for tips, not text to copy.
+    <div className="flex max-w-[var(--readout-max-w)] cursor-default select-none items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
       {/* The padding makes room in the flow for the badge hanging below the portrait. */}
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
         <div
@@ -260,15 +314,18 @@ export function PlayerAvatar({
           </div>
           <div className="absolute left-1/2 z-10 -translate-x-1/2" style={{ bottom: "calc(var(--readout-overhang) * -1)" }}>
             {credits}
+            {creditsTipped.tip}
             {runCredits > 0 && (
               <span
+                {...runCreditsTipped.anchor}
+                tabIndex={0}
                 aria-label={`Credits for this run: ${runCredits}`}
-                title="Spendable only during this run, lost when it ends"
-                className="absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
+                className="focus-ring absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
               >
                 +{runCredits}c this run
               </span>
             )}
+            {runCredits > 0 && runCreditsTipped.tip}
           </div>
         </div>
       </div>
@@ -287,14 +344,30 @@ export function PlayerAvatar({
           {agenda}
           {side === "corp" ? (
             <>
-              <StatTile side={side} label="Bad Pub" value={view.corp.badPublicity} dim={view.corp.badPublicity === 0} alert={view.corp.badPublicity > 0} />
-              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} />}
+              <StatTile
+                side={side}
+                label="Bad Pub"
+                value={view.corp.badPublicity}
+                tip={badPublicityTip(view)}
+                tipPlacement={tipPlacement}
+                dim={view.corp.badPublicity === 0}
+                alert={view.corp.badPublicity > 0}
+              />
+              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} tip={tagsTip(view, side)} tipPlacement={tipPlacement} />}
             </>
           ) : (
             <>
-              <StatTile side={side} label="MU" value={memory} dim={memory <= 0} />
-              <StatTile side={side} label="Tags" value={view.runner.tags} dim={view.runner.tags === 0} alert={view.runner.tags > 0} />
-              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} />}
+              <StatTile side={side} label="MU" value={memory} tip={memoryTip(view)} tipPlacement={tipPlacement} dim={memory <= 0} />
+              <StatTile
+                side={side}
+                label="Tags"
+                value={view.runner.tags}
+                tip={tagsTip(view, side)}
+                tipPlacement={tipPlacement}
+                dim={view.runner.tags === 0}
+                alert={view.runner.tags > 0}
+              />
+              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} tip={linkTip(view)} tipPlacement={tipPlacement} />}
             </>
           )}
         </div>
