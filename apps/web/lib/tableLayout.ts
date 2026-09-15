@@ -193,6 +193,8 @@ export interface TableMetrics {
   zoomWidth: number;
   /** Each battlefield half's height: what the grid's two `1fr` rows share once the bands and midline are taken. */
   halfHeight: number;
+  /** A card shown large mid-table: an accessed card (`RunResult`) or the AI's reveal (`AiReveal`). `RunTunnel` sizes its own gates. */
+  stageCardWidth: number;
   /** The right-hand column holding the Runner's piles and the turn controls. */
   controlsWidth: number;
   pileWidth: number;
@@ -234,6 +236,7 @@ export function tableMetrics(width: number, height: number): TableMetrics {
     opponentReadout,
     zoomWidth: Math.round(clamp(h * 0.3, 180, 300)),
     halfHeight,
+    stageCardWidth: Math.round(clamp(h * 0.22, 96, 220)),
     controlsWidth,
     pileWidth,
     peekWidth: Math.round(clamp(h * 0.045, 30, 52)),
@@ -247,6 +250,7 @@ export function tableCssVars(m: TableMetrics): Record<`--${string}`, string> {
     "--hand-card-w": `${m.handCardWidth}px`,
     "--hand-visible": `${m.bottomBandHeight}px`,
     "--zoom-w": `${m.zoomWidth}px`,
+    "--stage-card-w": `${m.stageCardWidth}px`,
     "--pile-w": `${m.pileWidth}px`,
     "--peek-w": `${m.peekWidth}px`,
     "--menu-max-h": `${m.menuMaxHeight}px`,

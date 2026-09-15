@@ -263,6 +263,12 @@ describe("tableMetrics", () => {
     }
   });
 
+  it("sizes a card shown large mid-table from the window's height, within bounds", () => {
+    expect(tableMetrics(1280, 720).stageCardWidth).toBe(158);
+    expect(tableMetrics(2560, 1440).stageCardWidth).toBe(220);
+    expect(tableMetrics(1280, 400).stageCardWidth).toBe(96);
+  });
+
   it("falls back to laptop-sized defaults before the first measurement", () => {
     expect(tableMetrics(0, 0)).toEqual(tableMetrics(1280, 800));
   });
