@@ -12,7 +12,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## The table
 
-- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and three round buttons (`TableMenu`): ?, which opens the glossary, History, which opens the log, and the ⚙ menu (Rewind to start of your turn, Quit). Rewind asks first, in a dialog that says cards you've seen since then stay known to you; Escape cancels. It goes back to the start of your latest turn, even during the AI's turn, and the AI replays the same way from there. Before your first turn it restarts the game. Once the game is over the menu has no Rewind. Nothing limits how often you rewind or stops a rewind after you've seen hidden cards.
+- **Top band:** the opponent's readout, their hand peeking in face down (`HandPeek`), and three round buttons (`TableMenu`): ?, which opens the glossary, History, which opens the log, and the ⚙ menu (Show card key, Rewind to start of your turn, Quit). Rewind asks first, in a dialog that says cards you've seen since then stay known to you; Escape cancels. It goes back to the start of your latest turn, even during the AI's turn, and the AI replays the same way from there. Before your first turn it restarts the game. Once the game is over the menu has no Rewind. Nothing limits how often you rewind or stops a rewind after you've seen hidden cards.
 - **Corp half** (`ServerRow` → `ServerTile`): each server is a column: remotes, then HQ, R&D, Archives. Root cards and the central piles sit at the Corp's edge, ice lies sideways stacking toward the Runner, and a Run button sits at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources as labeled groups on one row.
 - **Bottom band:** your readout, your hand fanned along the edge (`HandFan`), and piles (`Piles`) and turn controls (`TurnControls`) at bottom right.
@@ -25,7 +25,7 @@ This describes the app as it is now. How it got here is in PR descriptions and g
   - advancement requirement and agenda points
   - link, deck size, and influence (marked deckbuilding only)
 
-  Then come chips for the card's type, subtypes (ice types say which breaker handles them; subtypes with no rules of their own say so), uniqueness, and the keywords and symbols in its text, each with its glossary text. The key is only to read, like the zoom; ? while a card is shown large opens the glossary at its type.
+  Then come chips for the card's type, subtypes (ice types say which breaker handles them; subtypes with no rules of their own say so), uniqueness, and the keywords and symbols in its text, each with its glossary text. The key is only to read, like the zoom; ? while a card is shown large opens the glossary at its type. "Show card key" in the ⚙ menu, or K, turns the key off and on, leaving the zoomed card; the setting is remembered in this browser (`lib/preferences.ts`) and is on by default.
 
 ## Acting
 

@@ -167,6 +167,20 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
 
   await page.keyboard.press("?");
   await expect(page.locator("#glossary-ice")).toBeFocused();
+
+  // K turns the key off, and "Show card key" in the ⚙ menu turns it back on.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#glossary-ice")).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await page.getByRole("button", { name: "Whitespace", exact: true }).or(page.getByRole("img", { name: "Whitespace", exact: true })).first().hover();
+  await expect(key).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(key).toHaveCount(0);
+  await page.getByRole("button", { name: "Game menu" }).click();
+  const showKey = page.getByRole("button", { name: "Show card key" });
+  await expect(showKey).toHaveAttribute("aria-pressed", "false");
+  await showKey.click();
+  await expect(showKey).toHaveAttribute("aria-pressed", "true");
 });
 
 test("home screen renders and offers the core new-game controls", async ({ page }) => {
