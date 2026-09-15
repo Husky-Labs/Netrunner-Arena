@@ -1,5 +1,5 @@
 import type { CardCode } from "@netrunner/data";
-import type { Action, GameEvent, InstanceId, PlayerView, ServerId, Side } from "@netrunner/engine";
+import type { Action, Counters, GameEvent, InstanceId, PlayerView, RedactedCard, ServerId, Side } from "@netrunner/engine";
 import { serverLabel } from "./labels";
 
 /** What became of one card the Runner accessed. */
@@ -16,6 +16,30 @@ export interface AccessedCard {
   cardId: InstanceId;
   code: CardCode | null;
   outcome: AccessOutcome;
+}
+
+const NO_COUNTERS: Counters = { advancement: 0, credit: 0, virus: 0, power: 0, agenda: 0 };
+
+/**
+ * An accessed card as `RunResult` draws it: face up, with the code the access
+ * revealed. A card that went back into R&D or HQ is in the Runner's view only
+ * under its slot (`rd-0`), never under the id the `accessed` event carries
+ * (#37), so the view has nothing for it; it's drawn from the beat instead, in
+ * the pile or root it was accessed from. It's never matched to a slot, which
+ * would say where in the pile it went.
+ */
+export function accessedCardFace(view: Pick<PlayerView, "cards">, card: AccessedCard, serverId: ServerId): RedactedCard {
+  const known = view.cards[card.cardId];
+  if (known) return { ...known, code: card.code };
+  const zone: RedactedCard["zone"] =
+    serverId === "hq"
+      ? { kind: "hq" }
+      : serverId === "rd"
+        ? { kind: "rd" }
+        : serverId === "archives"
+          ? { kind: "archives", faceup: true }
+          : { kind: "server-root", serverId };
+  return { id: card.cardId, code: card.code, zone, facedown: false, rezzed: false, counters: NO_COUNTERS, hostedOn: null, hosted: [] };
 }
 
 /**

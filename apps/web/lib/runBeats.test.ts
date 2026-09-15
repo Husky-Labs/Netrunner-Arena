@@ -3,6 +3,7 @@ import { asideCardLayout, runBeatPlacement } from "./runBeats";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
+  accessedCardFace,
   accessOutcomeText,
   holdRunBeatTimer,
   releaseRunBeatTimer,
@@ -36,6 +37,24 @@ function complete(extra: Partial<GameEvent> = {}): GameEvent {
 }
 
 const runAction = { type: "run", serverId: RD } as Action;
+
+describe("accessedCardFace", () => {
+  const accessed = (code: string | null): AccessedCard => ({ cardId: A, code: code as CardCode | null, outcome: { kind: "left" } });
+
+  // #111: the view lists a card back in R&D or HQ by its slot (`rd-0`), never by the id the accessed event carries.
+  it("draws a card the view lists only by its slot from the beat, in the pile it was accessed from", () => {
+    const view = viewWith({ cards: { ["rd-0" as InstanceId]: { id: "rd-0", code: null, zone: { kind: "rd" } } } as unknown as PlayerView["cards"] });
+    expect(accessedCardFace(view, accessed("30075"), RD)).toMatchObject({ id: A, code: "30075", zone: { kind: "rd" }, facedown: false, rezzed: false, hosted: [] });
+    expect(accessedCardFace(viewWith(), accessed("30075"), "hq" as ServerId)).toMatchObject({ code: "30075", zone: { kind: "hq" } });
+    expect(accessedCardFace(viewWith(), accessed("30075"), "remote-1" as ServerId)).toMatchObject({ zone: { kind: "server-root", serverId: "remote-1" } });
+  });
+
+  it("uses the view's card when it has one, with the code the access revealed", () => {
+    const counters = { advancement: 2 };
+    const view = viewWith({ cards: { [A]: { id: A, code: null, zone: { kind: "server-root", serverId: "remote-1" }, counters } } as unknown as PlayerView["cards"] });
+    expect(accessedCardFace(view, accessed("30001"), "remote-1" as ServerId)).toMatchObject({ id: A, code: "30001", counters });
+  });
+});
 
 describe("runBeatsFromEvents", () => {
   it("shows an accessed card nothing happened to, then a successful result", () => {
