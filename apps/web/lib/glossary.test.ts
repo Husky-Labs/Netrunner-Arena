@@ -1,6 +1,8 @@
 import type { InstanceId, PlayerView, Side } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
+  GLOSSARY,
+  GLOSSARY_GROUPS,
   agendaTip,
   badPublicityTip,
   clicksTip,
@@ -9,8 +11,53 @@ import {
   memoryTip,
   runCreditsTip,
   scoredAgendaTip,
+  searchGlossary,
   tagsTip,
 } from "./glossary";
+
+describe("glossary entries", () => {
+  it("have unique ids and fill every group", () => {
+    const ids = GLOSSARY.map((entry) => entry.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const group of GLOSSARY_GROUPS) expect(GLOSSARY.some((entry) => entry.group === group)).toBe(true);
+  });
+
+  it("only use card-text symbols that CardText draws", () => {
+    const drawn = new Set(["click", "credit", "trash", "recurring-credit", "subroutine", "link", "mu", "interrupt"]);
+    for (const entry of GLOSSARY) {
+      const written = `${"symbol" in entry ? entry.symbol : ""} ${entry.text}`;
+      const unknown = [...written.matchAll(/\[([a-z-]+)\]/g)].map((match) => match[1]).filter((symbol) => !drawn.has(symbol!));
+      expect(unknown, entry.id).toEqual([]);
+    }
+  });
+});
+
+describe("glossary search", () => {
+  it("matches everything when empty", () => {
+    expect(searchGlossary("  ")).toHaveLength(GLOSSARY.length);
+  });
+
+  it("puts name matches before entries that only mention the word", () => {
+    const ids = searchGlossary("tag").map((entry) => entry.id);
+    expect(ids[0]).toBe("tags");
+    expect(ids).toContain("resource");
+  });
+
+  it("finds entries by their other names, ignoring case", () => {
+    expect(searchGlossary("brain damage")[0]?.id).toBe("core-damage");
+    expect(searchGlossary("pump")[0]?.id).toBe("boost");
+    expect(searchGlossary("MU")[0]?.id).toBe("memory-units");
+    expect(searchGlossary("megacorp")[0]?.id).toBe("other-subtypes");
+  });
+
+  it("reads card-text symbols as words", () => {
+    expect(searchGlossary("click").map((entry) => entry.id)).toContain("purge");
+  });
+
+  it("finds nothing for a word no entry uses", () => {
+    expect(searchGlossary("zebra")).toEqual([]);
+  });
+});
 
 interface Overrides {
   viewer?: Side;

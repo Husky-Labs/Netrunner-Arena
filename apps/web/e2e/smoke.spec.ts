@@ -100,6 +100,39 @@ test("a selected card's menu closes from its Close button", async ({ page }) => 
   await expect(close).not.toBeVisible();
 });
 
+test("the glossary opens from the table, searches, and opens at a readout's term", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByPlaceholder("random").fill("1");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Keep hand" }).click();
+  await expect(page.getByText("Choose an action")).toBeVisible();
+
+  const glossaryButton = page.getByRole("button", { name: "Glossary", exact: true });
+  await glossaryButton.click();
+  const search = page.getByRole("searchbox", { name: "Search the glossary" });
+  await expect(search).toBeFocused();
+  await search.fill("brain damage");
+  await expect(page.getByTestId("glossary-list").getByRole("heading", { name: "Core damage" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).not.toBeVisible();
+  await expect(glossaryButton).toBeFocused();
+
+  // The Tags tile's tip ends in "Learn more", which opens the glossary at Tags.
+  await page.getByText("Tags", { exact: true }).hover();
+  await page.getByRole("tooltip").getByText("Learn more ›").click();
+  await expect(page.locator("#glossary-tags")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // With the keyboard, ? on the focused tile does the same, and closing returns focus to the tile.
+  const tagsTile = page.locator("[aria-describedby]", { hasText: "Tags" });
+  await tagsTile.focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#glossary-tags")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tagsTile).toBeFocused();
+});
+
 test("home screen renders and offers the core new-game controls", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "corp", exact: true })).toBeVisible();
