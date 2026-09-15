@@ -8,7 +8,7 @@ import type { Size } from "./tableLayout";
  * callback ref rather than a ref object so it also works for elements that
  * mount after the component does (the table only exists once a game starts).
  * The content box excludes padding, which is how a zone reserves room (for
- * the run's center stage, say) without its card-fitting math needing to know.
+ * the turn controls, say) without its card-fitting math needing to know.
  */
 export function useElementSize<T extends HTMLElement>(): [(element: T | null) => void, Size] {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });

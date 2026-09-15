@@ -15,6 +15,8 @@ export default tseslint.config(
       "**/playwright-report/**",
       "**/test-results/**",
       "**/next-env.d.ts",
+      // Standalone design prototypes: plain browser scripts outside the app.
+      "apps/web/public/prototypes/**",
     ],
   },
   js.configs.recommended,

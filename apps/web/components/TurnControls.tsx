@@ -15,7 +15,7 @@ import { WithTip } from "./Tip";
  * the hand, and the AI-turn readout. What it shows depends on the moment:
  * - your action phase: "Choose an action", every basic action as a labeled button (the credit badge and draw pile are shortcuts for the same actions), End Turn, clicks remaining
  * - the opponent's turn: an inert "Corp's turn" pill, with the step the AI is currently taking and Skip
- * Nothing shows while a prompt is up (`PromptBar`/`AccessPanel` own that moment) or while a run needs a decision (`EncounterStage` holds Continue, Jack out, Don't rez and Let them in).
+ * Nothing shows while a prompt is up (`PromptBar`/`AccessPanel` own that moment) or while a run needs a decision (`RunScene` holds Continue, Jack out, Don't rez and Let them in).
  *
  * End Turn spends every click left on credits, so with clicks left it takes
  * a second click to confirm: one stray click can't throw away the rest of

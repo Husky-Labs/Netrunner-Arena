@@ -143,7 +143,7 @@ const RUN_STEPS: Partial<Record<RunPhase, { text: string; learnMore: GlossaryId 
   success: { text: "Breach: the run succeeded, and the Runner accesses cards.", learnMore: "breach" },
 };
 
-/** The run's current step, for the step strip at the top of the run panel. */
+/** The run's current step, for the step strip at the top of the run scene. */
 export function runStepTip(view: PlayerView): ControlTip | null {
   const step = view.run ? RUN_STEPS[view.run.phase] : undefined;
   if (!step) return null;

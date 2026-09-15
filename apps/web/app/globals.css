@@ -107,18 +107,41 @@ body {
   animation: label-enter 200ms ease-out;
 }
 
-/* An ambient "flow" pulse along the run-path connector — a continuous loop,
-   not a discrete enter/exit, so plain CSS rather than framer-motion (see
-   RunPathOverlay). The blanket prefers-reduced-motion override above still
-   applies, but RunPathOverlay also skips adding this class outright under
-   reduced motion, leaving a static dashed line. */
-@keyframes run-path-pulse {
-  to {
-    stroke-dashoffset: -24;
+/* The run scene (RunScene) and its backdrop fade in over the table as a run
+   starts. */
+@keyframes run-scene-enter {
+  from {
+    opacity: 0;
   }
 }
-.run-path-pulse {
-  animation: run-path-pulse 1.2s linear infinite;
+.run-scene-enter {
+  animation: run-scene-enter 300ms ease-out;
+}
+
+/* The run tunnel's floor (RunTunnel): a grid laid flat from the horizon
+   toward the viewer, with a glowing line under the gates (which stand at 40%
+   of the tunnel's width: 45.45% of this wider plane). RunTunnel moves the
+   grid along as the camera moves in; the transition makes that a glide, and
+   the reduced-motion override above a cut. */
+.run-floor {
+  position: absolute;
+  left: -60%;
+  width: 220%;
+  top: 32%;
+  height: 160%;
+  pointer-events: none;
+  transform-origin: 50% 0;
+  transform: rotateX(84deg);
+  background-image:
+    linear-gradient(rgba(0, 209, 255, 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 209, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, transparent 45.3%, rgba(0, 209, 255, 0.45) 45.45% 45.75%, transparent 45.9%);
+  background-size:
+    90px 90px,
+    90px 90px,
+    100% 100%;
+  mask-image: linear-gradient(to bottom, transparent, #000 35%);
+  transition: background-position 1000ms cubic-bezier(0.4, 0.1, 0.2, 1);
 }
 
 /* A faint procedural circuit/network grid behind the board — "the aesthetic
