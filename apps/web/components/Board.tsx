@@ -3,6 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerId, type Side } from "@netrunner/engine";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { handPeekTip } from "../lib/controlTips";
 import { breakerStrength } from "../lib/labels";
 import {
   BOARD_CARD_MAX,
@@ -18,6 +19,7 @@ import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
 import { STAGE_WIDTH } from "./EncounterStage";
 import { ServerTile } from "./ServerTile";
+import { WithTip } from "./Tip";
 
 function orderedServerIds(view: PlayerView): ServerId[] {
   const ids = Object.keys(view.corp.servers) as ServerId[];
@@ -292,34 +294,41 @@ function ScrollHint({ side, label, onClick }: { side: "left" | "right"; label: s
  * the screen, the way Arena shows an opponent's hand. It replaces a
  * full-height row of card backs, and the count sits underneath. Nothing in it
  * can be acted on, so it's one image named for the hand and its size, not a
- * card each.
+ * card each. It's a tab stop, and takes the pointer (its wrapper on the page
+ * lets clicks through), for its tip.
  */
 export function HandPeek({ view, side }: { view: PlayerView; side: Side }) {
   const ids = side === "corp" ? view.corp.hq : view.runner.grip;
   const hand = side === "corp" ? "Corp's hand" : "Runner's grip";
   return (
-    <div
-      role="img"
-      aria-label={`${hand}, ${ids.length} card${ids.length === 1 ? "" : "s"}`}
-      className="flex flex-col items-center gap-0.5"
-      style={{ "--card-w": "var(--peek-w, 40px)" } as CSSProperties}
-    >
-      <div className="flex overflow-hidden" style={{ height: "calc(var(--peek-w, 40px) * 0.75)" }}>
-        <div className="flex" style={{ transform: "translateY(calc(var(--peek-w, 40px) * -0.65))" }}>
-          {ids.map((id, i) => {
-            const card = view.cards[id];
-            if (!card) return null;
-            return (
-              <div key={id} style={{ marginLeft: i === 0 ? 0 : "calc(var(--peek-w, 40px) * -0.45)" }}>
-                <CardView card={card} zoomable={false} />
-              </div>
-            );
-          })}
+    <WithTip tip={handPeekTip(view, side)} placement="bottom">
+      {(anchor) => (
+        <div
+          {...anchor}
+          role="img"
+          tabIndex={0}
+          aria-label={`${hand}, ${ids.length} card${ids.length === 1 ? "" : "s"}`}
+          className="focus-ring pointer-events-auto flex flex-col items-center gap-0.5 rounded-sm"
+          style={{ "--card-w": "var(--peek-w, 40px)" } as CSSProperties}
+        >
+          <div className="flex overflow-hidden" style={{ height: "calc(var(--peek-w, 40px) * 0.75)" }}>
+            <div className="flex" style={{ transform: "translateY(calc(var(--peek-w, 40px) * -0.65))" }}>
+              {ids.map((id, i) => {
+                const card = view.cards[id];
+                if (!card) return null;
+                return (
+                  <div key={id} style={{ marginLeft: i === 0 ? 0 : "calc(var(--peek-w, 40px) * -0.45)" }}>
+                    <CardView card={card} zoomable={false} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <span className="text-[9px] uppercase tracking-widest text-[#9aa3b8]/80">
+            {side === "corp" ? "HQ" : "Grip"} · {ids.length}
+          </span>
         </div>
-      </div>
-      <span className="text-[9px] uppercase tracking-widest text-[#9aa3b8]/80">
-        {side === "corp" ? "HQ" : "Grip"} · {ids.length}
-      </span>
-    </div>
+      )}
+    </WithTip>
   );
 }

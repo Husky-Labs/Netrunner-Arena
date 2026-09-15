@@ -95,6 +95,13 @@ test("a selected card's menu closes from its Close button", async ({ page }) => 
   await page.getByTestId("hand").getByRole("button").last().click();
   const close = page.getByRole("button", { name: "Close" });
   await expect(close).toBeVisible();
+  // The card's action has a tip, which opens to the right of its button rather than over the menu's other buttons.
+  const action = page.getByRole("button", { name: /^(Install|Play) / }).first();
+  await action.hover();
+  const actionTip = page.getByRole("tooltip");
+  await expect(actionTip).toBeVisible();
+  const [actionBox, actionTipBox] = [(await action.boundingBox())!, (await actionTip.boundingBox())!];
+  expect(actionTipBox.x).toBeGreaterThanOrEqual(actionBox.x + actionBox.width);
   // Playwright refuses to click an element another one covers — the full-width top band once did.
   await close.click();
   await expect(close).not.toBeVisible();
@@ -144,6 +151,14 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
   await expect(page.getByText("Choose an action")).toBeVisible();
   const key = page.getByText("Press ? for the glossary").locator("..");
 
+  // A basic action's tip says what it does, and opens to the left of the stacked controls rather than over them.
+  const draw = page.getByRole("button", { name: "Draw 1 card" });
+  await draw.hover();
+  const drawTip = page.getByRole("tooltip");
+  await expect(drawTip).toContainText("draw the top card of your stack");
+  const [drawBox, drawTipBox] = [(await draw.boundingBox())!, (await drawTip.boundingBox())!];
+  expect(drawTipBox.x + drawTipBox.width).toBeLessThanOrEqual(drawBox.x);
+
   // A card in the hand: its key names what it costs.
   await page.getByTestId("hand").getByRole("button").last().hover();
   await expect(key).toContainText(/(Install|Play) cost\./);
@@ -151,7 +166,11 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
   // Once Whitespace is rezzed and the run is over (the run stage's own ice card doesn't zoom), its key on the
   // board explains its stats, fits in the window, and sits beside the zoomed card, not over it.
   await page.getByRole("button", { name: "Run on Remote 1" }).click();
-  await page.getByRole("button", { name: "Continue (resolve unbroken subroutines)" }).click();
+  // The run's Continue says what it does, and its tip doesn't get in the way of pressing it.
+  const continueButton = page.getByRole("button", { name: "Continue (resolve unbroken subroutines)" });
+  await continueButton.hover();
+  await expect(page.getByRole("tooltip")).toContainText("fires now");
+  await continueButton.click();
   await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Whitespace's subroutines")).toHaveCount(0);
   await page.getByRole("button", { name: "Whitespace", exact: true }).or(page.getByRole("img", { name: "Whitespace", exact: true })).first().hover();

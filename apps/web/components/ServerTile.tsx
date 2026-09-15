@@ -3,15 +3,19 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { runActions } from "../lib/actionMatch";
+import { actionTip, pileTip, serverTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 import { DeckBack, DiscardPileButton } from "./Piles";
+import { WithTip } from "./Tip";
 
 /** A central server's own pile (HQ = hand, R&D = deck, Archives = discard), shown at the server's root like the physical layout. Archives shows its top face-up card when it has one, and opens to show the whole pile. */
 function CentralPile({ view, serverId, drawAction }: { view: PlayerView; serverId: ServerId; drawAction: Action | null }) {
-  if (serverId === "hq") return <DeckBack count={view.corp.hq.length} ariaLabel={`HQ, ${view.corp.hq.length} cards`} />;
-  if (serverId === "rd") return <DeckBack count={view.corp.rd.length} ariaLabel={`R&D, ${view.corp.rd.length} cards`} action={drawAction} />;
+  if (serverId === "hq") return <DeckBack count={view.corp.hq.length} ariaLabel={`HQ, ${view.corp.hq.length} cards`} tip={pileTip(view, "hq")} />;
+  if (serverId === "rd") {
+    return <DeckBack count={view.corp.rd.length} ariaLabel={`R&D, ${view.corp.rd.length} cards`} action={drawAction} tip={pileTip(view, "rd")} />;
+  }
   if (serverId !== "archives") return null;
   return <DiscardPileButton view={view} pile="archives" />;
 }
@@ -106,7 +110,18 @@ export function ServerTile({
               : "border-transparent opacity-100"
       }`}
     >
-      <span className="h-3.5 text-[10px] font-semibold uppercase leading-[14px] tracking-wide text-[#9aa3b8]">{serverLabel(serverId)}</span>
+      {/* The server's name is a tab stop, for its tip; it opens away from the column's cards. */}
+      <WithTip tip={serverTip(view, serverId)} placement={facing === "down" ? "top" : "bottom"}>
+        {(anchor) => (
+          <span
+            {...anchor}
+            tabIndex={0}
+            className="focus-ring h-3.5 rounded-sm text-[10px] font-semibold uppercase leading-[14px] tracking-wide text-[#9aa3b8]"
+          >
+            {serverLabel(serverId)}
+          </span>
+        )}
+      </WithTip>
 
       {(isCentral || server.root.length > 0) && (
         <div className="flex items-center justify-center gap-1">
@@ -118,14 +133,19 @@ export function ServerTile({
       {server.ice.length > 0 && <div className={`flex ${direction} items-center gap-1`}>{server.ice.map((id) => renderCard(id, true))}</div>}
 
       {runAction ? (
-        <button
-          type="button"
-          aria-label={describeAction(view, runAction)}
-          onClick={() => useGameStore.getState().requestAction(runAction)}
-          className="focus-ring flex h-[22px] items-center gap-1 rounded-full border border-runner-blue/60 bg-runner-blue/10 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-runner-blue shadow-[0_0_8px_rgba(0,209,255,0.3)] transition-colors hover:bg-runner-blue/25 group-hover:border-runner-blue"
-        >
-          <span aria-hidden>{facing === "down" ? "▲" : "▼"}</span> Run
-        </button>
+        <WithTip tip={actionTip(view, runAction)} placement={facing === "down" ? "bottom" : "top"}>
+          {(anchor) => (
+            <button
+              {...anchor}
+              type="button"
+              aria-label={describeAction(view, runAction)}
+              onClick={() => useGameStore.getState().requestAction(runAction)}
+              className="focus-ring flex h-[22px] items-center gap-1 rounded-full border border-runner-blue/60 bg-runner-blue/10 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-runner-blue shadow-[0_0_8px_rgba(0,209,255,0.3)] transition-colors hover:bg-runner-blue/25 group-hover:border-runner-blue"
+            >
+              <span aria-hidden>{facing === "down" ? "▲" : "▼"}</span> Run
+            </button>
+          )}
+        </WithTip>
       ) : reserveRunButton ? (
         <span className="h-[22px]" aria-hidden />
       ) : null}

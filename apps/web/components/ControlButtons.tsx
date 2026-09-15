@@ -1,7 +1,7 @@
 "use client";
 
 import type { Side } from "@netrunner/engine";
-import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 
 const SMALL_BUTTON_TONES = {
   plain: "border-line text-[#e7e9ee] hover:border-accent",
@@ -16,26 +16,44 @@ export function SmallButton({
   onClick,
   tone = "plain",
   ariaDisabled,
+  ...passThrough
 }: {
   children: ReactNode;
   onClick: () => void;
   tone?: keyof typeof SMALL_BUTTON_TONES;
   ariaDisabled?: boolean;
-}) {
+} & PassThrough) {
   return (
     <button
       type="button"
       aria-disabled={ariaDisabled || undefined}
       className={`focus-ring rounded border bg-ink/85 px-3 py-1.5 text-xs backdrop-blur-sm transition-colors ${SMALL_BUTTON_TONES[tone]}`}
       onClick={onClick}
+      {...passThrough}
     >
       {children}
     </button>
   );
 }
 
-/** Passed through to the button: hover and focus handlers, so `ActionMenu` can mark the card an action lands on, and the state of a list the button opens. */
-type PassThrough = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onMouseEnter" | "onMouseLeave" | "onFocus" | "onBlur" | "aria-expanded" | "aria-controls">;
+/**
+ * Passed through to the button: hover and focus handlers, so `ActionMenu` can mark the card an action lands on,
+ * the state of a list the button opens, and a tooltip's props (`WithTip`).
+ */
+type PassThrough = Pick<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  | "onMouseEnter"
+  | "onMouseLeave"
+  | "onFocus"
+  | "onBlur"
+  | "onPointerEnter"
+  | "onPointerLeave"
+  | "onPointerDown"
+  | "onKeyDown"
+  | "aria-expanded"
+  | "aria-controls"
+  | "aria-describedby"
+> & { ref?: Ref<HTMLButtonElement> };
 
 const BIG_BUTTON_TONES: Record<Side | "accent", string> = {
   accent: "border-accent bg-accent/20 text-accent shadow-[0_0_18px_rgba(255,200,87,0.35)] hover:bg-accent/30",
