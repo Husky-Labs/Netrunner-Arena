@@ -5,7 +5,7 @@ import type { PlayerView, ServerId } from "@netrunner/engine";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
-import { accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
+import { accessedCardFace, accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
 import { asideCardLayout, runBeatPlacement } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
@@ -67,8 +67,7 @@ function AccessedCardView({
     const to = destinationSelector(card, serverId);
     return { from: offsetFromCenter(`[data-server-id="${serverId}"]`), to: to ? offsetFromCenter(to) : null };
   });
-  const base = view.cards[card.cardId];
-  if (!base) return null;
+  const face = accessedCardFace(view, card, serverId);
   const { stamp, caption } = accessOutcomeText(card.outcome, serverId);
   const title = card.code ? getCard(card.code).title : "Unknown card";
   const aside = asideWidthRem !== null;
@@ -88,7 +87,7 @@ function AccessedCardView({
         // Set aside, the hand size is narrowed to fit the column.
         style={aside ? ({ "--hand-card-w": `${asideWidthRem}rem` } as CSSProperties) : undefined}
       >
-        <CardView card={{ ...base, code: card.code }} size={aside ? "hand" : size} zoomable={false} showRezState={false} />
+        <CardView card={face} size={aside ? "hand" : size} zoomable={false} showRezState={false} />
         {stamp && (
           <motion.span
             className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded bg-ink/85 font-black uppercase ${
