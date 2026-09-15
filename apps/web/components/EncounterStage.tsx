@@ -2,10 +2,12 @@
 
 import type { Action, InstanceId, PlayerView, RunPhase } from "@netrunner/engine";
 import { globalActions } from "../lib/actionMatch";
+import { actionTip, runStepTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 import { EncounterView } from "./EncounterView";
+import { WithTip } from "./Tip";
 
 const FLOW_STEPS: { phase: RunPhase; label: string }[] = [
   { phase: "approach-ice", label: "Approach" },
@@ -14,19 +16,30 @@ const FLOW_STEPS: { phase: RunPhase; label: string }[] = [
   { phase: "success", label: "Breach" },
 ];
 
-function FlowStrip({ phase }: { phase: RunPhase }) {
+/** The run's steps, the current one lit. It's a tab stop, for its tip on what the current step means. */
+function FlowStrip({ view, phase }: { view: PlayerView; phase: RunPhase }) {
   // Approaching the server is the tail end of Movement.
   const shown = phase === "approach-server" ? "movement" : phase;
   const activeIndex = FLOW_STEPS.findIndex((s) => s.phase === shown);
   return (
-    <div className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-[#7a8296]" aria-hidden>
-      {FLOW_STEPS.map((step, i) => (
-        <span key={step.phase} className={`flex items-center gap-1 ${i === activeIndex ? "font-semibold text-accent" : ""}`}>
-          {i > 0 && <span className="text-line">›</span>}
-          {step.label}
-        </span>
-      ))}
-    </div>
+    <WithTip tip={runStepTip(view)} placement="bottom">
+      {(anchor) => (
+        <div
+          {...anchor}
+          role="img"
+          tabIndex={0}
+          aria-label={`Run step: ${FLOW_STEPS[activeIndex]?.label ?? phase}`}
+          className="focus-ring flex items-center gap-1 rounded-sm text-[10px] uppercase tracking-wide text-[#7a8296]"
+        >
+          {FLOW_STEPS.map((step, i) => (
+            <span key={step.phase} className={`flex items-center gap-1 ${i === activeIndex ? "font-semibold text-accent" : ""}`}>
+              {i > 0 && <span className="text-line">›</span>}
+              {step.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </WithTip>
   );
 }
 
@@ -38,16 +51,20 @@ function RezOptions({ view, actions }: { view: PlayerView; actions: Action[] }) 
   return (
     <div className="flex flex-shrink-0 flex-wrap gap-2">
       {rezzes.map((action) => (
-        <button
-          key={action.cardId}
-          type="button"
-          className="focus-ring rounded border border-corp-red/60 bg-ink px-2 py-1 text-xs font-semibold text-corp-red hover:bg-corp-red/15"
-          onClick={() => store().requestAction(action)}
-          onMouseEnter={() => store().setHoveredCard(action.cardId)}
-          onMouseLeave={() => store().setHoveredCard(null)}
-        >
-          {describeAction(view, action)}
-        </button>
+        <WithTip key={action.cardId} tip={actionTip(view, action)} placement="bottom">
+          {(anchor) => (
+            <button
+              {...anchor}
+              type="button"
+              className="focus-ring rounded border border-corp-red/60 bg-ink px-2 py-1 text-xs font-semibold text-corp-red hover:bg-corp-red/15"
+              onClick={() => store().requestAction(action)}
+              onMouseEnter={() => store().setHoveredCard(action.cardId)}
+              onMouseLeave={() => store().setHoveredCard(null)}
+            >
+              {describeAction(view, action)}
+            </button>
+          )}
+        </WithTip>
       ))}
     </div>
   );
@@ -88,19 +105,28 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
   return (
     <div className="mt-auto flex flex-shrink-0 flex-wrap items-center gap-2 border-t border-line pt-2">
       {secondary.map((action, i) => (
-        <SmallButton key={i} tone={action.type === "jack-out" ? "danger" : "plain"} onClick={() => store().requestAction(action)}>
-          {describeAction(view, action)}
-        </SmallButton>
+        <WithTip key={i} tip={actionTip(view, action)} placement="top">
+          {(anchor) => (
+            <SmallButton {...anchor} tone={action.type === "jack-out" ? "danger" : "plain"} onClick={() => store().requestAction(action)}>
+              {describeAction(view, action)}
+            </SmallButton>
+          )}
+        </WithTip>
       ))}
       {primary && (
-        <BigButton
-          className="ml-auto min-w-[11rem]"
-          tone={view.viewer}
-          ariaLabel={describeAction(view, primary)}
-          title={short?.title ?? describeAction(view, primary)}
-          detail={short?.detail}
-          onClick={() => (primary.type === "continue-encounter" ? store().continueEncounter() : store().requestAction(primary))}
-        />
+        <WithTip tip={actionTip(view, primary)} placement="top">
+          {(anchor) => (
+            <BigButton
+              {...anchor}
+              className="ml-auto min-w-[11rem]"
+              tone={view.viewer}
+              ariaLabel={describeAction(view, primary)}
+              title={short?.title ?? describeAction(view, primary)}
+              detail={short?.detail}
+              onClick={() => (primary.type === "continue-encounter" ? store().continueEncounter() : store().requestAction(primary))}
+            />
+          )}
+        </WithTip>
       )}
     </div>
   );
@@ -157,7 +183,7 @@ export function EncounterStage({
     >
       <div className="flex flex-shrink-0 flex-wrap items-baseline justify-between gap-2">
         <span className="font-semibold text-accent">Run on {server}</span>
-        <FlowStrip phase={run.phase} />
+        <FlowStrip view={view} phase={run.phase} />
       </div>
       {view.viewer === "corp" && <RezOptions view={view} actions={actions} />}
       <div className="flex min-h-0 flex-col">

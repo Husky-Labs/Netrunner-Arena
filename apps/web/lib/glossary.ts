@@ -361,6 +361,13 @@ export const GLOSSARY = [
     symbol: "[interrupt]",
     text: "Marks an ability that happens in the middle of another effect, often to prevent or change it.",
   },
+  {
+    id: "ability",
+    name: "Abilities",
+    group: "Keywords and symbols",
+    aliases: ["use", "paid ability", "click ability"],
+    text: "Many cards have abilities written as a cost, a colon and an effect, like \"[click]: Gain 2[credit].\" Pay the cost to get the effect, whenever the card allows it.",
+  },
 
   // Runs
   {
@@ -425,11 +432,25 @@ export const GLOSSARY = [
     text: "End your run early. It's unsuccessful, so nothing is accessed. You can't jack out while encountering ice.",
   },
   {
+    id: "movement",
+    name: "Movement",
+    group: "Runs",
+    aliases: ["pass ice"],
+    text: "Between pieces of ice: the Runner moves past the ice they just faced, toward the server, and can jack out.",
+  },
+  {
     id: "successful-run",
     name: "Successful run",
     group: "Runs",
     aliases: ["unsuccessful"],
     text: "A run that reaches the server without being ended. The Runner accesses cards there, and some cards trigger on it.",
+  },
+  {
+    id: "breach",
+    name: "Breach",
+    group: "Runs",
+    aliases: ["breach server"],
+    text: "The last step of a successful run: the Runner breaches the server and accesses cards in it.",
   },
 
   // Places

@@ -4,9 +4,11 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import type { CSSProperties, ReactNode } from "react";
 import { promptChoosesFromPile } from "../lib/actionMatch";
+import { pileTip, type ControlTip } from "../lib/controlTips";
 import { cardCount, pileButtonLabel, pileContents, pileSize, type DiscardPile } from "../lib/piles";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
+import { WithTip, type TipPlacement } from "./Tip";
 
 /**
  * A face-down pile with its count — the Runner's Stack, or the Corp's HQ/R&D
@@ -16,9 +18,22 @@ import { CardView } from "./CardView";
  * `TurnControls`, named for the pile rather than the action so the two stay
  * distinguishable to Playwright's strict `getByRole`. An empty pile is never
  * a shortcut: the draw is still legal, but it draws nothing (or loses the
- * game, for R&D), so it stays on the labeled button, which says so.
+ * game, for R&D), so it stays on the labeled button, which says so. With
+ * `tip`, it explains the pile, and it's a tab stop even when it isn't a button.
  */
-export function DeckBack({ count, ariaLabel, action: offered }: { count: number; ariaLabel: string; action?: Action | null }) {
+export function DeckBack({
+  count,
+  ariaLabel,
+  action: offered,
+  tip = null,
+  tipPlacement = "left",
+}: {
+  count: number;
+  ariaLabel: string;
+  action?: Action | null;
+  tip?: ControlTip | null;
+  tipPlacement?: TipPlacement;
+}) {
   const action = count > 0 ? offered : null;
   const className = `relative flex aspect-[300/419] w-[var(--card-w,7rem)] flex-shrink-0 items-center justify-center rounded-md border ${
     count === 0
@@ -27,23 +42,26 @@ export function DeckBack({ count, ariaLabel, action: offered }: { count: number;
   } ${action ? "cursor-pointer border-runner-blue/70 shadow-[0_0_8px_rgba(0,209,255,0.4)] hover:border-accent" : count === 0 ? "" : "border-line"}`;
   const content = <span className="text-sm font-bold text-[#e7e9ee] [text-shadow:0_1px_3px_#000]">{count}</span>;
 
-  if (action) {
-    return (
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        title="Click: draw 1 card"
-        className={`focus-ring ${className}`}
-        onClick={() => useGameStore.getState().requestAction(action)}
-      >
-        {content}
-      </button>
-    );
-  }
   return (
-    <div role="img" aria-label={ariaLabel} className={className}>
-      {content}
-    </div>
+    <WithTip tip={tip} placement={tipPlacement}>
+      {(anchor) =>
+        action ? (
+          <button
+            {...anchor}
+            type="button"
+            aria-label={ariaLabel}
+            className={`focus-ring ${className}`}
+            onClick={() => useGameStore.getState().requestAction(action)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div {...anchor} role="img" aria-label={ariaLabel} tabIndex={tip ? 0 : undefined} className={`${tip ? "focus-ring " : ""}${className}`}>
+            {content}
+          </div>
+        )
+      }
+    </WithTip>
   );
 }
 
@@ -75,7 +93,7 @@ export function RunnerPiles({ view, drawAction, compact = false }: { view: Playe
         <DiscardPileButton view={view} pile="heap" />
       </Pile>
       <Pile label="Stack">
-        <DeckBack count={stackCount} ariaLabel={`Stack, ${stackCount} cards`} action={drawAction ?? null} />
+        <DeckBack count={stackCount} ariaLabel={`Stack, ${stackCount} cards`} action={drawAction ?? null} tip={pileTip(view, "stack")} />
       </Pile>
     </div>
   );
@@ -89,7 +107,8 @@ export function RunnerPiles({ view, drawAction, compact = false }: { view: Playe
  * pile ("View your Heap, 3 cards (top: Overclock)"), and hovering the top
  * card still enlarges it. It's only a picture while the pile is empty, or
  * while a prompt is choosing cards from this pile, since that prompt shows
- * those cards itself. `data-pile` is where `PileViewer` puts focus back.
+ * those cards itself; then the pile itself is the tab stop, for its tip.
+ * `data-pile` is where `PileViewer` puts focus back.
  */
 export function DiscardPileButton({ view, pile }: { view: PlayerView; pile: DiscardPile }) {
   const size = pileSize(view, pile);
@@ -114,11 +133,15 @@ export function DiscardPileButton({ view, pile }: { view: PlayerView; pile: Disc
   }
 
   return (
-    <div data-pile={pile} className="relative">
-      {face}
-      {pile === "archives" && top && (
-        <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{size}</span>
+    <WithTip tip={pileTip(view, pile)} placement="left">
+      {(anchor) => (
+        <div {...anchor} data-pile={pile} tabIndex={canOpen ? undefined : 0} className={`relative ${canOpen ? "" : "focus-ring rounded-md"}`}>
+          {face}
+          {pile === "archives" && top && (
+            <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{size}</span>
+          )}
+        </div>
       )}
-    </div>
+    </WithTip>
   );
 }

@@ -3,11 +3,13 @@
 import { getCard, type CardCode, type CardDef } from "@netrunner/data";
 import { installCost, type Action, type GameState, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { actionTip } from "../lib/controlTips";
 import { cardActionLabel, describeAction, installChoiceLabel, installMenuDetail, installTrashes, priceLabel } from "../lib/labels";
 import { armMenu, isStrayMenuClick, type MenuArming } from "../lib/menuArming";
 import { useGameStore } from "../lib/store";
 import { BigButton, ChoiceButton } from "./ControlButtons";
 import { CardView } from "./CardView";
+import { WithTip, joinFocusHandlers } from "./Tip";
 
 /** "ICE - Barrier - Sentry", "Program - Icebreaker - Decoder", plus cost/strength/etc — the line that answers "what even is this card?" at a glance. */
 function statLine(def: CardDef): string {
@@ -266,31 +268,41 @@ export function ActionMenu({
       ) : installList ? (
         <div ref={triggerRef} className="flex-shrink-0 border-t border-line p-3">
           {listOpen && <div className="fixed inset-0" aria-hidden onClick={closeList} />}
-          <BigButton
-            tone="accent"
-            className="w-full"
-            title="Install ▴"
-            detail={installMenuDetail(items.map((item) => item.credits))}
-            ariaLabel={`Install ${def?.title ?? "this card"}: choose where`}
-            aria-expanded={listOpen}
-            aria-controls={listId}
-            onClick={(event) => {
-              if (listOpen) return closeList();
-              // A click with no pointer behind it came from the keyboard: start on the first place.
-              focusFirstPlace.current = event.detail === 0;
-              setListOpenFor(cardId);
-            }}
-          />
+          {/* Tips go to the right of the menu, clear of the card and the other actions. */}
+          <WithTip tip={actionTip(view, items[0]!.action)} placement="right">
+            {(anchor) => (
+              <BigButton
+                {...anchor}
+                tone="accent"
+                className="w-full"
+                title="Install ▴"
+                detail={installMenuDetail(items.map((item) => item.credits))}
+                ariaLabel={`Install ${def?.title ?? "this card"}: choose where`}
+                aria-expanded={listOpen}
+                aria-controls={listId}
+                onClick={(event) => {
+                  if (listOpen) return closeList();
+                  // A click with no pointer behind it came from the keyboard: start on the first place.
+                  focusFirstPlace.current = event.detail === 0;
+                  setListOpenFor(cardId);
+                }}
+              />
+            )}
+          </WithTip>
         </div>
       ) : items.length === 1 ? (
         <div className="flex-shrink-0 border-t border-line p-3">
-          <BigButton tone="accent" className="w-full" {...items[0]!.button} />
+          <WithTip tip={actionTip(view, items[0]!.action)} placement="right">
+            {(anchor) => <BigButton tone="accent" className="w-full" {...items[0]!.button} {...joinFocusHandlers(anchor, items[0]!.button)} />}
+          </WithTip>
         </div>
       ) : (
         // Scrolls only once the buttons alone would fill the menu, leaving some of the card above them.
         <div className={`flex max-h-[40vh] flex-shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-line p-3 ${THIN_SCROLLBAR}`}>
           {items.map((item, i) => (
-            <ChoiceButton key={i} {...item.button} />
+            <WithTip key={i} tip={actionTip(view, item.action)} placement="right">
+              {(anchor) => <ChoiceButton {...item.button} {...joinFocusHandlers(anchor, item.button)} />}
+            </WithTip>
           ))}
         </div>
       )}

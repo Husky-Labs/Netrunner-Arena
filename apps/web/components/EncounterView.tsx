@@ -4,10 +4,12 @@ import { getCard, type CardCode } from "@netrunner/data";
 import { encounterBreakers, getCardScript, type Action, type EncounterBreaker, type InstanceId, type PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { actionsForCard } from "../lib/actionMatch";
+import { actionTip, breakerStrengthTip, subroutinesTip } from "../lib/controlTips";
 import { describeBreakerAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 import { CardView } from "./CardView";
+import { WithTip } from "./Tip";
 
 function currentIce(view: PlayerView): InstanceId | null {
   const run = view.run;
@@ -61,9 +63,13 @@ function BreakerRow({
           {title}
         </button>
         {breaker.strength !== null && breaker.worksOnThisIce && (
-          <span className={`flex-shrink-0 text-[11px] ${strengthMet ? "text-success" : "text-accent"}`}>
-            Strength {breaker.strength} · needs {iceStrength}
-          </span>
+          <WithTip tip={breakerStrengthTip(title, breaker.strength, iceStrength)} placement="top">
+            {(anchor) => (
+              <span {...anchor} tabIndex={0} className={`focus-ring flex-shrink-0 rounded-sm text-[11px] ${strengthMet ? "text-success" : "text-accent"}`}>
+                Strength {breaker.strength} · needs {iceStrength}
+              </span>
+            )}
+          </WithTip>
         )}
         {/* A breaker for another kind of ice takes one line: its name and what it breaks. */}
         {!breaker.worksOnThisIce && breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
@@ -71,14 +77,18 @@ function BreakerRow({
       {rowActions.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {rowActions.map((action, i) => (
-            <button
-              key={i}
-              type="button"
-              className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-runner-blue"
-              onClick={() => useGameStore.getState().requestAction(action)}
-            >
-              {describeBreakerAction(view, action, breaker.breakCreditCosts)}
-            </button>
+            <WithTip key={i} tip={actionTip(view, action)} placement="top">
+              {(anchor) => (
+                <button
+                  {...anchor}
+                  type="button"
+                  className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-runner-blue"
+                  onClick={() => useGameStore.getState().requestAction(action)}
+                >
+                  {describeBreakerAction(view, action, breaker.breakCreditCosts)}
+                </button>
+              )}
+            </WithTip>
           ))}
         </div>
       )}
@@ -157,10 +167,14 @@ export function EncounterView({
 
         {iceCard?.code && script?.subroutines && script.subroutines.length > 0 && (
           <div className="flex flex-col gap-1">
-            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">
-              {getCard(iceCard.code as CardCode).title}'s subroutines
-              {status && <span className="normal-case tracking-normal"> · strength {status.iceStrength}</span>}
-            </span>
+            <WithTip tip={subroutinesTip(status?.iceStrength ?? null)} placement="top">
+              {(anchor) => (
+                <span {...anchor} tabIndex={0} className="focus-ring self-start rounded-sm text-xs uppercase tracking-wide text-[#9aa3b8]">
+                  {getCard(iceCard.code as CardCode).title}'s subroutines
+                  {status && <span className="normal-case tracking-normal"> · strength {status.iceStrength}</span>}
+                </span>
+              )}
+            </WithTip>
             <ul className="flex flex-col gap-1">
               {script.subroutines.map((sub, i) => {
                 const isBroken = broken.has(i);

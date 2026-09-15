@@ -3,9 +3,11 @@
 import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
 import { confirmPhase, msUntilConfirmPhaseChange, pressConfirm, type PendingConfirm } from "../lib/confirmClick";
+import { actionTip, endTurnTip } from "../lib/controlTips";
 import { describeAction, emptyDrawWarning, turnControlsHeading } from "../lib/labels";
 import { aiPlaybackStatus, useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
+import { WithTip } from "./Tip";
 
 /**
  * The bottom-right control cluster: one big contextual button plus a few
@@ -85,27 +87,38 @@ export function TurnControls({
           // Drawing from an empty deck is legal but does nothing (or loses, for the Corp), so the button says so.
           const warning = action.type === "click-draw" ? emptyDrawWarning(view) : null;
           return (
-            <BigButton
-              key={i}
-              tone={humanSide}
-              title={title}
-              detail={warning ?? detail}
-              ariaLabel={warning ? `${label} (${warning})` : label}
-              onClick={() => store().requestAction(action)}
-            />
+            <WithTip key={i} tip={actionTip(view, action)} placement="left">
+              {(anchor) => (
+                <BigButton
+                  {...anchor}
+                  tone={humanSide}
+                  title={title}
+                  detail={warning ?? detail}
+                  ariaLabel={warning ? `${label} (${warning})` : label}
+                  onClick={() => store().requestAction(action)}
+                />
+              )}
+            </WithTip>
           );
         })}
-        {canEndTurn &&
-          (endTurnPhase === "idle" ? (
-            <SmallButton onClick={pressEndTurn}>End Turn</SmallButton>
-          ) : (
-            <SmallButton tone={endTurnPhase === "armed" ? "accent" : "arming"} ariaDisabled={endTurnPhase === "arming"} onClick={pressEndTurn}>
-              <span className="block">Confirm end turn</span>
-              <span className="block text-[10px] font-normal opacity-80">
-                spends {clicks} click{clicks === 1 ? "" : "s"} on credits
-              </span>
-            </SmallButton>
-          ))}
+        {canEndTurn && (
+          <WithTip tip={endTurnTip(clicks)} placement="left">
+            {(anchor) =>
+              endTurnPhase === "idle" ? (
+                <SmallButton {...anchor} onClick={pressEndTurn}>
+                  End Turn
+                </SmallButton>
+              ) : (
+                <SmallButton {...anchor} tone={endTurnPhase === "armed" ? "accent" : "arming"} ariaDisabled={endTurnPhase === "arming"} onClick={pressEndTurn}>
+                  <span className="block">Confirm end turn</span>
+                  <span className="block text-[10px] font-normal opacity-80">
+                    spends {clicks} click{clicks === 1 ? "" : "s"} on credits
+                  </span>
+                </SmallButton>
+              )
+            }
+          </WithTip>
+        )}
         <span className="text-center text-[10px] text-[#7a8296]">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining
         </span>
