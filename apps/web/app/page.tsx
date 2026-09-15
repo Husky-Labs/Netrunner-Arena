@@ -15,6 +15,7 @@ import { HandPeek, RigArea, ServerRow } from "../components/Board";
 import { EncounterStage } from "../components/EncounterStage";
 import { GameOverScreen } from "../components/GameOverScreen";
 import { HandFan } from "../components/HandFan";
+import { GlossaryDrawer } from "../components/GlossaryDrawer";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { HoverZoom } from "../components/HoverZoom";
@@ -57,6 +58,9 @@ export default function Page() {
   const previewingTarget = useGameStore((s) => s.targetPreviewId !== null);
   const runBeatsShowing = useGameStore((s) => s.runBeats.length > 0);
   const openPile = useGameStore((s) => s.openPile);
+  const glossary = useGameStore((s) => s.glossary);
+  const openGlossary = useGameStore((s) => s.openGlossary);
+  const closeGlossary = useGameStore((s) => s.closeGlossary);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -187,6 +191,7 @@ export default function Page() {
           {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
+            onGlossary={() => openGlossary(null)}
             onHistory={() => setHistoryOpen(true)}
             onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
@@ -283,6 +288,7 @@ export default function Page() {
       <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <GlossaryDrawer open={glossary.open} entryId={glossary.entryId} openId={glossary.opens} onClose={closeGlossary} />
       <TargetReticle />
 
       {runConfirm && (

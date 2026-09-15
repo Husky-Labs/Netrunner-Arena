@@ -100,6 +100,75 @@ test("a selected card's menu closes from its Close button", async ({ page }) => 
   await expect(close).not.toBeVisible();
 });
 
+test("the glossary opens from the table, searches, and opens at a readout's term", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByPlaceholder("random").fill("1");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Keep hand" }).click();
+  await expect(page.getByText("Choose an action")).toBeVisible();
+
+  const glossaryButton = page.getByRole("button", { name: "Glossary", exact: true });
+  await glossaryButton.click();
+  const search = page.getByRole("searchbox", { name: "Search the glossary" });
+  await expect(search).toBeFocused();
+  await search.fill("brain damage");
+  await expect(page.getByTestId("glossary-list").getByRole("heading", { name: "Core damage" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).not.toBeVisible();
+  await expect(glossaryButton).toBeFocused();
+
+  // The Tags tile's tip ends in "Learn more", which opens the glossary at Tags.
+  await page.getByText("Tags", { exact: true }).hover();
+  await page.getByRole("tooltip").getByText("Learn more ›").click();
+  await expect(page.locator("#glossary-tags")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // With the keyboard, ? on the focused tile does the same, and closing returns focus to the tile.
+  const tagsTile = page.locator("[aria-describedby]", { hasText: "Tags" });
+  await tagsTile.focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#glossary-tags")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tagsTile).toBeFocused();
+});
+
+test("a card shown large has a key beside it, and ? opens the glossary at its type", async ({ page }) => {
+  // Seed 29 as in the first test: Remote 1's Whitespace is rezzed when the run approaches it.
+  await page.goto("/");
+  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByRole("button", { name: "normal", exact: true }).click();
+  await page.getByPlaceholder("random").fill("29");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Keep hand" }).click();
+  await expect(page.getByText("Choose an action")).toBeVisible();
+  const key = page.getByText("Press ? for the glossary").locator("..");
+
+  // A card in the hand: its key names what it costs.
+  await page.getByTestId("hand").getByRole("button").last().hover();
+  await expect(key).toContainText(/(Install|Play) cost\./);
+
+  // Once Whitespace is rezzed and the run is over (the run stage's own ice card doesn't zoom), its key on the
+  // board explains its stats, fits in the window, and sits beside the zoomed card, not over it.
+  await page.getByRole("button", { name: "Run on Remote 1" }).click();
+  await page.getByRole("button", { name: "Continue (resolve unbroken subroutines)" }).click();
+  await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Whitespace's subroutines")).toHaveCount(0);
+  await page.getByRole("button", { name: "Whitespace", exact: true }).or(page.getByRole("img", { name: "Whitespace", exact: true })).first().hover();
+  await expect(key).toContainText("Rez cost.");
+  await expect(key).toContainText("Strength.");
+  await expect(key).toContainText("Subroutines.");
+  const keyBox = (await key.boundingBox())!;
+  const cardBox = (await key.locator("xpath=preceding-sibling::*[1] | following-sibling::*[1]").first().boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(keyBox.y).toBeGreaterThanOrEqual(0);
+  expect(keyBox.y + keyBox.height).toBeLessThanOrEqual(viewport.height);
+  expect(keyBox.x + keyBox.width <= cardBox.x || cardBox.x + cardBox.width <= keyBox.x).toBe(true);
+
+  await page.keyboard.press("?");
+  await expect(page.locator("#glossary-ice")).toBeFocused();
+});
+
 test("home screen renders and offers the core new-game controls", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "corp", exact: true })).toBeVisible();

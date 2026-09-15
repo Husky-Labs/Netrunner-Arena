@@ -53,15 +53,17 @@ function stripHtmlTags(text: string): string {
   return text.replace(/<\/?[a-zA-Z][^>]*>/g, "");
 }
 
-export function CardText({ text, className }: { text: string; className?: string }) {
+/** `inline`: flows on from the text before it (a span, not a paragraph), for one-line text. */
+export function CardText({ text, className, inline = false }: { text: string; className?: string; inline?: boolean }) {
   const lines = stripHtmlTags(text).split("\n");
+  const Wrapper = inline ? "span" : "p";
   return (
-    <p className={className}>
+    <Wrapper className={className}>
       {lines.map((line, idx) => (
-        <span key={idx} className="block">
+        <span key={idx} className={inline ? undefined : "block"}>
           {renderLine(line, String(idx))}
         </span>
       ))}
-    </p>
+    </Wrapper>
   );
 }

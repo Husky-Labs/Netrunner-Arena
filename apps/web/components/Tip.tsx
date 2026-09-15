@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import type { GlossaryId } from "../lib/glossary";
+import { useGameStore } from "../lib/store";
 
 /** Hover this long before a tip opens, so it stays out of the way of fast play. Keyboard focus opens it at once. */
 const OPEN_DELAY_MS = 400;
@@ -25,24 +27,30 @@ export interface TipAnchorProps {
   onPointerDown: () => void;
   onFocus: (event: React.FocusEvent) => void;
   onBlur: () => void;
+  onKeyDown: (event: React.KeyboardEvent) => void;
   "aria-describedby": string;
 }
 
 /**
  * A tooltip for one element: spread `anchor` onto it and render `tip`
- * anywhere (it portals to the body). It opens after a short hover or on
+ * anywhere outside it (it portals to the body, but React still bubbles its
+ * events up to where it's rendered). It opens after a short hover or on
  * keyboard focus, on the `placement` side of the element (flipping if there's
  * no room), and closes on leave, blur, a press or Escape. The pointer can
- * move onto the tip without closing it. The text is always in the DOM, hidden
- * while closed, so `aria-describedby` reads it to screen readers without
- * changing the element's name. Touch doesn't open it.
+ * move onto the tip without closing it. The text is always in the DOM,
+ * hidden while closed, so `aria-describedby` reads it to screen readers
+ * without changing the element's name. Touch doesn't open it.
+ *
+ * With `learnMore`, the tip ends in "Learn more ›", which opens the glossary
+ * at that entry; with the keyboard, ? on the focused element does the same.
  */
-export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipAnchorProps; tip: ReactNode } {
+export function useTip(text: ReactNode, placement: TipPlacement, learnMore?: GlossaryId): { anchor: TipAnchorProps; tip: ReactNode } {
   const id = useId();
   const anchorRef = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const [open, setOpen] = useState(false);
+  const [openedBy, setOpenedBy] = useState<"pointer" | "focus">("pointer");
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -59,16 +67,26 @@ export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipA
     setPosition(null);
   }, []);
 
-  const show = useCallback(() => {
-    clearTimer();
-    if (closeOpenTip && closeOpenTip !== close) closeOpenTip();
-    closeOpenTip = close;
-    setOpen(true);
-  }, [close]);
+  const show = useCallback(
+    (by: "pointer" | "focus") => {
+      clearTimer();
+      if (closeOpenTip && closeOpenTip !== close) closeOpenTip();
+      closeOpenTip = close;
+      setOpenedBy(by);
+      setOpen(true);
+    },
+    [close]
+  );
 
   const scheduleClose = () => {
     clearTimer();
     timer.current = window.setTimeout(close, CLOSE_GRACE_MS);
+  };
+
+  const openGlossary = () => {
+    if (!learnMore) return;
+    close();
+    useGameStore.getState().openGlossary(learnMore);
   };
 
   useEffect(
@@ -107,7 +125,7 @@ export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipA
     const centered = a.left + a.width / 2 - t.width / 2;
     const left = Math.min(Math.max(EDGE_PX, centered), window.innerWidth - EDGE_PX - t.width);
     setPosition({ left, top: Math.max(EDGE_PX, top) });
-  }, [open, placement, text]);
+  }, [open, openedBy, placement, text]);
 
   const anchor: TipAnchorProps = {
     ref: (element) => {
@@ -116,18 +134,23 @@ export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipA
     onPointerEnter: (event) => {
       if (event.pointerType === "touch") return;
       if (Date.now() - lastClosedAt < REOPEN_WINDOW_MS || closeOpenTip) {
-        show();
+        show("pointer");
         return;
       }
       clearTimer();
-      timer.current = window.setTimeout(show, OPEN_DELAY_MS);
+      timer.current = window.setTimeout(() => show("pointer"), OPEN_DELAY_MS);
     },
     onPointerLeave: scheduleClose,
     onPointerDown: close,
     onFocus: (event) => {
-      if ((event.target as HTMLElement).matches(":focus-visible")) show();
+      if ((event.target as HTMLElement).matches(":focus-visible")) show("focus");
     },
     onBlur: close,
+    onKeyDown: (event) => {
+      if (event.key !== "?" || !learnMore) return;
+      event.preventDefault();
+      openGlossary();
+    },
     "aria-describedby": id,
   };
 
@@ -145,6 +168,21 @@ export function useTip(text: ReactNode, placement: TipPlacement): { anchor: TipA
           className="fixed z-[60] max-w-[18rem] cursor-default select-none rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs leading-snug text-[#e7e9ee] shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
         >
           {text}
+          {learnMore && (
+            <span className="mt-1.5 flex justify-end border-t border-line pt-1.5">
+              <span className="sr-only">Press question mark to learn more.</span>
+              {openedBy === "focus" ? (
+                <span aria-hidden className="text-[#9aa3b8]">
+                  Press ? to learn more
+                </span>
+              ) : (
+                // Out of the tab order and hidden from screen readers: the keyboard gets ?, and the description says so.
+                <button type="button" tabIndex={-1} aria-hidden onClick={openGlossary} className="cursor-pointer font-semibold text-accent hover:underline">
+                  Learn more ›
+                </button>
+              )}
+            </span>
+          )}
         </div>,
         document.body
       )

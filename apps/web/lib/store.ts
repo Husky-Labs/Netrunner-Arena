@@ -25,6 +25,7 @@ import { create } from "zustand";
 import { actionCardId } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
+import type { GlossaryId } from "./glossary";
 import type { DiscardPile } from "./piles";
 import {
   holdRunBeatTimer,
@@ -91,6 +92,11 @@ interface GameStore {
   hoveredCardId: InstanceId | null;
   /** The discard pile being looked through in `PileViewer`, if any. */
   openPile: DiscardPile | null;
+  /**
+   * Whether `GlossaryDrawer` is open, and the entry a tip's "Learn more" opened it at. `opens` counts
+   * openings, so one that lands while the drawer is still animating closed moves focus in again.
+   */
+  glossary: { open: boolean; entryId: GlossaryId | null; opens: number };
   /** The card an action button in the open card menu would target (a Trojan's host ice, or the card an install trashes), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
   /** Whether that action trashes `targetPreviewId`, which marks it as a warning. */
@@ -130,6 +136,8 @@ interface GameStore {
   selectCard(id: InstanceId | null): void;
   setHoveredCard(id: InstanceId | null): void;
   setOpenPile(pile: DiscardPile | null): void;
+  openGlossary(entryId: GlossaryId | null): void;
+  closeGlossary(): void;
   setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
@@ -337,6 +345,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   selectedCardId: null,
   hoveredCardId: null,
   openPile: null,
+  glossary: { open: false, entryId: null, opens: 0 },
   targetPreviewId: null,
   targetPreviewTrashes: false,
   runConfirm: null,
@@ -372,6 +381,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedCardId: null,
       hoveredCardId: null,
       openPile: null,
+      glossary: { open: false, entryId: null, opens: 0 },
       runConfirm: null,
       warnedLethalThisGame: false,
       botRngs,
@@ -437,6 +447,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ hoveredCardId: id });
   },
 
+  openGlossary(entryId) {
+    set((s) => ({ glossary: { open: true, entryId, opens: s.glossary.opens + 1 } }));
+  },
+
+  closeGlossary() {
+    set((s) => ({ glossary: { ...s.glossary, open: false, entryId: null } }));
+  },
+
   setOpenPile(pile) {
     set({ openPile: pile });
   },
@@ -483,6 +501,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       phase: "home",
       gameState: null,
       openPile: null,
+      glossary: { open: false, entryId: null, opens: 0 },
       log: [],
       selectedCardId: null,
       hoveredCardId: null,

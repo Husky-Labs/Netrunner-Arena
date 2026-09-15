@@ -15,6 +15,7 @@ import {
   runCreditsTip,
   scoredAgendaTip,
   tagsTip,
+  type GlossaryId,
 } from "../lib/glossary";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
@@ -65,6 +66,7 @@ function StatTile({
   value,
   tip,
   tipPlacement,
+  learnMore,
   dim = false,
   alert = false,
   children,
@@ -74,12 +76,14 @@ function StatTile({
   value: ReactNode;
   tip: string;
   tipPlacement: TipPlacement;
+  /** The glossary entry the tip's "Learn more" opens. */
+  learnMore: GlossaryId;
   dim?: boolean;
   alert?: boolean;
   children?: ReactNode;
 }) {
   const style = SIDE_STYLE[side];
-  const { anchor, tip: tipNode } = useTip(tip, tipPlacement);
+  const { anchor, tip: tipNode } = useTip(tip, tipPlacement, learnMore);
   // The tip is a sibling, not a child: React bubbles a portal's events up its component tree.
   return (
     <>
@@ -120,7 +124,7 @@ function agendaOf(view: PlayerView, id: InstanceId) {
 /** A scored or stolen agenda. Hovering or focusing it shows the card large, as with the portrait, and its tip. */
 function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: Side; id: InstanceId; tipPlacement: TipPlacement }) {
   const agenda = agendaOf(view, id);
-  const { anchor, tip } = useTip(scoredAgendaTip(view, side, id), tipPlacement);
+  const { anchor, tip } = useTip(scoredAgendaTip(view, side, id), tipPlacement, "score-area");
   if (!agenda) return null;
   return (
     <>
@@ -237,8 +241,8 @@ export function PlayerAvatar({
   // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
   const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
   const tipPlacement: TipPlacement = placement === "top" ? "bottom" : "top";
-  const creditsTipped = useTip(creditsTip(view, side, !!creditAction), tipPlacement);
-  const runCreditsTipped = useTip(runCreditsTip(view), tipPlacement);
+  const creditsTipped = useTip(creditsTip(view, side, !!creditAction), tipPlacement, "credits");
+  const runCreditsTipped = useTip(runCreditsTip(view), tipPlacement, "run-credits");
 
   const badgeBase = `block whitespace-nowrap rounded-full border-2 bg-ink px-[0.3em] py-[calc(var(--readout-gap)/2)] text-[length:var(--readout-credits)] font-bold leading-none tabular-nums ${style.text}`;
   const creditText = (
@@ -264,7 +268,7 @@ export function PlayerAvatar({
   );
 
   const clicks = (
-    <StatTile side={side} label="Clicks" value={player.clicks} tip={clicksTip(view, side)} tipPlacement={tipPlacement} dim={player.clicks === 0}>
+    <StatTile side={side} label="Clicks" value={player.clicks} tip={clicksTip(view, side)} tipPlacement={tipPlacement} learnMore="clicks" dim={player.clicks === 0}>
       <Pips count={player.clicks} max={clicksMax} side={side} />
     </StatTile>
   );
@@ -275,6 +279,7 @@ export function PlayerAvatar({
       value={`${player.agendaPoints}/${AGENDA_POINTS_TO_WIN}`}
       tip={agendaTip(view, side)}
       tipPlacement={tipPlacement}
+      learnMore="agenda-points"
       dim={player.agendaPoints === 0}
     />
   );
@@ -314,7 +319,6 @@ export function PlayerAvatar({
           </div>
           <div className="absolute left-1/2 z-10 -translate-x-1/2" style={{ bottom: "calc(var(--readout-overhang) * -1)" }}>
             {credits}
-            {creditsTipped.tip}
             {runCredits > 0 && (
               <span
                 {...runCreditsTipped.anchor}
@@ -325,7 +329,6 @@ export function PlayerAvatar({
                 +{runCredits}c this run
               </span>
             )}
-            {runCredits > 0 && runCreditsTipped.tip}
           </div>
         </div>
       </div>
@@ -350,29 +353,34 @@ export function PlayerAvatar({
                 value={view.corp.badPublicity}
                 tip={badPublicityTip(view)}
                 tipPlacement={tipPlacement}
+                learnMore="bad-publicity"
                 dim={view.corp.badPublicity === 0}
                 alert={view.corp.badPublicity > 0}
               />
-              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} tip={tagsTip(view, side)} tipPlacement={tipPlacement} />}
+              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} tip={tagsTip(view, side)} tipPlacement={tipPlacement} learnMore="tags" />}
             </>
           ) : (
             <>
-              <StatTile side={side} label="MU" value={memory} tip={memoryTip(view)} tipPlacement={tipPlacement} dim={memory <= 0} />
+              <StatTile side={side} label="MU" value={memory} tip={memoryTip(view)} tipPlacement={tipPlacement} learnMore="memory-units" dim={memory <= 0} />
               <StatTile
                 side={side}
                 label="Tags"
                 value={view.runner.tags}
                 tip={tagsTip(view, side)}
                 tipPlacement={tipPlacement}
+                learnMore="tags"
                 dim={view.runner.tags === 0}
                 alert={view.runner.tags > 0}
               />
-              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} tip={linkTip(view)} tipPlacement={tipPlacement} />}
+              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} tip={linkTip(view)} tipPlacement={tipPlacement} learnMore="link" />}
             </>
           )}
         </div>
         <ScoreLine view={view} side={side} ids={player.scoreArea} placement={placement} />
       </div>
+      {/* Rendered here, not beside the badge: React bubbles a tip's pointer events to where it's rendered, and the portrait's hover shows the identity large. */}
+      {creditsTipped.tip}
+      {runCredits > 0 && runCreditsTipped.tip}
     </div>
   );
 }
