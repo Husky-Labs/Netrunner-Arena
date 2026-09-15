@@ -266,9 +266,12 @@ export function RunScene({
   return (
     <>
       <div className="run-scene-enter pointer-events-none fixed inset-0 z-[22] bg-ink/60 backdrop-blur-[3px]" aria-hidden />
+      {/* Absolute over the table's rows, not a grid item: an in-flow item there
+          would push the table's halves into a second column and squeeze the
+          board, your hand and the controls. */}
       <section
         aria-label={`Run on ${server}`}
-        className="run-scene-enter relative z-[24] col-start-1 row-start-2 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2"
+        className="run-scene-enter absolute inset-0 z-[24] col-start-1 row-start-2 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2"
       >
         <div className="flex flex-shrink-0 flex-wrap items-start gap-x-6 gap-y-2">
           <div className="flex flex-col">
