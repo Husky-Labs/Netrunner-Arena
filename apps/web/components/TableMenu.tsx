@@ -9,8 +9,11 @@ const roundButton =
 /**
  * The only chrome on the table: small round buttons in the top-right corner.
  * ? opens the glossary and History the log, directly, since they're reached
- * for often; the ⚙ menu holds who you're playing and the rare Rewind and Quit. The menu
- * closes on Escape, on an outside click, or after picking an item.
+ * for often; the ⚙ menu holds who you're playing, the "Show card key" switch
+ * and the rare Rewind and Quit. The menu closes on Escape, on an outside
+ * click, or after picking an item; the switch leaves it open, so you see it
+ * change. K flips the switch anywhere on the table, except while typing in a
+ * field or with a modifier held.
  *
  * Rewind throws away everything since your turn began, so it asks first, and
  * says that cards you've seen since then stay known to you. `onRewind` is
@@ -20,12 +23,16 @@ const roundButton =
 export function TableMenu({
   caption,
   onGlossary,
+  showCardKey,
+  onToggleCardKey,
   onHistory,
   onRewind,
   onQuit,
 }: {
   caption: string;
   onGlossary: () => void;
+  showCardKey: boolean;
+  onToggleCardKey: () => void;
   onHistory: () => void;
   onRewind: (() => void) | null;
   onQuit: () => void;
@@ -34,6 +41,16 @@ export function TableMenu({
   const [confirmingRewind, setConfirmingRewind] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const rewindOffered = onRewind !== null;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      onToggleCardKey();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onToggleCardKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +113,28 @@ export function TableMenu({
             <div className="fixed inset-0 z-[70]" aria-hidden onClick={() => setOpen(false)} />
             <div className="absolute right-0 top-10 z-[71] flex w-56 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
               <span className="px-3 py-1.5 text-[11px] text-[#9aa3b8]">{caption}</span>
+              {/* A toggle button, not a menu checkbox: the menu isn't an ARIA menu, and its other items are plain buttons. */}
+              <button
+                type="button"
+                aria-pressed={showCardKey}
+                className="focus-ring flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-xs text-[#e7e9ee] hover:bg-ink"
+                onClick={onToggleCardKey}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-[10px] leading-none ${
+                      showCardKey ? "border-accent bg-accent font-bold text-ink" : "border-line"
+                    }`}
+                  >
+                    {showCardKey ? "✓" : ""}
+                  </span>
+                  Show card key
+                </span>
+                <kbd aria-hidden className="rounded border border-line px-1 font-sans text-[10px] text-[#9aa3b8]">
+                  K
+                </kbd>
+              </button>
               {rewindOffered && item("Rewind to start of your turn…", () => setConfirmingRewind(true))}
               {item("Quit to home", onQuit)}
             </div>

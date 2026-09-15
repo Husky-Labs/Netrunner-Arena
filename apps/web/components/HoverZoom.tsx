@@ -19,13 +19,15 @@ import { CardView } from "./CardView";
  * click, through `ActionMenu`. `edge` is "right" while the run panel is up,
  * since that panel covers the left of the table. `hiddenCardId` is a card
  * already shown large elsewhere (the one whose menu is open), so it isn't
- * shown twice.
+ * shown twice. The key can be turned off (`showCardKey`: the ⚙ menu, or K),
+ * which leaves the card on its own.
  *
  * While a card is shown, ? opens the glossary at its type, unless something
  * focused has already used the key (a tip's own ?) or it's typed into a field.
  */
 export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerView; edge: "left" | "right"; hiddenCardId?: InstanceId | null }) {
   const hoveredCardId = useGameStore((s) => s.hoveredCardId);
+  const showCardKey = useGameStore((s) => s.showCardKey);
   const reduceMotion = useReducedMotion();
   const card = hoveredCardId && hoveredCardId !== hiddenCardId ? view.cards[hoveredCardId] : undefined;
   const shown = card && card.code !== null ? card : null;
@@ -62,7 +64,7 @@ export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerVie
             <div className="flex-shrink-0 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
               <CardView key={shown.id} card={shown} size="zoom" zoomable={false} />
             </div>
-            <CardKeyPanel cardKey={key} />
+            {showCardKey && <CardKeyPanel cardKey={key} />}
           </motion.div>
         )}
       </AnimatePresence>

@@ -27,6 +27,7 @@ import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./dec
 import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
 import type { GlossaryId } from "./glossary";
 import type { DiscardPile } from "./piles";
+import { loadShowCardKey, saveShowCardKey } from "./preferences";
 import {
   holdRunBeatTimer,
   releaseRunBeatTimer,
@@ -97,6 +98,8 @@ interface GameStore {
    * openings, so one that lands while the drawer is still animating closed moves focus in again.
    */
   glossary: { open: boolean; entryId: GlossaryId | null; opens: number };
+  /** Whether `HoverZoom` shows the card key beside a zoomed card: "Show card key" in the ⚙ menu, or K. Remembered in this browser (lib/preferences.ts), and kept across games. */
+  showCardKey: boolean;
   /** The card an action button in the open card menu would target (a Trojan's host ice, or the card an install trashes), marked on the table while that button is hovered or focused. */
   targetPreviewId: InstanceId | null;
   /** Whether that action trashes `targetPreviewId`, which marks it as a warning. */
@@ -138,6 +141,7 @@ interface GameStore {
   setOpenPile(pile: DiscardPile | null): void;
   openGlossary(entryId: GlossaryId | null): void;
   closeGlossary(): void;
+  toggleCardKey(): void;
   setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
@@ -346,6 +350,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   hoveredCardId: null,
   openPile: null,
   glossary: { open: false, entryId: null, opens: 0 },
+  showCardKey: loadShowCardKey(),
   targetPreviewId: null,
   targetPreviewTrashes: false,
   runConfirm: null,
@@ -453,6 +458,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   closeGlossary() {
     set((s) => ({ glossary: { ...s.glossary, open: false, entryId: null } }));
+  },
+
+  toggleCardKey() {
+    const showCardKey = !get().showCardKey;
+    saveShowCardKey(showCardKey);
+    set({ showCardKey });
   },
 
   setOpenPile(pile) {

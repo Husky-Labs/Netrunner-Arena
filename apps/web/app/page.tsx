@@ -61,6 +61,8 @@ export default function Page() {
   const glossary = useGameStore((s) => s.glossary);
   const openGlossary = useGameStore((s) => s.openGlossary);
   const closeGlossary = useGameStore((s) => s.closeGlossary);
+  const showCardKey = useGameStore((s) => s.showCardKey);
+  const toggleCardKey = useGameStore((s) => s.toggleCardKey);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -192,6 +194,8 @@ export default function Page() {
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
             onGlossary={() => openGlossary(null)}
+            showCardKey={showCardKey}
+            onToggleCardKey={toggleCardKey}
             onHistory={() => setHistoryOpen(true)}
             onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
