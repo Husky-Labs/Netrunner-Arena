@@ -16,8 +16,8 @@ import { CardView } from "./CardView";
  * with its key (`CardKeyPanel`) on the side toward the table. It matters most
  * for sideways ice and the smaller board cards, which are hard to read in
  * place. Purely visual (`pointer-events-none`): acting on a card is still a
- * click, through `ActionMenu`. `edge` is "right" while the run panel is up,
- * since that panel covers the left of the table. `hiddenCardId` is a card
+ * click, through `ActionMenu`. `edge` is the side of the screen it shows on.
+ * `hiddenCardId` is a card
  * already shown large elsewhere (the one whose menu is open), so it isn't
  * shown twice. The key can be turned off (`showCardKey`: the ⚙ menu, or K),
  * which leaves the card on its own.

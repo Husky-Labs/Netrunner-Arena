@@ -16,7 +16,7 @@ import { CardText } from "./CardText";
  * shrink its own cards to fit instead of scrolling:
  * - board: installed cards and piles, `--card-w`
  * - hand: the human's own fanned hand, `--hand-card-w`
- * - stage: the current ice during a run, `--stage-card-w`, which `tableMetrics` sizes to fit the resting `EncounterStage`
+ * - stage: the ice in the run tunnel, `--stage-card-w`, which `RunTunnel` sets from the room it has
  * - menu: the selected card in `ActionMenu`, as wide as the menu at most and capped by the height the menu has left for it
  * - zoom: the hover preview, `--zoom-w`
  * - large: fixed-width overlays (access)

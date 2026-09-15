@@ -193,10 +193,6 @@ export interface TableMetrics {
   zoomWidth: number;
   /** Each battlefield half's height: what the grid's two `1fr` rows share once the bands and midline are taken. */
   halfHeight: number;
-  /** The run stage's current ice. Small enough that the stage at rest (the opponent's half, less its inset) holds it with the header and footer. */
-  stageCardWidth: number;
-  /** The tallest the run stage grows when its subroutines and breakers need the room: from its spot at the top of the opponent's half, over the midline and your own half, to just above the bottom band. */
-  stageMaxHeight: number;
   /** The right-hand column holding the Runner's piles and the turn controls. */
   controlsWidth: number;
   pileWidth: number;
@@ -208,22 +204,6 @@ export interface TableMetrics {
 
 /** `page.tsx`'s `.midline` row between the two halves. */
 const MIDLINE_HEIGHT = 1;
-
-/**
- * Mirrors `EncounterStage`'s classes: `top-1` inside the opponent's half (and
- * the same gap at its bottom at rest), `p-3` and a 1px border, a 20px header
- * row, `gap-2` between rows, and a footer of `border-t pt-2` over a
- * `BigButton` with a detail line. When it grows it stops `bandGap` above the
- * bottom band.
- */
-export const STAGE_LAYOUT = { inset: 4, padding: 12, border: 1, headerHeight: 20, gap: 8, footerHeight: 64, bandGap: 8 } as const;
-
-/** Everything in the stage but its body (the ice and the list beside it). */
-export const STAGE_CHROME_HEIGHT =
-  2 * STAGE_LAYOUT.padding + 2 * STAGE_LAYOUT.border + STAGE_LAYOUT.headerHeight + 2 * STAGE_LAYOUT.gap + STAGE_LAYOUT.footerHeight;
-
-const STAGE_CARD_MIN = 64;
-const STAGE_CARD_MAX = 220;
 
 export function tableMetrics(width: number, height: number): TableMetrics {
   // Before the first measurement lands, assume a small laptop rather than rendering with zeros.
@@ -246,9 +226,6 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   // The opponent's sits under `pt-2`, with a little air below it.
   const topBandHeight = opponentReadout.height + 14;
   const halfHeight = Math.max(0, (h - topBandHeight - bottomBandHeight - MIDLINE_HEIGHT) / 2);
-  const { inset, bandGap } = STAGE_LAYOUT;
-  const stageRestHeight = halfHeight - 2 * inset;
-  const stageCardFit = (stageRestHeight - STAGE_CHROME_HEIGHT) / CARD_ASPECT;
   return {
     handCardWidth,
     bottomBandHeight,
@@ -257,9 +234,6 @@ export function tableMetrics(width: number, height: number): TableMetrics {
     opponentReadout,
     zoomWidth: Math.round(clamp(h * 0.3, 180, 300)),
     halfHeight,
-    stageCardWidth: Math.round(clamp(Math.min(h * 0.22, stageCardFit), STAGE_CARD_MIN, STAGE_CARD_MAX)),
-    // Never shorter than the stage at rest, even on a window too short to leave the bands their room.
-    stageMaxHeight: Math.floor(Math.max(stageRestHeight, h - topBandHeight - inset - bottomBandHeight - bandGap)),
     controlsWidth,
     pileWidth,
     peekWidth: Math.round(clamp(h * 0.045, 30, 52)),
@@ -273,8 +247,6 @@ export function tableCssVars(m: TableMetrics): Record<`--${string}`, string> {
     "--hand-card-w": `${m.handCardWidth}px`,
     "--hand-visible": `${m.bottomBandHeight}px`,
     "--zoom-w": `${m.zoomWidth}px`,
-    "--stage-card-w": `${m.stageCardWidth}px`,
-    "--stage-max-h": `${m.stageMaxHeight}px`,
     "--pile-w": `${m.pileWidth}px`,
     "--peek-w": `${m.peekWidth}px`,
     "--menu-max-h": `${m.menuMaxHeight}px`,

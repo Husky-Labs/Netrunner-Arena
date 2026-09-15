@@ -2,13 +2,11 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import { encounterBreakers, getCardScript, type Action, type EncounterBreaker, type InstanceId, type PlayerView } from "@netrunner/engine";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { actionsForCard } from "../lib/actionMatch";
 import { actionTip, breakerStrengthTip, subroutinesTip } from "../lib/controlTips";
 import { describeBreakerAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
-import { CardView } from "./CardView";
 import { WithTip } from "./Tip";
 
 function currentIce(view: PlayerView): InstanceId | null {
@@ -98,17 +96,13 @@ function BreakerRow({
 }
 
 /**
- * The `"approach-ice"`/`"encounter-ice"` view within `EncounterStage`: the
- * current ice enlarged on the left (a fade/scale transition on ice change —
- * CR calls this "approaching" the next piece of ice, so it reads as
- * advancing along the server rather than a jump-cut), and on the right its
- * subroutines plus, for the Runner, every breaker that could act on it, each
- * with its own buttons. Nothing has to be found and clicked on the board
- * first, and a breaker that can't act says why (`encounterBreakers`).
- * Continue/Jack out live in `EncounterStage`'s footer.
- *
- * It takes its content's height, which the stage grows to fit up to its
- * limit; past that the right-hand column scrolls while the ice stays put.
+ * The `"approach-ice"`/`"encounter-ice"` side panel of `RunScene`, beside the
+ * ice itself in `RunTunnel`: the current ice's subroutines plus, for the
+ * Runner, every breaker that could act on it, each with its own buttons.
+ * Nothing has to be found and clicked on the board first, and a breaker that
+ * can't act says why (`encounterBreakers`). Continue/Jack out live in
+ * `RunScene`'s footer. The panel scrolls when its content is taller than the
+ * scene.
  *
  * `encounterBreakers` reads the full `GameState`, not the view. That's safe:
  * it only runs mid-encounter, when the ice is rezzed and everything it reads
@@ -125,7 +119,6 @@ export function EncounterView({
   selectedCardId: InstanceId | null;
   onSelectCard: (id: InstanceId | null) => void;
 }) {
-  const reduceMotion = useReducedMotion();
   const gameState = useGameStore((s) => s.gameState);
   const resolvingIceId = useGameStore((s) => s.resolvingIceId);
   const revealedSubroutineIndices = useGameStore((s) => s.revealedSubroutineIndices);
@@ -145,24 +138,7 @@ export function EncounterView({
   const breakers = status ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce)) : [];
 
   return (
-    <div className="flex min-h-0 gap-4">
-      <div className="flex-shrink-0">
-        <AnimatePresence mode="wait">
-          {iceCard && (
-            <motion.div
-              key={iceId}
-              initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.92 }}
-              transition={{ duration: reduceMotion ? 0 : 0.3, ease: "easeOut" }}
-            >
-              <CardView card={iceCard} size="stage" zoomable={false} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+    <div className="flex min-w-0 flex-col gap-3">
         {iceCard && iceCard.code === null && <CardText text="Approaching unrezzed ice." className="text-xs text-[#9aa3b8]" />}
 
         {iceCard?.code && script?.subroutines && script.subroutines.length > 0 && (
@@ -232,7 +208,6 @@ export function EncounterView({
             <span className="flex-shrink-0 text-corp-red">Skip ▸</span>
           </button>
         )}
-      </div>
     </div>
   );
 }

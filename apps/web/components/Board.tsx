@@ -17,7 +17,6 @@ import {
 } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
-import { STAGE_WIDTH } from "./EncounterStage";
 import { ServerTile } from "./ServerTile";
 import { WithTip } from "./Tip";
 
@@ -29,9 +28,6 @@ function orderedServerIds(view: PlayerView): ServerId[] {
 
 const CENTRAL_SERVERS: ReadonlySet<ServerId> = new Set<ServerId>(["hq", "rd", "archives"]);
 
-/** Left padding that clears `EncounterStage` while it's up. Padding is outside the content box, so the card-fitting math automatically sees the narrower space. */
-const STAGE_RESERVE = `calc(${STAGE_WIDTH} + 1.5rem)`;
-
 interface ZoneProps {
   view: PlayerView;
   selectedCardId: InstanceId | null;
@@ -40,8 +36,6 @@ interface ZoneProps {
   legalCardIds: ReadonlySet<InstanceId>;
   /** Which way the opposing player is: "down" for the zone at the top of the screen, "up" for the one at the bottom. */
   facing: "down" | "up";
-  /** Slide this zone's contents right to make room for the run's center stage. */
-  reserveLeft: boolean;
 }
 
 /**
@@ -61,7 +55,6 @@ export function ServerRow({
   highlightedCardIds,
   legalCardIds,
   facing,
-  reserveLeft,
   drawAction,
 }: ZoneProps & { actions: Action[]; drawAction: Action | null }) {
   const [ref, box] = useElementSize<HTMLDivElement>();
@@ -85,7 +78,6 @@ export function ServerRow({
       box={box}
       cardWidth={cardWidth}
       overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
-      reserveLeft={reserveLeft}
       keepInView={attacked ? `[data-server-id="${attacked}"]` : null}
       rowClassName={`gap-3 ${facing === "down" ? "items-start" : "items-end"}`}
     >
@@ -117,7 +109,7 @@ export function ServerRow({
  * top. Empty groups take no space. Like `ServerRow`, it sizes its own cards
  * to fit (`rigSize` in lib/tableLayout.ts mirrors the gaps used here).
  */
-export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing, reserveLeft }: ZoneProps) {
+export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing }: ZoneProps) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const { programs, hardware, resources } = view.runner.rig;
   const measure = (w: number) => rigSize({ programs: programs.length, hardware: hardware.length, resources: resources.length }, w);
@@ -162,7 +154,6 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
       box={box}
       cardWidth={cardWidth}
       overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
-      reserveLeft={reserveLeft}
       keepInView={null}
       rowClassName={`gap-8 ${facing === "up" ? "items-start" : "items-end"}`}
     >
@@ -176,12 +167,12 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
 const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 /**
- * The frame both halves' rows sit in, centered. It passes `--card-w` down and
- * reserves room for the run's center stage. Its inner box is the one
- * measured, so padding narrows the space the cards fit into.
+ * The frame both halves' rows sit in, centered. It passes `--card-w` down.
+ * Its inner box is the one measured, so padding narrows the space the cards
+ * fit into.
  *
  * Cards shrink to fit, but on a narrow window even the smallest can leave a
- * row too wide (a phone, or the servers beside the run stage). Then, and only
+ * row too wide (a phone). Then, and only
  * then, the row scrolls sideways inside itself, never the page: a fade and a
  * ‹ › button mark each side with more, and `keepInView` (the attacked server)
  * is scrolled to whenever it or the row's size changes. The row is centered
@@ -194,7 +185,6 @@ function FittedRow({
   box,
   cardWidth,
   overflowing,
-  reserveLeft,
   keepInView,
   rowClassName,
   children,
@@ -205,7 +195,6 @@ function FittedRow({
   box: Size;
   cardWidth: number;
   overflowing: boolean;
-  reserveLeft: boolean;
   /** A selector for something in the row to keep scrolled into view. */
   keepInView: string | null;
   rowClassName: string;
@@ -249,10 +238,7 @@ function FittedRow({
   };
 
   return (
-    <div
-      className="h-full w-full transition-[padding] duration-300"
-      style={{ "--card-w": `${cardWidth}px`, paddingLeft: reserveLeft ? STAGE_RESERVE : 0 } as CSSProperties}
-    >
+    <div className="h-full w-full" style={{ "--card-w": `${cardWidth}px` } as CSSProperties}>
       <div className="relative h-full w-full">
         <div
           ref={setScroller}
@@ -268,7 +254,7 @@ function FittedRow({
   );
 }
 
-/** A fade over one end of a scrolling row, with a round button that scrolls it. Under the run stage (z-15). */
+/** A fade over one end of a scrolling row, with a round button that scrolls it. */
 function ScrollHint({ side, label, onClick }: { side: "left" | "right"; label: string; onClick: () => void }) {
   return (
     <div

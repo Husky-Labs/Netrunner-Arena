@@ -212,8 +212,7 @@ function ScoreLine({ view, side, ids, placement }: { view: PlayerView; side: Sid
  * the credit count rather than the action: Playwright's strict `getByRole`
  * would otherwise find two "Gain 1 [credit]" buttons.
  *
- * The Runner's portrait carries `data-run-anchor="runner"`, where
- * `RunPathOverlay` starts its line to the attacked server and `RunResult`
+ * The Runner's portrait carries `data-run-anchor="runner"`, where `RunResult`
  * sends stolen agendas.
  */
 export function PlayerAvatar({

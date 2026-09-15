@@ -10,7 +10,7 @@ const SMALL_BUTTON_TONES = {
   arming: "cursor-default border-line font-semibold text-accent/50",
 };
 
-/** The buttons `TurnControls` and `EncounterStage`'s run controls are made of. They size to their content; a column that wants them full width stretches them. `danger` is for Jack out, `accent` for confirming End Turn, `arming` for that confirm in the moment before it takes a click (pair it with `ariaDisabled`). */
+/** The buttons `TurnControls` and `RunScene`'s run controls are made of. They size to their content; a column that wants them full width stretches them. `danger` is for Jack out, `accent` for confirming End Turn, `arming` for that confirm in the moment before it takes a click (pair it with `ariaDisabled`). */
 export function SmallButton({
   children,
   onClick,

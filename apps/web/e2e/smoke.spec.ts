@@ -163,7 +163,7 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
   await page.getByTestId("hand").getByRole("button").last().hover();
   await expect(key).toContainText(/(Install|Play) cost\./);
 
-  // Once Whitespace is rezzed and the run is over (the run stage's own ice card doesn't zoom), its key on the
+  // Once Whitespace is rezzed and the run is over (the ice the run tunnel faces doesn't zoom), its key on the
   // board explains its stats, fits in the window, and sits beside the zoomed card, not over it.
   await page.getByRole("button", { name: "Run on Remote 1" }).click();
   // The run's Continue says what it does, and its tip doesn't get in the way of pressing it.

@@ -12,7 +12,6 @@ import { ActionMenu } from "../components/ActionMenu";
 import { TargetReticle } from "../components/TargetReticle";
 import { AiReveal } from "../components/AiReveal";
 import { HandPeek, RigArea, ServerRow } from "../components/Board";
-import { EncounterStage } from "../components/EncounterStage";
 import { GameOverScreen } from "../components/GameOverScreen";
 import { HandFan } from "../components/HandFan";
 import { GlossaryDrawer } from "../components/GlossaryDrawer";
@@ -23,8 +22,8 @@ import { RunnerPiles } from "../components/Piles";
 import { PileViewer } from "../components/PileViewer";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
-import { RunPathOverlay } from "../components/RunPathOverlay";
 import { RunResult } from "../components/RunResult";
+import { RunScene } from "../components/RunScene";
 import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
 import { TurnControls } from "../components/TurnControls";
@@ -98,7 +97,9 @@ export default function Page() {
   const showPrompt = !gameOver && humanView.pendingPrompt !== null && humanView.pendingPrompt.player === humanSide;
   const showAccessPanel = showPrompt && humanView.pendingPrompt?.kind === "access-trash-decision";
   const showEncounter = !gameOver && humanView.run !== null && isHumanTurn && !showPrompt;
-  const menuOpen = !showPrompt && !showEncounter && selectedCardId !== null;
+  // The run scene stays up for the whole run, even while the AI decides or a prompt is up, so it never blinks away mid-run. Its controls only work when `showEncounter`.
+  const sceneOpen = !gameOver && humanView.run !== null;
+  const menuOpen = !showPrompt && !sceneOpen && selectedCardId !== null;
   const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
   const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
   const opponentSide: Side = humanSide === "corp" ? "runner" : "corp";
@@ -134,10 +135,9 @@ export default function Page() {
       actions={actions}
       facing={facing}
       drawAction={humanSide === "corp" ? drawAction : null}
-      reserveLeft={showEncounter && humanSide === "runner"}
     />
   );
-  const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} reserveLeft={showEncounter && humanSide === "corp"} />;
+  const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} />;
 
   // An Arena-style table filling the whole window, with no scrolling and no
   // side panels. Five rows:
@@ -268,28 +268,37 @@ export default function Page() {
 
       {showAccessPanel && <AccessPanel view={humanView} actions={promptActions(actions)} />}
       {showPrompt && !showAccessPanel && <PromptBar view={humanView} actions={promptActions(actions)} />}
-      {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge={showEncounter ? "right" : "left"} />}
+      {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge="left" />}
 
-      <section className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
-        {/* Before the cards, so Tab reaches the run's controls first. */}
-        {showEncounter && <EncounterStage view={humanView} actions={actions} selectedCardId={selectedCardId} onSelectCard={selectCard} />}
+      {/* Before the table, so Tab reaches the run's controls first; the table's halves are inert behind it. */}
+      {sceneOpen && (
+        <RunScene
+          view={humanView}
+          actions={showEncounter ? actions : []}
+          selectedCardId={selectedCardId}
+          onSelectCard={selectCard}
+          reserveRight={controlsReserve}
+        />
+      )}
+
+      <section inert={sceneOpen} className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
         {humanSide === "runner" ? servers("down") : rig("down")}
       </section>
 
       <div className="midline row-start-3 mx-8" aria-hidden />
 
       <section
+        inert={sceneOpen}
         className={`relative row-start-4 min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
         style={{ paddingRight: controlsReserve }}
       >
         {humanSide === "runner" ? rig("up") : servers("up")}
       </section>
 
-      <RunPathOverlay attackedServer={gameOver ? null : (humanView.run?.attackedServer ?? null)} />
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
       <RunResult view={humanView} />
-      <HoverZoom view={humanView} edge={showEncounter ? "right" : "left"} hiddenCardId={menuOpen ? selectedCardId : null} />
+      <HoverZoom view={humanView} edge="left" hiddenCardId={menuOpen ? selectedCardId : null} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <GlossaryDrawer open={glossary.open} entryId={glossary.entryId} openId={glossary.opens} onClose={closeGlossary} />
