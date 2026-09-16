@@ -69,7 +69,8 @@ function useZoomedCardId(): InstanceId | null {
  * the side toward the table. `hiddenCardId` is a card
  * already shown large elsewhere (the one whose menu is open), so it isn't
  * shown twice. The key can be turned off (`showCardKey`: the ⚙ menu, or K),
- * which leaves the card on its own.
+ * which leaves the card on its own. A tip open at the same time keeps clear
+ * of it (`data-hover-zoom`, `placeTip`).
  *
  * While a card is shown, ? opens the glossary at its type, unless something
  * focused has already used the key (a tip's own ?) or it's typed into a field.
@@ -113,6 +114,7 @@ export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerVi
           <motion.div
             key="zoom"
             ref={zoomRef}
+            data-hover-zoom={shown.id}
             initial={{ opacity: 0, x: reduceMotion ? 0 : slide, scale: reduceMotion || place !== "center" ? 1 : 0.97 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0 }}
