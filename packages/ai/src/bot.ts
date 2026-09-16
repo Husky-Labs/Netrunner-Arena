@@ -1,5 +1,5 @@
 import { apply, nextRandom, view, type Action, type ApplyResult, type GameState, type RngState, type Side } from "@netrunner/engine";
-import { evaluate, evaluateSimple } from "./eval.js";
+import { evaluatorFor } from "./eval.js";
 import type { Difficulty } from "./types.js";
 
 export type { Difficulty } from "./types.js";
@@ -27,14 +27,16 @@ function scoreAction(state: GameState, side: Side, action: Action, difficulty: D
   // single bad candidate can't crash the whole decision.
   if (result.error) return -Infinity;
   const nextView = view(result.state, side);
-  const score = difficulty === "easy" ? evaluateSimple(nextView, side) : evaluate(nextView, side);
+  const score = evaluatorFor(side, difficulty)(nextView, side);
   return bonus ? score + bonus(action, result) : score;
 }
 
 /**
  * Chooses the best-scoring action, breaking near-ties with the bot's own
  * seeded RNG (kept separate from the game's RNG per spec §9.1, so replays
- * stay stable regardless of how the bot happens to break a tie).
+ * stay stable regardless of how the bot happens to break a tie). With
+ * `mistakeRate`, that share of decisions takes the next-best actions
+ * instead, when there are any.
  */
 export function chooseAction(
   state: GameState,
@@ -42,7 +44,8 @@ export function chooseAction(
   actions: readonly Action[],
   difficulty: Difficulty,
   botRng: RngState,
-  bonus?: ScoreBonus
+  bonus?: ScoreBonus,
+  mistakeRate = 0
 ): { action: Action; botRng: RngState } {
   if (actions.length === 0) throw new Error("chooseAction: no legal actions to choose from");
   if (actions.length === 1) return { action: actions[0]!, botRng };
@@ -56,7 +59,16 @@ export function chooseAction(
     if (score > bestScore) bestScore = score;
     scored.push({ action, score });
   }
-  const best = scored.filter((s) => s.score >= bestScore - SCORE_EPSILON);
+  let best = scored.filter((s) => s.score >= bestScore - SCORE_EPSILON);
+  if (mistakeRate > 0) {
+    const mistake = nextRandom(botRng);
+    botRng = mistake.state;
+    const worse = scored.filter((s) => s.score > -Infinity && s.score < bestScore - SCORE_EPSILON);
+    if (mistake.value < mistakeRate && worse.length > 0) {
+      const nextBest = Math.max(...worse.map((s) => s.score));
+      best = worse.filter((s) => s.score >= nextBest - SCORE_EPSILON);
+    }
+  }
 
   const draw = nextRandom(botRng);
   const index = Math.floor(draw.value * best.length);

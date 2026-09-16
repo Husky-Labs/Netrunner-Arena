@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { maxHandSize, type InstanceId, type PlayerView, type RedactedCard, type Side } from "@netrunner/engine";
+import type { Difficulty } from "./types.js";
 
 /**
  * Weighted-sum evaluator (spec §9.2). All weights live here, in one object,
@@ -212,7 +213,7 @@ export function evaluate(view: PlayerView, side: Side): number {
 }
 
 /**
- * A myopic evaluator for Easy difficulty (spec §9.4: "greedy on the
+ * A myopic evaluator for the Easy Runner (spec §9.4: "greedy on the
  * evaluator" with no tactical awareness) — just the material score (agenda
  * points, credits), ignoring the tactical safety/coverage terms. Terminal
  * states still dominate.
@@ -223,4 +224,14 @@ export function evaluateSimple(view: PlayerView, side: Side): number {
   const self = side === "corp" ? view.corp : view.runner;
   const opponent = side === "corp" ? view.runner : view.corp;
   return self.agendaPoints * WEIGHTS.agendaPointSelf + opponent.agendaPoints * WEIGHTS.agendaPointOpponent + diminishingCredits(self.credits);
+}
+
+/**
+ * The evaluator a side plays with. The Easy Corp uses the full one: on
+ * credits and agenda points alone, clicking for a credit always beat
+ * installing ice, so it never built a board (issue #48). It is weakened by
+ * its policy instead (policy/corp.ts).
+ */
+export function evaluatorFor(side: Side, difficulty: Difficulty): (view: PlayerView, side: Side) => number {
+  return difficulty === "easy" && side === "runner" ? evaluateSimple : evaluate;
 }
