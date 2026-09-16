@@ -414,6 +414,8 @@ export function resolveEffect(
         max: 1,
         source: context.selfId ?? null,
         text: effect.optional || effect.until !== undefined || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
+        cardAction: effect.action.kind,
+        ...(effect.until === undefined ? { picksLeft: effect.count } : {}),
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };
     }

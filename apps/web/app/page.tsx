@@ -2,7 +2,7 @@
 
 import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { actionsForCard, discardPicks, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
+import { actionsForCard, globalActions, handPickPrompt, handPicks, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { revealedView } from "../lib/reveal";
 import { loadSavedGame } from "../lib/savedGame";
 import { canRewind, useGameStore } from "../lib/store";
@@ -63,7 +63,7 @@ export default function Page() {
   const difficulty = useGameStore((s) => s.difficulty);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
-  const picks = useGameStore((s) => s.discardPicks);
+  const picks = useGameStore((s) => s.pickedHandCards);
   const selectCard = useGameStore((s) => s.selectCard);
   const runConfirm = useGameStore((s) => s.runConfirm);
   const confirmPendingRun = useGameStore((s) => s.confirmPendingRun);
@@ -143,15 +143,16 @@ export default function Page() {
 
   // While a prompt asks you to choose cards (a discard, Sprint, Carnivore's
   // cost), the cards you can choose glow wherever they are, and clicking one
-  // chooses it instead of opening its menu.
+  // chooses it instead of opening its menu. A hand card is only picked
+  // (issue #92): the prompt bar's button commits the picks, so clicking a
+  // card to read it never loses it.
   const choosableIds = showPrompt ? promptCardIds(humanView) : new Set<InstanceId>();
   const choosing = choosableIds.size > 0;
-  // A discard to hand size picks every card it owes first; the prompt's Discard button commits them.
-  const discarding = showPrompt && humanView.pendingPrompt?.kind === "discard-to-hand-size";
-  const pickedIds = new Set(discarding ? discardPicks(humanView, picks) : []);
+  const pickable = showPrompt ? (handPickPrompt(humanView)?.cards ?? new Set<InstanceId>()) : new Set<InstanceId>();
+  const pickedIds = new Set(showPrompt ? handPicks(humanView, picks) : []);
   const onTableCardClick = (id: InstanceId | null) => {
     if (id && choosableIds.has(id)) {
-      if (discarding) useGameStore.getState().togglePickToDiscard(id);
+      if (pickable.has(id)) useGameStore.getState().toggleHandPick(id);
       else useGameStore.getState().requestAction({ type: "resolve-prompt", optionId: id });
       return;
     }

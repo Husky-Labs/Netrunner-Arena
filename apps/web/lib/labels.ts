@@ -435,14 +435,30 @@ export function mulliganPromptText(side: Side): { heading: string; detail: strin
   };
 }
 
-/** A discard to hand size's heading, hint and button, given how many cards it owes and how many are picked. */
-export function discardPromptText(owed: number, picked: number): { heading: string; hint: string; button: string } {
+/**
+ * The prompt bar's text for picking cards from the hand (`HandPickPrompt`):
+ * a heading when the bar supplies its own (a discard or Carnivore's cost are
+ * owed in full, so they name the total), the hint, and the commit button.
+ */
+export function handPickText(
+  pick: { kind: "discard" | "carnivore" | "choose"; limit: number; exact: boolean; cardAction: string | null },
+  picked: number
+): { heading: string | null; hint: string; button: string } {
   const cards = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
-  return {
-    heading: `Discard ${cards(owed)}: you're over your maximum hand size.`,
-    hint: picked < owed ? `Click cards in your hand to pick them (${picked} of ${owed} picked).` : "Click a picked card to put it back.",
-    button: picked === owed ? `Discard ${cards(owed)}` : `Pick ${owed - picked} more`,
-  };
+  const heading =
+    pick.kind === "discard"
+      ? `Discard ${cards(pick.limit)}: you're over your maximum hand size.`
+      : pick.kind === "carnivore"
+        ? `Carnivore: trash ${cards(pick.limit)} from your grip.`
+        : null;
+  const counted = pick.exact ? ` (${picked} of ${pick.limit} picked)` : picked > 0 ? ` (${picked} picked)` : "";
+  const hint = picked < pick.limit ? `Click cards in your hand to pick them${counted}.` : "Click a picked card to put it back.";
+  if (pick.exact && picked < pick.limit) return { heading, hint, button: `Pick ${pick.limit - picked} more` };
+  if (picked === 0) return { heading, hint, button: "Pick a card" };
+  const n = pick.exact ? pick.limit : picked;
+  const verb = pick.kind === "discard" ? "discard" : pick.kind === "carnivore" ? "trash" : pick.cardAction;
+  const button = verb === "discard" ? `Discard ${cards(n)}` : verb === "trash" ? `Trash ${cards(n)}` : verb === "moveToRD" ? `Shuffle ${cards(n)} into R&D` : `Choose ${cards(n)}`;
+  return { heading, hint, button };
 }
 
 /**

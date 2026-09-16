@@ -21,7 +21,7 @@ import {
   type Side,
 } from "@netrunner/engine";
 import { create } from "zustand";
-import { actionCardId, discardPicks, toggleDiscardPick } from "./actionMatch";
+import { actionCardId, handPickPrompt, handPicks, toggleHandPick } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { aiLeadMs, aiStepHoldMs, type AiSpeed } from "./aiPacing";
 import { aiPlaybackLabel, describeAction, eventCardIds, turnRecapText } from "./labels";
@@ -110,8 +110,8 @@ interface GameStore {
   /** `Date.now()` when the current game started — what `LogEntry.elapsedMs` counts from. */
   gameStartedAt: number;
   selectedCardId: InstanceId | null;
-  /** Hand cards picked toward a discard to hand size, committed together by `discardPicked` (read through `discardPicks`). */
-  discardPicks: InstanceId[];
+  /** Hand cards picked for the pending prompt (a discard, Carnivore's cost, a choice from HQ), committed together by `commitHandPicks` (read through `handPicks`). */
+  pickedHandCards: InstanceId[];
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
   /** Whether `hoveredCardId` came from keyboard focus, so `HoverZoom` shows it without the hover delay. */
@@ -174,9 +174,9 @@ interface GameStore {
   confirmPendingRun(): void;
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
-  togglePickToDiscard(id: InstanceId): void;
-  /** Discards every picked card at once, one engine response each, as a single commit. */
-  discardPicked(): void;
+  toggleHandPick(id: InstanceId): void;
+  /** Answers the pending prompt with every picked hand card at once, one engine response each, as a single commit. */
+  commitHandPicks(): void;
   /** `atOnce`: skip `HoverZoom`'s hover delay (keyboard focus). */
   setHoveredCard(id: InstanceId | null, atOnce?: boolean): void;
   setOpenPile(pile: DiscardPile | null): void;
@@ -457,7 +457,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   log: [],
   gameStartedAt: 0,
   selectedCardId: null,
-  discardPicks: [],
+  pickedHandCards: [],
   hoveredCardId: null,
   hoverAtOnce: false,
   openPile: null,
@@ -502,7 +502,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log: [],
       gameStartedAt: Date.now(),
       selectedCardId: null,
-      discardPicks: [],
+      pickedHandCards: [],
       hoveredCardId: null,
       openPile: null,
       glossary: { open: false, entryId: null, opens: 0 },
@@ -560,7 +560,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log: saved.log,
       gameStartedAt: Date.now() - saved.elapsedMs,
       selectedCardId: null,
-      discardPicks: [],
+      pickedHandCards: [],
       hoveredCardId: null,
       openPile: null,
       glossary: { open: false, entryId: null, opens: 0 },
@@ -676,7 +676,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: restored,
       log: log.slice(0, logLengthAtSnapshot),
       selectedCardId: null,
-      discardPicks: [],
+      pickedHandCards: [],
       hoveredCardId: null,
       runConfirm: null,
       phase: restored.winner !== null ? "gameover" : "playing",
@@ -715,7 +715,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       glossary: { open: false, entryId: null, opens: 0 },
       log: [],
       selectedCardId: null,
-      discardPicks: [],
+      pickedHandCards: [],
       hoveredCardId: null,
       runConfirm: null,
       pendingAiSteps: [],
@@ -795,30 +795,45 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ landedScoreBeatId: id });
   },
 
-  togglePickToDiscard(id) {
-    const { gameState, humanSide, discardPicks: picks } = get();
+  toggleHandPick(id) {
+    const { gameState, humanSide, pickedHandCards } = get();
     if (!gameState) return;
     const humanView = view(gameState, humanSide);
-    const prompt = humanView.pendingPrompt;
-    if (prompt?.kind !== "discard-to-hand-size" || !prompt.options.includes(id)) return;
-    set({ discardPicks: toggleDiscardPick(discardPicks(humanView, picks), id, prompt.max) });
+    const pick = handPickPrompt(humanView);
+    if (!pick?.cards.has(id)) return;
+    set({ pickedHandCards: toggleHandPick(handPicks(humanView, pickedHandCards), id, pick.limit) });
   },
 
-  discardPicked() {
-    const { gameState, humanSide, difficulty, discardPicks: picks } = get();
+  commitHandPicks() {
+    const { gameState, humanSide, difficulty, pickedHandCards } = get();
     if (!gameState) return;
     const humanView = view(gameState, humanSide);
-    const chosen = discardPicks(humanView, picks);
-    if (chosen.length === 0 || chosen.length !== humanView.pendingPrompt?.max) return;
+    const pick = handPickPrompt(humanView);
+    const chosen = handPicks(humanView, pickedHandCards);
+    if (!pick || chosen.length === 0 || (pick.exact && chosen.length !== pick.limit)) return;
+    // The engine takes one card per response and asks again for the next.
+    const asked = gameState.pendingPrompt!;
     let current = gameState;
     const events: GameEvent[] = [];
+    let last: Action = { type: "resolve-prompt", optionId: chosen[0]! };
     for (const id of chosen) {
       const result = apply(current, { type: "resolve-prompt", optionId: id });
       if (result.error) return;
       current = result.state;
       events.push(...result.events);
+      last = { type: "resolve-prompt", optionId: id };
     }
-    commitHumanResult(set, get, { state: current, events }, { type: "resolve-prompt", optionId: chosen[chosen.length - 1]! }, humanSide, difficulty);
+    // "Any number" from HQ: the picks are the number, so the same prompt still asking is answered "done".
+    const again = current.pendingPrompt;
+    if (pick.finishesOnCommit && again && again.kind === asked.kind && again.source === asked.source && again.text === asked.text) {
+      const result = apply(current, { type: "resolve-prompt", optionId: "done" });
+      if (!result.error) {
+        current = result.state;
+        events.push(...result.events);
+        last = { type: "resolve-prompt", optionId: "done" };
+      }
+    }
+    commitHumanResult(set, get, { state: current, events }, last, humanSide, difficulty);
   },
 
   endTurn() {
@@ -991,7 +1006,7 @@ function commitHumanResult(
     pendingSubroutineReveals: [],
     revealedSubroutineIndices: [],
     selectedCardId: null,
-      discardPicks: [],
+      pickedHandCards: [],
     // The hovered card may just have left its zone (installed from the
     // hand, say), in which case its mouseleave never fires.
     hoveredCardId: null,

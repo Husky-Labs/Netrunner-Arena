@@ -130,18 +130,58 @@ export function legalCardIds(actions: readonly Action[]): Set<InstanceId> {
 }
 
 /**
- * The hand cards picked so far toward a discard to hand size, still in the
- * prompt's options, at most as many as it asks for. Empty for any other
- * prompt.
+ * How the viewer's pending prompt lets them pick cards from their own hand:
+ * a discard to hand size, Carnivore's grip cost, or a `choose-card` prompt
+ * over HQ (Longevity Serum, Sprint, Hansei Review). Clicking a hand card only
+ * picks it; the prompt bar commits the picks (issue #92), so reading a hand
+ * card never chooses it by accident. Null when the prompt offers no hand
+ * cards, or isn't the viewer's.
  */
-export function discardPicks(view: PlayerView, picks: readonly InstanceId[]): InstanceId[] {
-  const prompt = view.pendingPrompt;
-  if (!prompt || prompt.player !== view.viewer || prompt.kind !== "discard-to-hand-size") return [];
-  return picks.filter((id) => prompt.options.includes(id)).slice(0, prompt.max);
+export interface HandPickPrompt {
+  kind: "discard" | "carnivore" | "choose";
+  /** The hand cards among the prompt's options. */
+  cards: ReadonlySet<InstanceId>;
+  /** The most cards that can be picked. */
+  limit: number;
+  /** Whether exactly `limit` must be picked: a discard or cost is owed in full. */
+  exact: boolean;
+  /** For "choose": what happens to each card (a `CardAction` kind, e.g. "trash"). */
+  cardAction: string | null;
+  /** For "choose": whether the prompt can be ended early (it has a "done" option), and every other option is a hand card, so committing the picks ends it. */
+  finishesOnCommit: boolean;
 }
 
-/** Picks or unpicks a card to discard. With as many picked as are owed, a new pick replaces the oldest. */
-export function toggleDiscardPick(picks: readonly InstanceId[], id: InstanceId, max: number): InstanceId[] {
+export function handPickPrompt(view: PlayerView): HandPickPrompt | null {
+  const prompt = view.pendingPrompt;
+  if (!prompt || prompt.player !== view.viewer) return null;
+  const handZone = view.viewer === "corp" ? "hq" : "grip";
+  const cards = new Set(promptOptionCards(view).filter((card) => card.zone.kind === handZone).map((card) => card.id));
+  if (cards.size === 0) return null;
+  if (prompt.kind === "discard-to-hand-size" || prompt.kind === "carnivore-grip-cost") {
+    return { kind: prompt.kind === "discard-to-hand-size" ? "discard" : "carnivore", cards, limit: prompt.max, exact: true, cardAction: null, finishesOnCommit: false };
+  }
+  if (prompt.kind !== "choose-card" && prompt.kind !== "choose-card-subroutine") return null;
+  const ids = prompt.options.filter(isCardOption).map((option) => option.id);
+  const others = ids.filter((id) => id !== "done" && !cards.has(id as InstanceId));
+  return {
+    kind: "choose",
+    cards,
+    limit: Math.min(prompt.picksLeft ?? 1, cards.size),
+    exact: false,
+    cardAction: prompt.cardAction ?? null,
+    finishesOnCommit: ids.includes("done") && others.length === 0,
+  };
+}
+
+/** The hand cards picked so far for the viewer's pending prompt: still offered, at most as many as it takes. Empty for a prompt without hand picks. */
+export function handPicks(view: PlayerView, picks: readonly InstanceId[]): InstanceId[] {
+  const pick = handPickPrompt(view);
+  if (!pick) return [];
+  return picks.filter((id) => pick.cards.has(id)).slice(0, pick.limit);
+}
+
+/** Picks or unpicks a hand card. With as many picked as the prompt takes, a new pick replaces the oldest. */
+export function toggleHandPick(picks: readonly InstanceId[], id: InstanceId, limit: number): InstanceId[] {
   if (picks.includes(id)) return picks.filter((picked) => picked !== id);
-  return [...picks, id].slice(-Math.max(1, max));
+  return [...picks, id].slice(-Math.max(1, limit));
 }

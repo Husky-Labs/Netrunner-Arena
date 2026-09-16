@@ -25,4 +25,8 @@ export interface Prompt {
   source: InstanceId | null;
   /** What's being asked, for the prompt's heading — e.g. "Sprint: choose a card from HQ to shuffle into R&D". */
   text?: string;
+  /** For a "choose-card" prompt raised by `chooseCards`: what happens to each chosen card (a `CardAction` kind, e.g. "trash"). */
+  cardAction?: string;
+  /** For a "choose-card" prompt raised by `chooseCards`: how many more cards it may still ask for, this one included. Absent when a condition ends the choosing instead. */
+  picksLeft?: number;
 }
