@@ -7,6 +7,7 @@ import { actionTip, runStepTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
 import { approachOrder, cameraPosition, trackState } from "../lib/runCamera";
 import { useGameStore } from "../lib/store";
+import { useElementSize } from "../lib/useElementSize";
 import { BigButton, SmallButton } from "./ControlButtons";
 import { EncounterView } from "./EncounterView";
 import { RunRig } from "./RunRig";
@@ -223,6 +224,7 @@ function PhaseNote({ view }: { view: PlayerView }) {
  * the bottom-right corner.
  */
 export function RunScene({ view, actions, reserveRight }: { view: PlayerView; actions: Action[]; reserveRight: number }) {
+  const [footerRef, footerSize] = useElementSize<HTMLDivElement>();
   const run = view.run;
   if (!run) return null;
   const server = serverLabel(run.attackedServer);
@@ -249,22 +251,28 @@ export function RunScene({ view, actions, reserveRight }: { view: PlayerView; ac
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-4">
-          <div className="min-h-0 min-w-0 flex-1">
-            <RunTunnel view={view} actions={actions} />
+        {/* The tunnel fills the whole stage, behind the side panel and the
+            footer, so the ice stands mid-screen. The overlay above it only
+            takes the pointer on its own panels, leaving the gates hoverable. */}
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0">
+            <RunTunnel view={view} actions={actions} reserveBottom={footerSize.height} />
           </div>
-          <div className="flex min-h-0 w-[min(24rem,38%)] flex-shrink-0 flex-col justify-center">
-            <div className="flex max-h-full min-h-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel/85 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm">
-              {atIce ? <EncounterView view={view} /> : <PhaseNote view={view} />}
+          <div className="pointer-events-none relative flex h-full flex-col">
+            <div className="flex min-h-0 flex-1 items-center justify-end py-2">
+              <div className="pointer-events-auto flex max-h-full min-h-0 w-[min(24rem,38%)] flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel/85 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm">
+                {atIce ? <EncounterView view={view} /> : <PhaseNote view={view} />}
+              </div>
+            </div>
+            <div ref={footerRef} className="flex flex-shrink-0 items-end gap-4" style={{ paddingRight: reserveRight }}>
+              <div className="pointer-events-auto min-w-0 flex-1">
+                <RunRig view={view} actions={actions} />
+              </div>
+              <div className="pointer-events-auto">
+                <RunControls view={view} actions={actions} />
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="flex flex-shrink-0 items-end gap-4" style={{ paddingRight: reserveRight }}>
-          <div className="min-w-0 flex-1">
-            <RunRig view={view} actions={actions} />
-          </div>
-          <RunControls view={view} actions={actions} />
         </div>
       </section>
     </>

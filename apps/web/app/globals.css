@@ -130,8 +130,8 @@ body {
 }
 
 /* The run tunnel's floor (RunTunnel): a grid laid flat from the horizon
-   toward the viewer, with a glowing line under the gates (which stand at 34%
-   of the tunnel's width: 42.73% of this wider plane). RunTunnel moves the
+   toward the viewer, with a glowing line under the gates (which stand at 45%
+   of the tunnel's width: 47.73% of this wider plane). RunTunnel moves the
    grid along as the camera moves in; the transition makes that a glide, and
    the reduced-motion override above a cut. */
 .run-floor {
@@ -146,7 +146,7 @@ body {
   background-image:
     linear-gradient(rgba(0, 209, 255, 0.2) 1px, transparent 1px),
     linear-gradient(90deg, rgba(0, 209, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, transparent 42.58%, rgba(0, 209, 255, 0.45) 42.73% 43.03%, transparent 43.18%);
+    linear-gradient(90deg, transparent 47.58%, rgba(0, 209, 255, 0.45) 47.73% 48.03%, transparent 48.18%);
   background-size:
     90px 90px,
     90px 90px,

@@ -15,6 +15,9 @@ import { WithTip } from "./Tip";
 /** How far along a gate `RunTunnel` moves the floor per step, so the grid slides toward you as the camera moves in. */
 const FLOOR_STEP = 450;
 
+/** Where across the tunnel the gate being faced stands. The floor's glowing line (globals.css) is drawn under it. */
+const GATE_X = 0.45;
+
 type RezAction = Extract<Action, { type: "rez" }>;
 
 /** What the far end of the tunnel is, under the server's name. */
@@ -95,8 +98,12 @@ function GateCard({ card, zoomable }: { card: RedactedCard; zoomable: boolean })
  * the button is on the card: under the gate being approached, or on the
  * server for cards in its root. Gates other than the one being faced can be
  * hovered to see them large.
+ *
+ * It fills the run scene's whole stage, floor included, with the side panel
+ * and footer over it. The gates stand in the part above the footer
+ * (`reserveBottom` px tall at the bottom), a little left of center.
  */
-export function RunTunnel({ view, actions }: { view: PlayerView; actions: Action[] }) {
+export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; actions: Action[]; reserveBottom: number }) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const serverId = view.run?.attackedServer ?? "hq";
   usePreloadServerImages(serverId);
@@ -105,17 +112,19 @@ export function RunTunnel({ view, actions }: { view: PlayerView; actions: Action
 
   const order = approachOrder(view.corp.servers[serverId]?.ice ?? []);
   const position = cameraPosition(run, order.length);
-  const width = gateCardWidth(box);
+  // The room the gates stand in: everything above the footer.
+  const room = { width: box.width, height: Math.max(0, box.height - reserveBottom) };
+  const width = gateCardWidth(room);
   const height = width * CARD_ASPECT;
   const rezzes = view.viewer === "corp" ? actions.filter((a): a is RezAction => a.type === "rez") : [];
   const rezFor = (id: InstanceId) => rezzes.find((a) => a.cardId === id) ?? null;
   const rootRezzes = rezzes.filter((a) => !order.includes(a.cardId));
-  // The gate being faced stands left of center, leaving room for the ice ahead to show up and to its right.
+  // The gate being faced stands a little left of center, leaving room for the ice ahead to show up and to its right.
   const gateStyle = (index: number): CSSProperties => {
     const pose = gatePose(index - position);
     return {
-      left: `calc(34% - ${width / 2}px)`,
-      top: `calc(56% - ${height / 2}px)`,
+      left: `calc(${GATE_X * 100}% - ${width / 2}px)`,
+      top: room.height * 0.56 - height / 2,
       transform: gateTransform(pose),
       transitionDuration: `${GATE_MOVE_MS}ms`,
       opacity: pose.opacity,
@@ -129,8 +138,8 @@ export function RunTunnel({ view, actions }: { view: PlayerView; actions: Action
   return (
     <div
       ref={ref}
-      className="relative h-full w-full overflow-hidden [perspective-origin:34%_20%] [perspective:1100px]"
-      style={{ "--stage-card-w": `${width}px` } as CSSProperties}
+      className="relative h-full w-full overflow-hidden [perspective:1100px]"
+      style={{ "--stage-card-w": `${width}px`, perspectiveOrigin: `${GATE_X * 100}% ${room.height * 0.2}px` } as CSSProperties}
     >
       <div className="run-floor" style={{ backgroundPositionY: `${position * FLOOR_STEP}px` }} aria-hidden />
       <ol className="absolute inset-0 [transform-style:preserve-3d]" aria-label={`Ice protecting ${serverLabel(serverId)}, outermost first`}>
