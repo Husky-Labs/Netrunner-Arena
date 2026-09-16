@@ -28,6 +28,7 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 
 ## Working on an issue
 
+- First, rename the session to the issue's title, not its number: call `mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"` and e.g. "Zoom the table into the attacked server", not "#116". The app titles sessions from your first message, so without this call the number sticks.
 - One issue per branch and PR; put `Closes #N` in the PR body.
 - Read the files the issue names first; don't survey the whole repo.
 - Use targeted tests while iterating, then run test, typecheck, lint and sim once before opening the PR.
