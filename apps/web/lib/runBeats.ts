@@ -76,6 +76,14 @@ interface BeatInput {
   humanSide: Side;
   /** The server under attack before the action, if a run was already underway. */
   attackedServer: ServerId | null;
+  /**
+   * Which card `viewAfter.pendingPrompt` is about, taken from the game state
+   * rather than the view. A card in HQ or R&D reaches the Runner's view only
+   * under its slot id (`hq-2`, #37), while the `accessed` event — and so the
+   * beat — carries its real id, so the view's own `source` never matches it
+   * (#113).
+   */
+  promptSource: InstanceId | null;
 }
 
 /**
@@ -88,7 +96,7 @@ interface BeatInput {
  * trash arrives in a later batch with no `accessed` event and becomes its
  * own beat.
  */
-export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attackedServer }: BeatInput): RunBeat[] {
+export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attackedServer, promptSource }: BeatInput): RunBeat[] {
   const beats: RunBeat[] = [];
   let serverId = attackedServer;
   let group: AccessedCard[] = [];
@@ -160,11 +168,11 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
   }
 
   const prompt = viewAfter.pendingPrompt;
-  if (prompt?.kind === "access-trash-decision" && prompt.source) {
+  if (prompt?.kind === "access-trash-decision" && promptSource) {
     if (prompt.player === humanSide) {
-      group = group.filter((card) => card.cardId !== prompt.source);
+      group = group.filter((card) => card.cardId !== promptSource);
     } else {
-      const card = inGroup(prompt.source);
+      const card = inGroup(promptSource);
       if (card) card.outcome = { kind: "deciding" };
     }
   }
