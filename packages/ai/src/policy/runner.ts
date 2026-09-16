@@ -17,7 +17,7 @@ import {
   type ServerId,
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
-import { evaluatorFor, WEIGHTS } from "../eval.js";
+import { EASY_RUNNER_GRIP_WANTED, evaluatorFor, WEIGHTS } from "../eval.js";
 import { isEconomy, mulliganAction } from "./mulligan.js";
 
 /**
@@ -241,10 +241,11 @@ function leastValuedDiscards(runnerView: PlayerView, actions: readonly Action[])
  * into credits, and the credits are what the card was for. Scored as it
  * stands it would also cost a card's worth of grip, which outweighs the
  * credits whenever the Runner is short of them, so the bot clicked for one
- * credit instead. Easy's evaluator doesn't count the grip, so there's nothing to make up.
+ * credit instead. Easy's evaluator counts only its first few grip cards, so past those there's nothing to make up.
  */
 function economyPlayBonus(runnerView: PlayerView, action: Action, difficulty: Difficulty): number {
-  if (action.type !== "play" || difficulty === "easy") return 0;
+  if (action.type !== "play") return 0;
+  if (difficulty === "easy" && runnerView.runner.grip.length > EASY_RUNNER_GRIP_WANTED) return 0;
   const code = runnerView.cards[action.cardId]?.code as CardCode | undefined;
   return code && isEconomy(code, "runner") ? WEIGHTS.runnerGripSafety : 0;
 }
@@ -334,13 +335,17 @@ export function chooseRunnerAction(
   }
 
   const gripSize = runnerView.runner.grip.length;
+  // With an empty grip any damage flatlines the Runner, a trap's on access included: it draws before it runs.
+  const drawFirst = gripSize === 0 && runnerView.runner.stack.length > 0 && actions.some((a) => a.type === "click-draw");
   const safeActions = actions.filter((a) => {
     // A second copy of a unique card only trashes the first (CR §10.1.1), and
     // a second console replaces the one already installed (CR §10.1): the bot
     // doesn't throw away what it has to install the same thing again.
     if (a.type === "click-install") return !supersededByActivating(runnerView, a.cardId);
     if (a.type !== "run") return true;
-    return knownLethalDamage(state, a.serverId) < gripSize;
+    if (drawFirst) return false;
+    const damage = knownLethalDamage(state, a.serverId);
+    return damage === 0 || damage < gripSize;
   });
   const candidates = leastValuedDiscards(runnerView, safeActions.length > 0 ? safeActions : actions);
   return genericChooseAction(

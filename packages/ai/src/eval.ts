@@ -212,18 +212,22 @@ export function evaluate(view: PlayerView, side: Side): number {
   return side === "corp" ? corpFeatures(view) : runnerFeatures(view);
 }
 
+/** Grip cards the Easy Runner's evaluator values, at `runnerGripSafety` each. Without them it never drew with an empty grip, and any damage flatlined it (issue #61). */
+export const EASY_RUNNER_GRIP_WANTED = 2;
+
 /**
  * A myopic evaluator for the Easy Runner (spec §9.4: "greedy on the
  * evaluator" with no tactical awareness) — just the material score (agenda
- * points, credits), ignoring the tactical safety/coverage terms. Terminal
- * states still dominate.
+ * points, credits, and a grip of up to `EASY_RUNNER_GRIP_WANTED` cards),
+ * ignoring the tactical coverage terms. Terminal states still dominate.
  */
 export function evaluateSimple(view: PlayerView, side: Side): number {
   if (view.winner === side) return WIN_SCORE;
   if (view.winner !== null) return -WIN_SCORE;
   const self = side === "corp" ? view.corp : view.runner;
   const opponent = side === "corp" ? view.runner : view.corp;
-  return self.agendaPoints * WEIGHTS.agendaPointSelf + opponent.agendaPoints * WEIGHTS.agendaPointOpponent + diminishingCredits(self.credits);
+  const material = self.agendaPoints * WEIGHTS.agendaPointSelf + opponent.agendaPoints * WEIGHTS.agendaPointOpponent + diminishingCredits(self.credits);
+  return side === "runner" ? material + Math.min(view.runner.grip.length, EASY_RUNNER_GRIP_WANTED) * WEIGHTS.runnerGripSafety : material;
 }
 
 /**
