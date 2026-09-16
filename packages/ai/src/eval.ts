@@ -1,5 +1,5 @@
 import { getCard, type CardCode } from "@netrunner/data";
-import type { InstanceId, PlayerView, RedactedCard, Side } from "@netrunner/engine";
+import { maxHandSize, type InstanceId, type PlayerView, type RedactedCard, type Side } from "@netrunner/engine";
 
 /**
  * Weighted-sum evaluator (spec §9.2). All weights live here, in one object,
@@ -167,7 +167,8 @@ function runnerFeatures(view: PlayerView): number {
   // The credit pool only: a run's own credits (`RunState.runCredits`, Overclock's) are gone when it ends, so they aren't lasting value.
   score += diminishingCredits(view.runner.credits);
   score += view.runner.tags * WEIGHTS.tagged;
-  score += view.runner.grip.length * WEIGHTS.runnerGripSafety;
+  // Only up to hand size: the rest gets discarded at the end of the turn, so drawing past it gains nothing.
+  score += Math.min(view.runner.grip.length, maxHandSize(view.runner)) * WEIGHTS.runnerGripSafety;
   score += view.runner.rig.resources.length * WEIGHTS.runnerInstalledResource;
   score += (view.runner.rig.programs.length + view.runner.rig.hardware.length) * WEIGHTS.runnerInstalledProgramOrHardware;
 
