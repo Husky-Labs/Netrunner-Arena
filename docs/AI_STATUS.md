@@ -14,23 +14,23 @@
 
 **Decks.** The sim plays the app's default game, the System Gateway starter decks (The Syndicate vs The Catalyst), so the bots are measured on the game a new player gets. `--corp-deck <id>` and `--runner-deck <id>` pick other decks from `packages/data/src/decks.ts`. `standard` cycles through that side's standard decks (game `i` plays deck `i` mod n), so both set to `standard` covers all 12 pairings every 12 games.
 
-`pnpm sim --games 200`, Normal vs Normal, starter decks, 2026-09-16 (issue #40):
+`pnpm sim --games 200`, Normal vs Normal, starter decks, 2026-09-16 (issue #49):
 
 | Seed | Turns | Corp / Runner | Win conditions | Wall time |
 | --- | --- | --- | --- | --- |
-| 1 | 28.3 | 54.0% / 46.0% | agenda 108, flatline 57, decked-out 35 | 27 s |
-| 2 | 28.5 | 54.0% / 46.0% | agenda 109, flatline 56, decked-out 35 | 27 s |
-| 1001 | 29.1 | 64.5% / 35.5% | agenda 87, flatline 78, decked-out 35 | 27 s |
+| 1 | 25.2 | 42.5% / 57.5% | agenda 120, flatline 58, decked-out 22 | 28 s |
+| 2 | 25.3 | 42.0% / 58.0% | agenda 121, flatline 57, decked-out 22 | 29 s |
+| 1001 | 27.5 | 53.0% / 47.0% | agenda 103, flatline 72, decked-out 25 | 29 s |
 
 "decked-out" is the Corp drawing from an empty R&D; its starter deck is 34 cards.
 
-Standard decks, `pnpm sim --games 200 --seed 1 --corp-deck standard --runner-deck standard`: 31.4 turns, Corp 73.0% / Runner 27.0%, {agenda 158, flatline 36, decked-out 6}, 39 s. That's above spec §13's ~70%; the Runner bot is the weaker side.
+Standard decks, `pnpm sim --games 200 --seed 1 --corp-deck standard --runner-deck standard`: 29.2 turns, Corp 59.5% / Runner 40.5%, {agenda 170, flatline 30}, 35 s.
 
 Game `i` of a sim uses seed `seed + i`, so `--seed 2` shares 199 of its 200 games with `--seed 1`. Use a distant seed (1001) for an independent check. A 2-point swing over 200 games is noise.
 
-Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 28.9 turns, Corp 55.4% / Runner 44.6%, 0 crashes and 0 illegal actions, in 65 s: met.
+Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 25.9 turns, Corp 41.4% / Runner 58.6%, 0 crashes and 0 illegal actions, in 68 s: met.
 
-Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 34.0% (seed 1) and 43.0% (seed 1001), 21–24 turns; vs Normal Runner, 32.0% and 26.0%. `test/easyCorp.test.ts` checks it has ice installed after its third turn in at least 18 of 20 games. Hard vs Hard (50 games, seed 1): Corp 60.0%, 27.5 turns.
+Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 37.0% (seed 1) and 42.0% (seed 1001), 20–24 turns; vs Normal Runner, 17.0% and 24.0% (after issue #49). `test/easyCorp.test.ts` checks it has ice installed after its third turn in at least 18 of 20 games. Hard vs Hard (50 games, seed 1): Corp 50.0%, 23.8 turns.
 
 Until issue #54 the sim played 40-card round-robin fills of the card pool. The numbers under "Already tried and measured" and "Where the Corp loses" come from those decks, so compare them with each other, not with the baseline above.
 
@@ -43,8 +43,10 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
 - Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
 - Never installs a unique card while a copy is installed (`activeUniqueCopy`); it would only trash the first.
-- `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. A run's payoff lies beyond 1-ply; without this term the Runner never ran.
+- `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. The chance is 0 past rezzed ice that surely ends the run: no installed breaker fits, it can't be broken with clicks, and a subroutine ends the run outright or on a condition the Runner meets (Whitespace at 6 credits or less). A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
+- Playing an economy event (Sure Gamble, Creative Commission) isn't charged the grip card it uses (`economyPlayBonus`, Normal and Hard). Otherwise a card's worth of grip outweighed the credits and the bot clicked for one credit while broke.
+- Discards to hand size keep an icebreaker for a kind of ice the rig can't break, then economy, and discard anything else first (`keepPriority`).
 - Installing a program that doesn't fit: tries each way of trashing programs to make room and trashes the one the evaluator minds least (`completeInstall`). Such an install is scored as finished that way.
 
 **Corp** (`policy/corp.ts`, `policy/corpSearch.ts`):
@@ -60,7 +62,7 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 - In the scoring window after its last click, scores every agenda it can, then passes.
 - Installing into a server with cards in it: answers the trash prompt with Done, and won't install an agenda or asset over an agenda, an advanced card or a rezzed card.
 
-**Evaluator** (`eval.ts`): the Corp counts credits loaded on its rezzed cards (Nico Campaign, Regolith Mining License) at half a credit each in its pool, so rezzing them and taking from them beat clicking for credits. Unrezzed ice it can't afford to rez (per server, cheapest first, from its pool) is worth 1 instead of 3. Advancement on a card that isn't an agenda (Urtica Cipher, Clearinghouse) is worth 1.5 a counter up to 3, instead of 6 with no cap. Each Runner resource is worth -3 to the Corp, which is what trashing one while the Runner is tagged gains. `runnerIcebreakerType` is 12 per kind of ice the Runner's breakers cover. At 5 the Runner won slightly more but installed a program about once every three games, so a human Corp would almost never see ice broken. `remoteIsSafe` values Corp remotes the Runner likely can't get into. Ice on Archives is worth 1 instead of 3 while no agenda is in it. Overclock's run credits aren't valued; only `runner.credits` is.
+**Evaluator** (`eval.ts`): the Corp counts credits loaded on its rezzed cards (Nico Campaign, Regolith Mining License) at half a credit each in its pool, so rezzing them and taking from them beat clicking for credits. Unrezzed ice it can't afford to rez (per server, cheapest first, from its pool) is worth 1 instead of 3. Advancement on a card that isn't an agenda (Urtica Cipher, Clearinghouse) is worth 1.5 a counter up to 3, instead of 6 with no cap. Each Runner resource is worth -3 to the Corp, which is what trashing one while the Runner is tagged gains. `runnerIcebreakerType` is 12 per kind of ice the Runner's breakers cover. At 5 the Runner won slightly more but installed a program about once every three games, so a human Corp would almost never see ice broken. `remoteIsSafe` values Corp remotes the Runner likely can't get into. Ice on Archives is worth 1 instead of 3 while no agenda is in it. Overclock's run credits aren't valued; only `runner.credits` is. The Runner's grip counts only up to its max hand size, so drawing past it gains nothing.
 
 ## Already tried and measured
 
@@ -77,6 +79,7 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Issue #34** (no asset installed over an unrezzed asset; an agenda still may, for the ice): 25 asset-over-asset installs → 0 over 200 games (seed 1), agenda-over-asset 44 → 52; Corp 46.5% → 46.0%, 35.0 → 34.7 turns.
 
 - **Issue #48** (Easy Corp clicked for credits every turn: `evaluateSimple` sees no value in ice): Easy vs Easy Corp 0% → 66% (50 games, seed 1) with the full evaluator alone, 46% vs a Normal Runner. The share of next-best picks barely matters against a Normal Runner (100 games, seed 1001): 0.25 → 31%, 0.4 → 26%, 0.6 → 32%; the search is what separates Normal (61% on that seed).
+- **Issue #49** (Runner drawing past hand size), 120 games on standard decks (seed 1), per game: before, 23.3 draws, 20.9 of them at or over hand size, and 22.5 cards discarded to hand size (7.5 economy, 3.4 icebreakers). The grip cap alone: 3.9 draws, 0.04 discards; Corp 74.2% → 62.5% (starter decks, 100 games: seed 1 51% → 39%, seed 1001 61% → 60%). It still took a credit over a playable economy event while at 3 credits or less 2.0 times a game; `economyPlayBonus` brought that to 0.5 (0 on starter decks), Corp 63.3% / 41% / 50%. Also measured and dropped: grip cards past the third worth 1 instead of 5 (Corp 61.7% / 51% / 57%, twice the installs); a bonus per credit up to 4–6 (Corp 44–50% on seed 1); banning click-credit and click-draw while an economy event is playable at 3 credits or less (no gain). About half of Runner turns still start at 2 credits or less.
 - **Issue #40** (Corp clicking for credits over better plays), starter decks, seed 1, 100-game traces: clicks for credits 16.1 → 9.3 a game, clicks to draw 0 → 1.9, asset rezzes 0 → 1.1, advancement on assets 9.0 → 1.4, ice installed with nothing to rez it 1.8 → 1.3; clicks for credits while Predictive Planogram or Hedge Fund could be played went to 0. Over 200 games, Corp 41.0% → 54.0% on seed 1 (30.9 → 28.3 turns), 38.0% → 64.5% on seed 1001, and 67.5% → 73.0% on standard decks (34.8 → 31.4 turns). Hard vs Hard (50 games): 46% → 60%.
 
 ## Where the Corp loses

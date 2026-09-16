@@ -21,7 +21,7 @@ function givesCredits(value: unknown, side: Side): boolean {
 }
 
 /** An economy card: one that makes its player credits. Ice and agendas that do (Tithe, Offworld Office) aren't what an opening hand counts on. */
-function isEconomy(code: CardCode, side: Side): boolean {
+export function isEconomy(code: CardCode, side: Side): boolean {
   const type = getCard(code).typeCode;
   return type !== "ice" && type !== "agenda" && givesCredits(getCardScript(code), side);
 }

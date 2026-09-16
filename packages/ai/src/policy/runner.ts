@@ -18,7 +18,7 @@ import {
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
 import { evaluatorFor, WEIGHTS } from "../eval.js";
-import { mulliganAction } from "./mulligan.js";
+import { isEconomy, mulliganAction } from "./mulligan.js";
 
 /**
  * Runner policy (spec §9.3): one explicit hard gate on top of the generic
@@ -94,12 +94,10 @@ function expectedAgendas(runnerView: PlayerView, serverId: ServerId): number {
   return agendas;
 }
 
-/** Whether one of the Runner's icebreakers breaks this kind of ice and the Runner has roughly the credits to get through it. */
-function canProbablyBreak(runnerView: PlayerView, ice: RedactedCard): boolean {
-  if (!ice.code) return false;
-  const def = getCard(ice.code as CardCode);
-  const strength = "strength" in def ? (def.strength ?? 0) : 0;
-  const hasBreaker = runnerView.runner.rig.programs.some((id) => {
+/** Whether one of the Runner's installed icebreakers breaks this kind of ice. */
+function hasBreakerFor(runnerView: PlayerView, iceCode: CardCode): boolean {
+  const def = getCard(iceCode);
+  return runnerView.runner.rig.programs.some((id) => {
     const code = runnerView.cards[id]?.code;
     const abilities = code ? (getCardScript(code as CardCode)?.breakAbilities ?? []) : [];
     return abilities.some(
@@ -107,7 +105,35 @@ function canProbablyBreak(runnerView: PlayerView, ice: RedactedCard): boolean {
         !ability.selfBreak && !ability.requiresHostedOnCurrentIce && (!ability.subtypeFilter || ability.subtypeFilter.some((t) => def.subtypes.includes(t)))
     );
   });
-  return hasBreaker && runnerView.runner.credits >= strength + 2;
+}
+
+/** Whether one of the Runner's icebreakers breaks this kind of ice and the Runner has roughly the credits to get through it. */
+function canProbablyBreak(runnerView: PlayerView, ice: RedactedCard): boolean {
+  if (!ice.code) return false;
+  const def = getCard(ice.code as CardCode);
+  const strength = "strength" in def ? (def.strength ?? 0) : 0;
+  return hasBreakerFor(runnerView, ice.code as CardCode) && runnerView.runner.credits >= strength + 2;
+}
+
+/**
+ * Rezzed ice that is sure to end the run: nothing the Runner has breaks it,
+ * it can't be broken with clicks (Brân 1.0), and one of its subroutines ends
+ * the run outright or on a condition the Runner already meets (Whitespace
+ * at 6 credits or less).
+ */
+function surelyEndsTheRun(runnerView: PlayerView, ice: RedactedCard): boolean {
+  if (!ice.rezzed || !ice.code || hasBreakerFor(runnerView, ice.code as CardCode)) return false;
+  const script = getCardScript(ice.code as CardCode);
+  if (script?.breakAbilities?.some((ability) => ability.selfBreak)) return false;
+  return (script?.subroutines ?? []).some(({ effect }) => {
+    if (effect.kind === "endTheRun") return true;
+    return (
+      effect.kind === "ifThen" &&
+      effect.then.kind === "endTheRun" &&
+      effect.condition.kind === "runnerCreditsAtMost" &&
+      runnerView.runner.credits <= effect.condition.amount
+    );
+  });
 }
 
 /** A rough chance of getting past all of a server's ice. */
@@ -118,6 +144,7 @@ function chanceToGetIn(runnerView: PlayerView, serverId: ServerId): number {
   for (const iceId of server.ice) {
     const ice = runnerView.cards[iceId];
     if (!ice) continue;
+    if (surelyEndsTheRun(runnerView, ice)) return 0;
     chance *= !ice.rezzed ? 0.5 : canProbablyBreak(runnerView, ice) ? 0.85 : 0.15;
   }
   return chance;
@@ -179,6 +206,47 @@ function brokenSubroutineWeight(result: ApplyResult, action: Extract<Action, { t
     if (!effect || (effect.kind === "sequence" && effect.effects.length === 0)) return total;
     return total + (effect.kind === "endTheRun" ? 2 : 1);
   }, 0);
+}
+
+/**
+ * How much the Runner wants to keep a card in its grip when discarding to
+ * hand size: an icebreaker for a kind of ice its rig can't break yet, then
+ * economy, then anything else. Every card in the grip looks the same to the
+ * evaluator, so without this the discard is a coin flip.
+ */
+function keepPriority(runnerView: PlayerView, cardId: InstanceId): number {
+  const code = runnerView.cards[cardId]?.code as CardCode | undefined;
+  if (!code) return 0;
+  const def = getCard(code);
+  if (def.subtypes.includes("Icebreaker")) {
+    const covered = runnerView.runner.rig.programs.some((id) => {
+      const installed = runnerView.cards[id]?.code;
+      return installed ? getCard(installed as CardCode).subtypes.some((t) => t !== "Icebreaker" && def.subtypes.includes(t)) : false;
+    });
+    if (!covered) return 2;
+  }
+  return isEconomy(code, "runner") ? 1 : 0;
+}
+
+/** The discards to hand size that throw away the least worth keeping, or all of `actions` when no such prompt is up. */
+function leastValuedDiscards(runnerView: PlayerView, actions: readonly Action[]): readonly Action[] {
+  if (runnerView.pendingPrompt?.kind !== "discard-to-hand-size" || runnerView.pendingPrompt.player !== "runner") return actions;
+  const priority = (a: Action) => (a.type === "resolve-prompt" ? keepPriority(runnerView, a.optionId as InstanceId) : Infinity);
+  const lowest = Math.min(...actions.map(priority));
+  return actions.filter((a) => priority(a) === lowest);
+}
+
+/**
+ * Playing an economy event (Sure Gamble, Creative Commission) turns a card
+ * into credits, and the credits are what the card was for. Scored as it
+ * stands it would also cost a card's worth of grip, which outweighs the
+ * credits whenever the Runner is short of them, so the bot clicked for one
+ * credit instead. Easy's evaluator doesn't count the grip, so there's nothing to make up.
+ */
+function economyPlayBonus(runnerView: PlayerView, action: Action, difficulty: Difficulty): number {
+  if (action.type !== "play" || difficulty === "easy") return 0;
+  const code = runnerView.cards[action.cardId]?.code as CardCode | undefined;
+  return code && isEconomy(code, "runner") ? WEIGHTS.runnerGripSafety : 0;
 }
 
 type EffectOption = { id: string; effect?: Effect };
@@ -274,7 +342,7 @@ export function chooseRunnerAction(
     if (a.type !== "run") return true;
     return knownLethalDamage(state, a.serverId) < gripSize;
   });
-  const candidates = safeActions.length > 0 ? safeActions : actions;
+  const candidates = leastValuedDiscards(runnerView, safeActions.length > 0 ? safeActions : actions);
   return genericChooseAction(
     state,
     "runner",
@@ -282,6 +350,8 @@ export function chooseRunnerAction(
     difficulty,
     botRng,
     (action, result) =>
-      (action.type === "run" ? runValue(state, action.serverId) : midRunBonus(state, action, result)) + finishedInstallBonus(action, result, score)
+      (action.type === "run" ? runValue(state, action.serverId) : midRunBonus(state, action, result)) +
+      finishedInstallBonus(action, result, score) +
+      economyPlayBonus(runnerView, action, difficulty)
   );
 }

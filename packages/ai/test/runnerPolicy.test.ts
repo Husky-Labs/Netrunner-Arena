@@ -1,7 +1,8 @@
-import { asCardCode } from "@netrunner/data";
-import { allocateInstanceId, apply, legalActions, newCardInstance, seedRng, type GameState, type InstanceId } from "@netrunner/engine";
+import { asCardCode, getCard } from "@netrunner/data";
+import { allocateInstanceId, apply, legalActions, maxHandSize, moveCard, newCardInstance, seedRng, view, type GameState, type InstanceId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { chooseGameAction } from "../src/index.js";
+import { evaluate } from "../src/eval.js";
 import { runValue } from "../src/policy/runner.js";
 import { baselineGame, decidingSide } from "./helpers/testGame.js";
 
@@ -49,6 +50,82 @@ describe("Runner policy: running", () => {
     expect(running.run?.phase).toBe("movement");
     const choice = chooseGameAction(running, "runner", legalActions(running, "runner"), "normal", seedRng(5));
     expect(choice.action.type).toBe("continue-movement");
+  });
+});
+
+describe("Runner policy: running into ice it can't get past (issue #49)", () => {
+  /** Whitespace rezzed on HQ, and nothing in the Runner's rig. */
+  function whitespaceOnHq(credits: number): GameState {
+    const placed = putInGrip(openTableRunnerTurn(), "30074");
+    const state = moveCard(placed.state, placed.cardId, { kind: "server-ice", serverId: "hq" });
+    const whitespace = { ...state.cards[placed.cardId]!, rezzed: true };
+    return { ...state, cards: { ...state.cards, [placed.cardId]: whitespace }, runner: { ...state.runner, credits } };
+  }
+
+  it("sees no chance of getting past Whitespace with 6 credits or less and no decoder", () => {
+    expect(runValue(whitespaceOnHq(0), "hq")).toBe(-2);
+    expect(runValue(whitespaceOnHq(10), "hq")).toBeGreaterThan(-2);
+  });
+
+  /** Rezzed Palisade on HQ and R&D, and nothing but non-agendas face up in Archives. */
+  function nothingWorthRunning(): GameState {
+    let state = openTableRunnerTurn();
+    for (const id of state.corp.archivesFaceDown) state = moveCard(state, id, { kind: "archives", faceup: true });
+    expect(state.corp.archivesFaceUp.every((id) => getCard(state.cards[id]!.code).typeCode !== "agenda")).toBe(true);
+    for (const serverId of ["hq", "rd"] as const) {
+      const placed = putInGrip(state, "30072");
+      state = moveCard(placed.state, placed.cardId, { kind: "server-ice", serverId });
+      state = { ...state, cards: { ...state.cards, [placed.cardId]: { ...state.cards[placed.cardId]!, rezzed: true } } };
+    }
+    return state;
+  }
+
+  it("takes a credit rather than run into Palisade or an Archives with nothing to find", () => {
+    const state = nothingWorthRunning();
+    const choice = chooseGameAction(state, "runner", legalActions(state, "runner"), "normal", seedRng(5));
+    expect(choice.action.type).toBe("click-credit");
+  });
+
+  it("plays Creative Commission when broke, rather than clicking for a credit", () => {
+    const placed = putInGrip(nothingWorthRunning(), "30020");
+    const state: GameState = { ...placed.state, runner: { ...placed.state.runner, credits: 2 } };
+    const choice = chooseGameAction(state, "runner", legalActions(state, "runner"), "normal", seedRng(5));
+    expect(choice.action).toEqual({ type: "play", cardId: placed.cardId });
+  });
+});
+
+describe("Runner policy: hand size (issue #49)", () => {
+  /** The Runner's grip holding exactly `codes`. */
+  function withGrip(state: GameState, codes: readonly string[]): { state: GameState; ids: InstanceId[] } {
+    let next: GameState = { ...state, runner: { ...state.runner, grip: [] } };
+    const ids: InstanceId[] = [];
+    for (const code of codes) {
+      const placed = putInGrip(next, code);
+      next = placed.state;
+      ids.push(placed.cardId);
+    }
+    return { state: next, ids };
+  }
+
+  it("values no card past hand size, so drawing there gains nothing", () => {
+    const state = openTableRunnerTurn();
+    const full = withGrip(state, Array(maxHandSize(state.runner)).fill("30028")).state;
+    const over = withGrip(state, Array(maxHandSize(state.runner) + 1).fill("30028")).state;
+    expect(evaluate(view(over, "runner"), "runner")).toBe(evaluate(view(full, "runner"), "runner"));
+  });
+
+  it("discards to hand size keeping economy and a breaker it lacks", () => {
+    const state = openTableRunnerTurn();
+    // Creative Commission and Sure Gamble twice each, Cleaver and Jailbreak: one card too many.
+    const grip = withGrip(state, ["30020", "30030", "30020", "30030", "30006", "30028"]);
+    const discarding: GameState = {
+      ...grip.state,
+      pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options: grip.state.runner.grip, min: 1, max: 1, source: null },
+    };
+    for (let seed = 1; seed <= 10; seed++) {
+      const choice = chooseGameAction(discarding, "runner", legalActions(discarding, "runner"), "hard", seedRng(seed));
+      expect(choice.action).toEqual({ type: "resolve-prompt", optionId: grip.ids[5] });
+    }
   });
 });
 
