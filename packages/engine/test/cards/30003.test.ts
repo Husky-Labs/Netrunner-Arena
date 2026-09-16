@@ -4,7 +4,7 @@ import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
-import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
+import { accessInRootOrder, fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /** Nico Campaign (an asset with a trash cost) in a new remote — plus, if asked, Anoetic Void (an upgrade, trash cost 1) beside it. */
 function setupWithCarnivoreAndTarget({ withUpgrade = false } = {}) {
@@ -33,12 +33,12 @@ function setupWithCarnivoreAndTarget({ withUpgrade = false } = {}) {
   return { state: s, carnivoreId: carnivore.cardId, remoteId, assetId: installedId(installed) };
 }
 
-/** Runs the (iceless) remote and breaches it; the Corp declines to rez anything as the Runner approaches. */
+/** Runs the (iceless) remote and breaches it; the Corp declines to rez anything as the Runner approaches, and a root holding two cards is taken in its own order. */
 function breach(state: GameState, remoteId: ServerId): GameState {
   let s = apply(state, { type: "run", serverId: remoteId }).state;
   s = apply(s, { type: "continue-movement" }).state;
   if (s.run?.phase === "approach-server") s = apply(s, { type: "no-rez" }).state;
-  return s;
+  return accessInRootOrder(s);
 }
 
 /** Pays Carnivore's cost with the first two grip cards offered, returning them. */

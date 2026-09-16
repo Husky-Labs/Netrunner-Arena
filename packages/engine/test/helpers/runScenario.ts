@@ -5,6 +5,20 @@ import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { putInHand, testSetup } from "./testGame.js";
 
 /** Fast-forwards through the Corp's action phase (and any discard) with plain credit clicks, landing on the Runner's turn. */
+/**
+ * Answers an `access-order` prompt (CR §7.3.4) with the first candidate — the
+ * order a breach took before it started asking (#81) — so a test about
+ * something else keeps the sequence it was written for. A no-op when nothing
+ * is being asked.
+ */
+export function accessInRootOrder(state: GameState): GameState {
+  if (state.pendingPrompt?.kind !== "access-order") return state;
+  const first = (state.pendingPrompt.options as { id: string }[])[0]!.id;
+  const result = apply(state, { type: "resolve-prompt", optionId: first });
+  if (result.error) throw new Error(result.error.message);
+  return result.state;
+}
+
 export function fastForwardToRunnerTurn(state: GameState): GameState {
   let s = state;
   while (s.turn.activePlayer === "corp") {

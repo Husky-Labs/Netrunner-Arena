@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import type { ApplyResult } from "../../src/actions/types.js";
 import { newGame, type GameState } from "../../src/state/game.js";
-import type { InstanceId } from "../../src/state/ids.js";
+import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
 import { finishInstall, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
@@ -175,5 +175,79 @@ describe("access order with a card in a central's root (CR §7.3.4)", () => {
     const { state } = withRootUpgrade("rd");
     const breached = breach(state, "rd");
     expect(apply(breached.state, { type: "resolve-prompt", optionId: "skip" }).error).toBeDefined();
+  });
+});
+
+// #81: these two were accessed in the engine's own order, with nothing asked.
+describe("access order among several cards in one place (CR §7.3.4)", () => {
+  function accessedIds(result: ApplyResult): InstanceId[] {
+    return result.events.filter((e) => e.kind === "accessed").map((e) => e.cardId as InstanceId);
+  }
+
+  /** The Runner's turn with exactly `codes` faceup in Archives and a broke Corp, so nothing pauses the run. */
+  function archivesWith(codes: string[]): { state: GameState; ids: InstanceId[] } {
+    let state = fastForwardToRunnerTurn(newGame(testSetup()));
+    // The turn's mandatory draw and discard leave cards in Archives already.
+    for (const id of [...state.corp.archivesFaceUp, ...state.corp.archivesFaceDown]) state = moveCard(state, id, { kind: "rd" });
+    const ids: InstanceId[] = [];
+    for (const code of codes) {
+      const placed = putInHand(state, "corp", code);
+      state = moveCard(placed.state, placed.cardId, { kind: "archives", faceup: true });
+      ids.push(placed.cardId);
+    }
+    return { state: { ...state, runner: { ...state.runner, credits: 10 }, corp: { ...state.corp, credits: 0 } }, ids };
+  }
+
+  function breachServer(state: GameState, serverId: ServerId): ApplyResult {
+    const ran = apply(state, { type: "run", serverId });
+    return apply(ran.state, { type: "continue-movement" });
+  }
+
+  it("Archives: asks which card to access while more than one is left, and accesses the one chosen first", () => {
+    const { state, ids } = archivesWith(["30037", "30075"]); // Nico Campaign, Hedge Fund
+    const breached = breachServer(state, "archives");
+
+    expect(accessedIds(breached)).toEqual([]);
+    expect(breached.state.pendingPrompt?.kind).toBe("access-order");
+    const options = breached.state.pendingPrompt!.options as { id: string; label: string }[];
+    expect(options.map((o) => o.id)).toEqual(ids);
+    // Every card in Archives is faceup by now, so the UI names them from the view.
+    expect(options.map((o) => o.label)).toEqual(["Access a card in Archives", "Access a card in Archives"]);
+
+    // With one card left there's nothing to choose, so the rest follows at once.
+    const chosen = apply(breached.state, { type: "resolve-prompt", optionId: ids[1]! });
+    expect(chosen.error).toBeUndefined();
+    expect(accessedIds(chosen)).toEqual([ids[1]!, ids[0]!]);
+    expect(chosen.state.pendingPrompt).toBeNull();
+    expect(chosen.state.run).toBeNull();
+  });
+
+  it("Archives: asks nothing when it holds a single card", () => {
+    const { state, ids } = archivesWith(["30075"]);
+    const breached = breachServer(state, "archives");
+    expect(breached.state.pendingPrompt).toBeNull();
+    expect(accessedIds(breached)).toEqual(ids);
+  });
+
+  it("a remote's root: asks which of its two cards to access first", () => {
+    let state: GameState = newGame(testSetup());
+    state = { ...state, corp: { ...state.corp, credits: 10 } };
+    const nico = putInHand(state, "corp", "30037"); // asset
+    const installed = apply(nico.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } });
+    const remoteId = Object.keys(installed.state.corp.servers).find((id) => id.startsWith("remote-")) as ServerId;
+    const manegarm = putInHand(installed.state, "corp", "30042"); // upgrade, so both stay in the root
+    const withBoth = apply(manegarm.state, { type: "click-install", cardId: manegarm.cardId, destination: { serverId: remoteId } });
+
+    let ready = fastForwardToRunnerTurn(finishInstall(withBoth.state));
+    ready = { ...ready, runner: { ...ready.runner, credits: 10 }, corp: { ...ready.corp, credits: 0 } };
+    const root = ready.corp.servers[remoteId]!.root;
+    expect(root).toHaveLength(2);
+
+    const breached = breachServer(ready, remoteId);
+    expect(breached.state.pendingPrompt?.kind).toBe("access-order");
+    const options = breached.state.pendingPrompt!.options as { id: string; label: string }[];
+    expect(options.map((o) => o.id)).toEqual(root);
+    // An unrezzed root card stays unnamed: the label says only where it sits.
+    expect(options.map((o) => o.label)).toEqual(["Access a card in the root", "Access a card in the root"]);
   });
 });

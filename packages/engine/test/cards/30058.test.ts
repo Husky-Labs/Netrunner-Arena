@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
-import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
+import { accessInRootOrder, fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 function installAlone() {
   let state = newGame(testSetup());
@@ -57,6 +57,7 @@ describe("30058 AMAZE Amusements", () => {
     let s = apply(state, { type: "run", serverId: remoteId }).state;
     s = apply(s, { type: "continue-movement" }).state;
     const tagsBefore = s.runner.tags;
+    s = accessInRootOrder(s); // two cards in the root: take AMAZE first, as before
     s = apply(s, { type: "resolve-prompt", optionId: "skip" }).state; // decline to trash AMAZE Amusements; the agenda is still accessed (mandatory steal)
     expect(s.run).toBeNull();
     expect(s.runner.tags).toBe(tagsBefore + 2);
@@ -78,6 +79,7 @@ describe("30058 AMAZE Amusements", () => {
     s = apply(s, { type: "continue-movement" }).state;
     const tagsBefore = s.runner.tags;
     // AMAZE is accessed first (installed before the agenda); trash it mid-access.
+    s = accessInRootOrder(s);
     expect(s.pendingPrompt?.source).toBe(amazeId);
     s = apply(s, { type: "resolve-prompt", optionId: "trash" }).state;
     expect(s.cards[amazeId]!.zone.kind).toBe("archives");

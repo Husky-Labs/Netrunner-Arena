@@ -62,13 +62,6 @@ Entry format:
 - **Simplification:** the destination prompt doesn't name the card, because the Runner sees the prompt.
 - **Status:** simplification.
 
-## Access order in a breach (CR §7.3.4)
-
-- **Where:** `packages/engine/src/phases/breach.ts` (`continueBreach`, `resolveAccessOrder`)
-- **Rule:** the Runner chooses each card to access next from the current candidates: the cards in the root and, for a central, the cards in HQ, R&D or Archives (CR §7.3.4, §7.4.1).
-- **What we do:** while a root card and an R&D or HQ access are both left, an `access-order` prompt offers each root card or the central's next card. Otherwise nothing is asked: several cards in a remote's root, and Archives, are accessed in a fixed order. That order only matters when one access changes a later one (a trap, or credits spent on a trash).
-- **Status:** simplification.
-
 ## Checkpoints: unique cards and consoles
 
 - **Where:** `packages/engine/src/phases/checkpoint.ts`, `packages/engine/src/actions/apply.ts` (`finalize`)

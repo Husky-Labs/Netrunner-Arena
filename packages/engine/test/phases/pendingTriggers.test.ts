@@ -31,7 +31,15 @@ function stealThenTrashDecision() {
   s = leech.state;
 
   s = apply(s, { type: "run", serverId: remoteId }).state;
-  const breached = apply(s, { type: "continue-movement" });
+  let breached = apply(s, { type: "continue-movement" });
+  // Two cards in the root, so the breach asks which to access first (#81).
+  // Take the agenda, the one it reached first before it asked; the steal's
+  // own events belong to this breach either way.
+  if (breached.state.pendingPrompt?.kind === "access-order") {
+    const first = (breached.state.pendingPrompt.options as { id: string }[])[0]!.id;
+    const answered = apply(breached.state, { type: "resolve-prompt", optionId: first });
+    breached = { ...answered, events: [...breached.events, ...answered.events] };
+  }
   return { breached, agendaId: installedId(installedAgenda), upgradeId: installedId(installedUpgrade), leechId: leech.cardId };
 }
 
