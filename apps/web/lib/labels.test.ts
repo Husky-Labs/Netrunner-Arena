@@ -19,6 +19,7 @@ import {
   seedNote,
   winReason,
   turnControlsHeading,
+  turnPillText,
 } from "./labels";
 
 describe("empty deck draw warning", () => {
@@ -523,6 +524,16 @@ describe("action labels", () => {
     expect(describeAction({} as PlayerView, { type: "pass" })).toBe("End turn");
     expect(turnControlsHeading([{ type: "pass" }])).toBe("Score an agenda or end your turn");
     expect(turnControlsHeading([{ type: "click-credit" }, { type: "click-draw" }])).toBe("Choose an action");
+  });
+
+  // #115: the pill followed whoever was deciding, so the Corp AI rezzing ice
+  // during the Runner's own run announced "Corp's turn".
+  it("names whose turn it is, even while the opponent decides something inside it", () => {
+    const turnOf = (activePlayer: "corp" | "runner") => ({ turn: { activePlayer } }) as unknown as PlayerView;
+    expect(turnPillText(turnOf("corp"), "runner")).toBe("Corp's turn");
+    expect(turnPillText(turnOf("runner"), "corp")).toBe("Runner's turn");
+    expect(turnPillText(turnOf("runner"), "runner")).toBe("Your turn");
+    expect(turnPillText(turnOf("corp"), "corp")).toBe("Your turn");
   });
 
   it("says whether Continue leads to more ice or to the server", () => {

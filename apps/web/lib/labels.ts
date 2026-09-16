@@ -391,6 +391,18 @@ export function turnControlsHeading(actions: readonly Action[]): string {
   return actions.some((a) => a.type === "pass") ? "Score an agenda or end your turn" : "Choose an action";
 }
 
+/**
+ * The pill under the AI's status line: whose turn it is. Not who is acting
+ * right now — the Corp rezzing ice or answering a prompt inside your own run
+ * doesn't take the turn from you (#115). The status line above the pill is
+ * what says the opponent is deciding something.
+ */
+export function turnPillText(view: Pick<PlayerView, "turn">, humanSide: Side): string {
+  const owner = view.turn.activePlayer;
+  if (owner === humanSide) return "Your turn";
+  return owner === "corp" ? "Corp's turn" : "Runner's turn";
+}
+
 /** The mulligan prompt's heading and what taking one does, for the player deciding (CR §1.6.6). */
 export function mulliganPromptText(side: Side): { heading: string; detail: string } {
   const deck = side === "corp" ? "R&D" : "your stack";

@@ -4,7 +4,7 @@ import type { Action, PlayerView, Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
 import { confirmPhase, msUntilConfirmPhaseChange, pressConfirm, type PendingConfirm } from "../lib/confirmClick";
 import { actionTip, endTurnTip } from "../lib/controlTips";
-import { describeAction, emptyDrawWarning, turnControlsHeading } from "../lib/labels";
+import { describeAction, emptyDrawWarning, turnControlsHeading, turnPillText } from "../lib/labels";
 import { aiPlaybackStatus, useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 import { WithTip } from "./Tip";
@@ -14,7 +14,7 @@ import { WithTip } from "./Tip";
  * small ones, replacing the "Choose an action" band, the button stack beside
  * the hand, and the AI-turn readout. What it shows depends on the moment:
  * - your action phase: "Choose an action", every basic action as a labeled button (the credit badge and draw pile are shortcuts for the same actions), End Turn, clicks remaining
- * - the opponent's turn: an inert "Corp's turn" pill, with the step the AI is currently taking and Skip
+ * - anything the AI is deciding: an inert pill naming whose turn it is, with the step the AI is currently taking and Skip. The turn is the turn's own, not whoever is deciding: the Corp rezzing ice inside your run leaves the pill on "Your turn" (#115).
  * Nothing shows while a prompt is up (`PromptBar`/`AccessPanel` own that moment) or while a run needs a decision (`RunScene` holds Continue, Jack out, Don't rez and Let them in).
  *
  * End Turn spends every click left on credits, so with clicks left it takes
@@ -126,7 +126,6 @@ export function TurnControls({
     );
   }
 
-  const opponentName = humanSide === "corp" ? "Runner" : "Corp";
   return (
     <div className="flex w-full flex-col items-stretch gap-1.5">
       {pendingAiStepCount > 0 ? (
@@ -145,7 +144,7 @@ export function TurnControls({
       )}
       <div className="flex items-center justify-center gap-2 rounded-full border-2 border-line bg-ink/80 px-4 py-2.5 text-sm font-bold uppercase tracking-wider text-[#7a8296]">
         <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden />
-        {opponentName}&apos;s turn
+        {turnPillText(view, humanSide)}
       </div>
     </div>
   );
