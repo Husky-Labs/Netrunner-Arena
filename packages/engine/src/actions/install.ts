@@ -3,7 +3,7 @@ import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { canAfford, payClickCredit } from "./costs.js";
-import { breaksConsoleLimit, canMakeRoomFor, corpDestinationViolation, installCost } from "./installRules.js";
+import { canMakeRoomFor, corpDestinationViolation, installCost } from "./installRules.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
 export { installCost };
@@ -58,8 +58,9 @@ export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarge
   if (!canAfford(state, "runner", { clicks: CLICK_INSTALL_COST.clicks, credits: installCost(state, card.code) })) {
     return { message: "Cannot afford install cost" };
   }
+  // A second console installs normally: CR §10.1 trashes the older one at the
+  // next checkpoint (`trashSupersededCards`), like a duplicate unique card.
   if (!canMakeRoomFor(state, card.code)) return { message: "Not enough memory units" };
-  if (breaksConsoleLimit(state, card.code)) return { message: "Limit 1 console per player" };
   if (def.subtypes.includes("Trojan")) {
     if (!hostTarget) return { message: "This program must be installed hosted on a piece of ice" };
     if (!allInstalledIce(state).includes(hostTarget)) return { message: "Host target must be an installed piece of ice" };

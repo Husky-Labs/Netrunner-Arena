@@ -4,7 +4,6 @@ import { canPayRunnerCredits, gainCredits, payRunnerCredits, runnerSpendableCred
 import {
   affordableCorpDestinations,
   agendaOrAssetInRoot,
-  breaksConsoleLimit,
   canMakeRoomFor,
   hasMemoryFor,
   installCost,
@@ -665,7 +664,7 @@ export function resolveEffect(
         if (!["program", "hardware", "resource"].includes(cardDef.typeCode)) return false;
         if (effect.cardTypes && !effect.cardTypes.includes(cardDef.typeCode as "program" | "hardware" | "resource")) return false;
         if (cardDef.subtypes.includes("Trojan")) return false; // needs a host-ice choice too — see effects/types.ts
-        return canPayRunnerCredits(state, installCost(state, c.code)) && canMakeRoomFor(state, c.code) && !breaksConsoleLimit(state, c.code);
+        return canPayRunnerCredits(state, installCost(state, c.code)) && canMakeRoomFor(state, c.code);
       });
       if (eligible.length === 0) return { state, events: [] };
       const options = [

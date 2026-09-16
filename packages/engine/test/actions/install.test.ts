@@ -264,16 +264,24 @@ describe("click-install (CR §8.5)", () => {
     expect(result.error).toBeDefined();
   });
 
-  it("allows only one console per player", () => {
+  // #80: this used to be refused outright ("Limit 1 console per player"). CR
+  // §10.1 handles the limit like uniqueness instead: the install is legal and
+  // the older console is trashed at the checkpoint.
+  it("replaces the installed console when the Runner installs another", () => {
     let s = fastForwardToRunnerTurn(newGame(testSetup()));
     s = { ...s, runner: { ...s.runner, credits: 20 } };
+    const base = s.runner.memoryUnits.available;
     const pantograph = putInHand(s, "runner", "30023"); // console
     const carnivore = putInHand(pantograph.state, "runner", "30003"); // console
     s = apply(carnivore.state, { type: "click-install", cardId: pantograph.cardId }).state;
     expect(s.runner.rig.hardware).toContain(pantograph.cardId);
+    expect(legalActions(s, "runner")).toContainEqual({ type: "click-install", cardId: carnivore.cardId });
 
     const second = apply(s, { type: "click-install", cardId: carnivore.cardId });
-    expect(second.error?.message).toBe("Limit 1 console per player");
-    expect(legalActions(s, "runner")).not.toContainEqual({ type: "click-install", cardId: carnivore.cardId });
+    expect(second.error).toBeUndefined();
+    expect(second.state.runner.rig.hardware).toEqual([carnivore.cardId]);
+    expect(second.state.runner.heap).toContain(pantograph.cardId);
+    // One console's worth of memory, not two.
+    expect(second.state.runner.memoryUnits.available).toBe(base + 1);
   });
 });

@@ -1,7 +1,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
   ACCESS_ORDER_DECK_OPTION,
-  activeUniqueCopy,
+  supersededByActivating,
   apply,
   encounterBreakers,
   getCardScript,
@@ -267,8 +267,10 @@ export function chooseRunnerAction(
 
   const gripSize = runnerView.runner.grip.length;
   const safeActions = actions.filter((a) => {
-    // A second copy of a unique card only trashes the first (CR §10.1.1).
-    if (a.type === "click-install") return !activeUniqueCopy(runnerView, a.cardId);
+    // A second copy of a unique card only trashes the first (CR §10.1.1), and
+    // a second console replaces the one already installed (CR §10.1): the bot
+    // doesn't throw away what it has to install the same thing again.
+    if (a.type === "click-install") return !supersededByActivating(runnerView, a.cardId);
     if (a.type !== "run") return true;
     return knownLethalDamage(state, a.serverId) < gripSize;
   });
