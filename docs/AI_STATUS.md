@@ -8,7 +8,7 @@
 - No cheating: `test/noCheat.test.ts` changes the other side's hidden zones and checks the chosen action stays the same. One case covers the Corp's search: it also changes the game's RNG and checks the search's answer.
 - The Corp's search never plays on the real `GameState`. It plays on a belief state built from `view(state, "corp")`, with the Runner's grip, stack and set-aside cards replaced by a stand-in and a fixed RNG.
 - Speed: over 100 Normal games a Corp decision takes 0.86 ms on average, 5.3 ms at p99 and 11.7 ms at most (spec §9.1 targets under 300 ms). Each decision has a 2-second cap, falling back to the best action scored so far, and the bot's RNG is seeded separately from the game's.
-- Easy uses a simpler evaluator and no search. Hard differs from Normal only by dropping the Corp's unprotected-agenda gate, which with the search makes no measurable difference.
+- Easy Corp is the Normal Corp without the search or rezzing ice on approach, and on 40% of its action-phase decisions it takes the next-best action (`EASY_CORP_MISTAKE_RATE`). Easy Runner uses a simpler evaluator (`evaluateSimple`: agenda points and credits). Hard differs from Normal only by dropping the Corp's unprotected-agenda gate, which with the search makes no measurable difference.
 
 ## Baseline
 
@@ -30,7 +30,7 @@ Game `i` of a sim uses seed `seed + i`, so `--seed 2` shares 199 of its 200 game
 
 Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 28.9 turns, Corp 55.4% / Runner 44.6%, 0 crashes and 0 illegal actions, in 65 s: met.
 
-Easy vs Easy (50 games, seed 1): Corp 0%, 20.0 turns. Hard vs Hard (50 games, seed 1): Corp 60.0%, 27.5 turns.
+Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 34.0% (seed 1) and 43.0% (seed 1001), 21–24 turns; vs Normal Runner, 32.0% and 26.0%. `test/easyCorp.test.ts` checks it has ice installed after its third turn in at least 18 of 20 games. Hard vs Hard (50 games, seed 1): Corp 60.0%, 27.5 turns.
 
 Until issue #54 the sim played 40-card round-robin fills of the card pool. The numbers under "Already tried and measured" and "Where the Corp loses" come from those decks, so compare them with each other, not with the baseline above.
 
@@ -76,6 +76,7 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 - **Issues #3, #5 and #6** (Ansel/Brân installs, Overclock run credits, installing over cards) didn't move the numbers. Over 100 games the Corp answered all 310 install trash prompts with Done.
 - **Issue #34** (no asset installed over an unrezzed asset; an agenda still may, for the ice): 25 asset-over-asset installs → 0 over 200 games (seed 1), agenda-over-asset 44 → 52; Corp 46.5% → 46.0%, 35.0 → 34.7 turns.
 
+- **Issue #48** (Easy Corp clicked for credits every turn: `evaluateSimple` sees no value in ice): Easy vs Easy Corp 0% → 66% (50 games, seed 1) with the full evaluator alone, 46% vs a Normal Runner. The share of next-best picks barely matters against a Normal Runner (100 games, seed 1001): 0.25 → 31%, 0.4 → 26%, 0.6 → 32%; the search is what separates Normal (61% on that seed).
 - **Issue #40** (Corp clicking for credits over better plays), starter decks, seed 1, 100-game traces: clicks for credits 16.1 → 9.3 a game, clicks to draw 0 → 1.9, asset rezzes 0 → 1.1, advancement on assets 9.0 → 1.4, ice installed with nothing to rez it 1.8 → 1.3; clicks for credits while Predictive Planogram or Hedge Fund could be played went to 0. Over 200 games, Corp 41.0% → 54.0% on seed 1 (30.9 → 28.3 turns), 38.0% → 64.5% on seed 1001, and 67.5% → 73.0% on standard decks (34.8 → 31.4 turns). Hard vs Hard (50 games): 46% → 60%.
 
 ## Where the Corp loses

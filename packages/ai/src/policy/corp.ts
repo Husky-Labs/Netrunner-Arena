@@ -1,6 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js";
-import { CORP_HQ_CARDS_WANTED, evaluate, evaluateSimple, WEIGHTS } from "../eval.js";
+import { CORP_HQ_CARDS_WANTED, evaluate, WEIGHTS } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import { mulliganAction } from "./mulligan.js";
@@ -201,8 +201,8 @@ function drawValue(before: GameState, after: GameState): number {
 }
 
 /** Scores an action by what it draws and by the state after the bot answers the prompts it raises (`settledScore`). */
-function settledBonus(state: GameState, difficulty: Difficulty): ScoreBonus {
-  const evaluated = (s: GameState) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(s, "corp"), "corp");
+function settledBonus(state: GameState): ScoreBonus {
+  const evaluated = (s: GameState) => evaluate(view(s, "corp"), "corp");
   const score = (s: GameState) => evaluated(s) + drawValue(state, s);
   return (_action, result) => (result.state.pendingPrompt ? settledScore(result.state, score) - evaluated(result.state) : drawValue(state, result.state));
 }
@@ -232,6 +232,13 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
   };
 }
 
+/**
+ * The share of its action-phase decisions the Easy Corp takes the next-best
+ * action on. Easy is Normal without the search or rezzing ice on approach,
+ * and with these mistakes, so it still builds a board (issue #48).
+ */
+export const EASY_CORP_MISTAKE_RATE = 0.4;
+
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
   const mulligan = mulliganAction(state, "corp", actions);
   if (mulligan) return { action: mulligan, botRng };
@@ -257,8 +264,10 @@ export function chooseCorpAction(state: GameState, actions: readonly Action[], d
   const kept = keeping.length > 0 ? keeping : actions;
   const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : kept;
-  const settled = settledBonus(state, difficulty);
+  const settled = settledBonus(state);
   const reply = replyBonus(state, candidates, difficulty);
   const bonus: ScoreBonus = reply ? (action, result) => settled(action, result) + reply(action, result) : settled;
-  return genericChooseAction(state, "corp", candidates, difficulty, botRng, bonus);
+  const actionPhase = !state.run && !state.pendingPrompt && state.turn.phase === "corp-action";
+  const mistakeRate = difficulty === "easy" && actionPhase ? EASY_CORP_MISTAKE_RATE : 0;
+  return genericChooseAction(state, "corp", candidates, difficulty, botRng, bonus, mistakeRate);
 }
