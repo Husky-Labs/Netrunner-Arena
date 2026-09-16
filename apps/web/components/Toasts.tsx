@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { describeEvent } from "../lib/labels";
 import type { LogEntry } from "../lib/store";
+import { toastPlacement } from "../lib/toastPlacement";
 
 const TOAST_DURATION_MS = 4000;
 
@@ -57,6 +58,7 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
   // keeps each toast's dismissal independent of how often the effect reruns.
   const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const reduceMotion = useReducedMotion();
+  const placement = toastPlacement(view.run !== null);
 
   useEffect(() => {
     const newEntries = log.slice(seenCountRef.current);
@@ -88,15 +90,18 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
   return (
     // Right side of the table, just below the midline, over the column the
     // own half keeps clear for the piles and turn controls — never over the
-    // opponent's half, where the attacked server sits during a run.
-    <div className="pointer-events-none fixed right-3 top-1/2 z-40 flex w-60 flex-col gap-2 pt-3">
+    // opponent's half, where the attacked server sits during a run. A run
+    // scene puts its own panel exactly there, so toasts move aside for it
+    // (`toastPlacement`).
+    <div className={`pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}`}>
       <AnimatePresence>
-        {/* Only the newest few: a busy AI turn produces a burst of events, and
-            an unbounded stack grows down over the piles and turn controls. */}
-        {toasts.slice(-3).map((toast) => (
+        {/* Only the newest few (`toastPlacement`): a busy AI turn produces a
+            burst of events, and an unbounded stack grows over the piles and
+            turn controls, or into the run scene's tunnel. */}
+        {toasts.slice(-placement.maxVisible).map((toast) => (
           <motion.div
             key={toast.id}
-            initial={{ opacity: 0, x: reduceMotion ? 0 : 24 }}
+            initial={{ opacity: 0, x: reduceMotion ? 0 : placement.slideFrom }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}
