@@ -1,6 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js";
-import { evaluate, evaluateSimple } from "../eval.js";
+import { CORP_HQ_CARDS_WANTED, evaluate, evaluateSimple, WEIGHTS } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import { mulliganAction } from "./mulligan.js";
@@ -9,6 +9,7 @@ import {
   apply,
   getCardScript,
   isRemoteId,
+  legalActions,
   view,
   type Action,
   type Effect,
@@ -165,18 +166,45 @@ function finishInstall(state: GameState): GameState {
   return finished.error ? state : finished.state;
 }
 
+/** How many of its own choices in a row (Predictive Planogram's) the bot looks through when scoring the action that raises them. */
+const MAX_OWN_CHOICES = 2;
+
 /**
- * An install into a server with cards in it stops at the trash prompt, before
- * the install cost is paid. Scored as it stands, installing ice over other
- * ice would look free; this scores it as the bot finishes it, trashing nothing.
+ * The score of `state` once the bot has answered the prompts its own action
+ * raised: an install's trash prompt with Done, and a choice of effects with
+ * whichever scores best. Scored as it stands, installing ice over other ice
+ * would look free, and an operation that asks what to gain (Predictive
+ * Planogram) would look like a spent click that gains nothing.
  */
-function finishedInstallBonus(difficulty: Difficulty): ScoreBonus {
-  const score = (state: GameState) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(state, "corp"), "corp");
-  return (action, result) => {
-    if (action.type !== "click-install" && action.type !== "resolve-prompt") return 0;
-    const finished = finishInstall(result.state);
-    return finished === result.state ? 0 : score(finished) - score(result.state);
-  };
+function settledScore(state: GameState, score: (s: GameState) => number, depth = MAX_OWN_CHOICES): number {
+  const finished = finishInstall(state);
+  const prompt = finished.pendingPrompt;
+  if (depth === 0 || finished.run || prompt?.player !== "corp" || prompt.kind !== "effect-choice") return score(finished);
+  let best = -Infinity;
+  for (const action of legalActions(finished, "corp")) {
+    if (action.type !== "resolve-prompt") continue;
+    const result = apply(finished, action);
+    if (!result.error) best = Math.max(best, settledScore(result.state, score, depth - 1));
+  }
+  return best === -Infinity ? score(finished) : best;
+}
+
+/**
+ * What drawing added: `corpDrawnCard` for each card HQ gained, from `before`,
+ * toward `CORP_HQ_CARDS_WANTED`. Only drawing counts, not the cards that
+ * leave HQ: a card in HQ is there to be played or installed, and scoring
+ * HQ's size would charge Hedge Fund for the card it is.
+ */
+function drawValue(before: GameState, after: GameState): number {
+  const had = Math.min(before.corp.hq.length, CORP_HQ_CARDS_WANTED);
+  return Math.max(0, Math.min(after.corp.hq.length, CORP_HQ_CARDS_WANTED) - had) * WEIGHTS.corpDrawnCard;
+}
+
+/** Scores an action by what it draws and by the state after the bot answers the prompts it raises (`settledScore`). */
+function settledBonus(state: GameState, difficulty: Difficulty): ScoreBonus {
+  const evaluated = (s: GameState) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(s, "corp"), "corp");
+  const score = (s: GameState) => evaluated(s) + drawValue(state, s);
+  return (_action, result) => (result.state.pendingPrompt ? settledScore(result.state, score) - evaluated(result.state) : drawValue(state, result.state));
 }
 
 /** The decisions worth a look at the Runner's reply: an install into a remote, an advance, a score. */
@@ -229,8 +257,8 @@ export function chooseCorpAction(state: GameState, actions: readonly Action[], d
   const kept = keeping.length > 0 ? keeping : actions;
   const safeActions = difficulty === "hard" ? kept : kept.filter((a) => !isUnprotectedAgendaInstall(state, a));
   const candidates = safeActions.length > 0 ? safeActions : kept;
-  const finished = finishedInstallBonus(difficulty);
+  const settled = settledBonus(state, difficulty);
   const reply = replyBonus(state, candidates, difficulty);
-  const bonus: ScoreBonus = reply ? (action, result) => finished(action, result) + reply(action, result) : finished;
+  const bonus: ScoreBonus = reply ? (action, result) => settled(action, result) + reply(action, result) : settled;
   return genericChooseAction(state, "corp", candidates, difficulty, botRng, bonus);
 }

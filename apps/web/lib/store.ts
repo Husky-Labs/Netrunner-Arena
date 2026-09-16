@@ -44,6 +44,8 @@ export interface LogEntry {
   event: GameEvent;
   turnNumber: number;
   side: Side;
+  /** Wall-clock milliseconds from the start of the game to when this event was logged. A rewind keeps the entries before it and their times. */
+  elapsedMs: number;
 }
 
 interface BotRngs {
@@ -89,6 +91,8 @@ interface GameStore {
   identities: IdentityChoice;
   gameState: GameState | null;
   log: LogEntry[];
+  /** `Date.now()` when the current game started — what `LogEntry.elapsedMs` counts from. */
+  gameStartedAt: number;
   selectedCardId: InstanceId | null;
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
@@ -315,7 +319,7 @@ function turnStartPin(before: GameState, after: GameState, humanSide: Side, botR
  * (the last click, End Turn) moves on at its `turn-begins` event, rather than
  * stamping everything with the turn the batch finished in.
  */
-function toLogEntries(before: GameState, events: readonly GameEvent[]): LogEntry[] {
+function toLogEntries(before: GameState, events: readonly GameEvent[], elapsedMs: number): LogEntry[] {
   let turnNumber = before.turn.turnNumber;
   let side = decidingSide(before);
   return events.map((event) => {
@@ -323,7 +327,7 @@ function toLogEntries(before: GameState, events: readonly GameEvent[]): LogEntry
       if (typeof event.turnNumber === "number") turnNumber = event.turnNumber;
       if (event.side === "corp" || event.side === "runner") side = event.side;
     }
-    return { event, turnNumber, side };
+    return { event, turnNumber, side, elapsedMs };
   });
 }
 
@@ -360,6 +364,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   identities: DEFAULT_IDENTITIES,
   gameState: null,
   log: [],
+  gameStartedAt: 0,
   selectedCardId: null,
   hoveredCardId: null,
   openPile: null,
@@ -397,6 +402,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       identities,
       gameState: initial,
       log: [],
+      gameStartedAt: Date.now(),
       selectedCardId: null,
       hoveredCardId: null,
       openPile: null,
@@ -631,12 +637,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
 /** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot when the step begins one of the human's turns. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
-  const { gameState: prev, log, humanSide, aiReveal } = get();
+  const { gameState: prev, log, gameStartedAt, humanSide, aiReveal } = get();
   const choice = prev ? aiChoiceEvent(prev, step.action) : null;
+  const elapsedMs = Date.now() - gameStartedAt;
   const newLog = [
     ...log,
-    ...(prev && choice ? toLogEntries(prev, [choice]) : []),
-    ...toLogEntries(prev ?? step.state, step.events),
+    ...(prev && choice ? toLogEntries(prev, [choice], elapsedMs) : []),
+    ...toLogEntries(prev ?? step.state, step.events, elapsedMs),
   ];
   const humanView = view(step.state, humanSide);
   noteCameraMove(prev, step.state);
@@ -713,7 +720,7 @@ function commitHumanResult(
   humanSide: Side,
   difficulty: Difficulty
 ): void {
-  const { gameState, log, botRngs } = get();
+  const { gameState, log, gameStartedAt, botRngs } = get();
   if (!gameState) return;
 
   // Defensive: whatever this commits supersedes any subroutine reveal still
@@ -722,7 +729,7 @@ function commitHumanResult(
   // leaving `resolvingIceId` stuck with no timer left to clear it).
   clearPlaybackTimer();
   pendingEncounterCommit = null;
-  const newLog = [...log, ...toLogEntries(gameState, result.events)];
+  const newLog = [...log, ...toLogEntries(gameState, result.events, Date.now() - gameStartedAt)];
   noteCameraMove(gameState, result.state);
   set({
     gameState: result.state,

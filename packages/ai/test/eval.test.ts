@@ -1,4 +1,4 @@
-import { view, type PlayerView } from "@netrunner/engine";
+import { moveCard, view, type GameState, type PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { evaluate, evaluateSimple } from "../src/eval.js";
 import { baselineGame } from "./helpers/testGame.js";
@@ -48,5 +48,15 @@ describe("evaluate/evaluateSimple", () => {
     const runnerView = view(state, "runner");
     const run = { runCredits: 5 } as unknown as NonNullable<PlayerView["run"]>;
     expect(evaluate({ ...runnerView, run }, "runner")).toBe(evaluate(runnerView, "runner"));
+  });
+
+  it("values unrezzed ice more when the Corp can afford to rez it (issue #40)", () => {
+    const state = baselineGame();
+    const branId = [...state.corp.hq, ...state.corp.rd].find((id) => state.cards[id]!.code === "30039"); // Brân 1.0, rez cost 6
+    if (!branId) throw new Error("no Brân 1.0 in the Corp's deck");
+    const iced = moveCard(state, branId, { kind: "server-ice", serverId: "hq" });
+    const withCredits = (s: GameState, credits: number) => evaluate(view({ ...s, corp: { ...s.corp, credits } }, "corp"), "corp");
+    const iceWorth = (credits: number) => withCredits(iced, credits) - withCredits(moveCard(state, branId, { kind: "rd" }), credits);
+    expect(iceWorth(6)).toBeGreaterThan(iceWorth(5) + 1);
   });
 });

@@ -12,7 +12,8 @@ import { LogPanel } from "./LogPanel";
  * carry most of the information a player needs moment-to-moment (position,
  * animation, highlighting), with the full event-by-event history available
  * on demand instead of always competing for screen space. Closes on Escape,
- * Close, or a click beside it.
+ * Close, or a click beside it. Layered like `GlossaryDrawer`, over the
+ * table's controls (z-60) and prompts (z-65).
  */
 export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; log: LogEntry[]; open: boolean; onClose: () => void }) {
   const reduceMotion = useReducedMotion();
@@ -34,7 +35,7 @@ export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; 
       {open && (
         <>
           <motion.div
-            className="fixed inset-0 z-30 bg-black/50"
+            className="fixed inset-0 z-[72] bg-black/50"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -42,7 +43,7 @@ export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; 
             onClick={onClose}
           />
           <motion.div
-            className="fixed inset-y-0 right-0 z-30 flex w-[360px] flex-col gap-2 border-l border-line bg-panel p-3 shadow-lg"
+            className="fixed inset-y-0 right-0 z-[73] flex w-[360px] flex-col gap-2 border-l border-line bg-panel p-3 shadow-lg"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
