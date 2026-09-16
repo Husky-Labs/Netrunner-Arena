@@ -6,7 +6,7 @@ import type { Side } from "@netrunner/engine";
 import { useEffect, useState } from "react";
 import { CORP_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "../lib/deck";
 import { invalidSeedLabel } from "../lib/labels";
-import { clearSavedGame, loadGameSetup, loadSavedGame, type SavedGame } from "../lib/savedGame";
+import { loadGameSetup } from "../lib/savedGame";
 import { MAX_SEED, parseSeed } from "../lib/seed";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
@@ -44,30 +44,19 @@ function IdentityPicker({
   );
 }
 
-const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** "Runner vs Normal Corp · turn 4 · seed 4004" — enough to tell which game a save is. */
-function savedGameSummary(saved: SavedGame): string {
-  const opponent = saved.humanSide === "corp" ? "Runner" : "Corp";
-  return `${titleCase(saved.humanSide)} vs ${titleCase(saved.difficulty)} ${opponent} · turn ${saved.turnNumber} · seed ${saved.seed}`;
-}
-
 /**
  * Home screen (spec §10.4): choose side, opponent difficulty, both sides'
  * identities, and an optional seed. Each identity plays its own
  * preconstructed deck (spec §8, lib/deck.ts), so there's no separate deck
  * choice; a real deckbuilder is explicit v1 stretch scope (spec §11). Starts
- * from the last game's side, difficulty and identities, and offers to resume
- * a game left unfinished by a reload or a closed tab (lib/savedGame.ts).
+ * from the last game's side, difficulty and identities (lib/savedGame.ts).
  */
 export function HomeScreen() {
   const [side, setSide] = useState<Side>("runner");
   const [difficulty, setDifficulty] = useState<Difficulty>("normal");
   const [seedText, setSeedText] = useState("");
   const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
-  const [saved, setSaved] = useState<SavedGame | null>(null);
   const startGame = useGameStore((s) => s.startGame);
-  const resumeGame = useGameStore((s) => s.resumeGame);
 
   // Read from this browser's storage once mounted, not while rendering, so the prerendered page matches the first render.
   useEffect(() => {
@@ -75,7 +64,6 @@ export function HomeScreen() {
     setSide(setup.side);
     setDifficulty(setup.difficulty);
     setIdentities(setup.identities);
-    setSaved(loadSavedGame());
   }, []);
 
   const seedInput = parseSeed(seedText);
@@ -87,15 +75,6 @@ export function HomeScreen() {
     startGame(side, difficulty, seed, identities);
   }
 
-  function handleResume() {
-    if (saved && !resumeGame(saved)) setSaved(null);
-  }
-
-  function handleDiscardSave() {
-    clearSavedGame();
-    setSaved(null);
-  }
-
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-8">
       <div>
@@ -105,21 +84,6 @@ export function HomeScreen() {
           account — everything runs in your browser.
         </p>
       </div>
-
-      {saved && (
-        <section aria-label="Game in progress" className="flex items-center gap-3 rounded border border-accent/60 bg-accent/5 p-3">
-          <p className="flex-1 text-sm">
-            <span className="font-semibold">Game in progress</span>
-            <span className="block text-xs text-[#9aa3b8]">{savedGameSummary(saved)}</span>
-          </p>
-          <button type="button" className="focus-ring rounded border border-line px-3 py-2 text-sm hover:border-accent" onClick={handleDiscardSave}>
-            Discard
-          </button>
-          <button type="button" className="focus-ring rounded bg-accent px-4 py-2 text-sm font-semibold text-ink hover:brightness-110" onClick={handleResume}>
-            Resume game
-          </button>
-        </section>
-      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">Play as</legend>

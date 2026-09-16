@@ -4,6 +4,7 @@ import { decidingSide, explainCardUnavailable, legalActions, view, type Instance
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, discardPicks, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { revealedView } from "../lib/reveal";
+import { loadSavedGame } from "../lib/savedGame";
 import { canRewind, useGameStore } from "../lib/store";
 import { BOARD_CARD_MAX, tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
@@ -38,6 +39,13 @@ function halfWash(side: Side, edge: "top" | "bottom"): string {
 }
 
 export default function Page() {
+  // Whether a game saved before a reload or a closed tab has been looked for (lib/savedGame.ts). Until then nothing is drawn, so the home screen doesn't flash up before the game comes back.
+  const [checkedSave, setCheckedSave] = useState(false);
+  useEffect(() => {
+    const saved = loadSavedGame();
+    if (saved && useGameStore.getState().phase === "home") useGameStore.getState().resumeGame(saved);
+    setCheckedSave(true);
+  }, []);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Once the game is over: whether the result has been put aside to look over the final table.
   const [reviewingTable, setReviewingTable] = useState(false);
@@ -106,6 +114,7 @@ export default function Page() {
   // The table zooms into the attacked server while the run scene is up.
   useRunZoom(!gameOver && humanView?.run != null, humanView?.run?.attackedServer ?? null);
 
+  if (!checkedSave) return null;
   if (phase === "home" || !gameState || !humanView) {
     return <HomeScreen />;
   }
