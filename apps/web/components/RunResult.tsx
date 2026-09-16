@@ -5,7 +5,7 @@ import type { PlayerView, ServerId } from "@netrunner/engine";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
-import { accessedCardFace, accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
+import { accessDamageText, accessedCardFace, accessOutcomeText, runResultText, type AccessedCard, type RunBeat } from "../lib/runBeats";
 import { asideCardLayout, runBeatPlacement } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
@@ -70,6 +70,7 @@ function AccessedCardView({
   const face = accessedCardFace(view, card, serverId);
   const { stamp, caption } = accessOutcomeText(card.outcome, serverId);
   const title = card.code ? getCard(card.code).title : "Unknown card";
+  const damage = card.damage ? accessDamageText(card.damage) : null;
   const aside = asideWidthRem !== null;
   // The flight path is measured from the middle of the window, so a card set aside slides in from the edge instead.
   const slide = { opacity: 0, x: -24 };
@@ -108,11 +109,17 @@ function AccessedCardView({
         >
           <span className="block font-semibold">{title}</span>
           {caption}
+          {damage && <span className="block text-corp-red">{damage}</span>}
         </span>
       ) : (
-        <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-[#e7e9ee]">
-          <span className="font-semibold">{title}</span> · {caption}
-        </span>
+        <div className="flex flex-col items-center gap-1">
+          <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-[#e7e9ee]">
+            <span className="font-semibold">{title}</span> · {caption}
+          </span>
+          {damage && (
+            <span className="rounded-full border border-corp-red/60 bg-panel/95 px-3 py-1 text-center text-xs font-semibold text-corp-red">{damage}</span>
+          )}
+        </div>
       )}
     </motion.div>
   );

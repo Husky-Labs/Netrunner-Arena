@@ -275,8 +275,6 @@ export default function Page() {
         <RunScene
           view={humanView}
           actions={showEncounter ? actions : []}
-          selectedCardId={selectedCardId}
-          onSelectCard={selectCard}
           reserveRight={controlsReserve}
         />
       )}

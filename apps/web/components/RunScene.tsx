@@ -1,7 +1,7 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import type { Action, InstanceId, PlayerView, RunPhase } from "@netrunner/engine";
+import type { Action, PlayerView, RunPhase } from "@netrunner/engine";
 import { globalActions } from "../lib/actionMatch";
 import { actionTip, runStepTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
@@ -9,6 +9,7 @@ import { approachOrder, cameraPosition, trackState } from "../lib/runCamera";
 import { useGameStore } from "../lib/store";
 import { BigButton, SmallButton } from "./ControlButtons";
 import { EncounterView } from "./EncounterView";
+import { RunRig } from "./RunRig";
 import { RunTunnel } from "./RunTunnel";
 import { WithTip } from "./Tip";
 
@@ -102,33 +103,6 @@ function IceTrack({ view }: { view: PlayerView }) {
   );
 }
 
-/** The Corp's rez buttons during a run — the approached ice, or cards in the server's root as the Runner approaches it — each with its cost. */
-function RezOptions({ view, actions }: { view: PlayerView; actions: Action[] }) {
-  const rezzes = actions.filter((a): a is Extract<Action, { type: "rez" }> => a.type === "rez");
-  if (rezzes.length === 0) return null;
-  const store = useGameStore.getState;
-  return (
-    <div className="flex flex-shrink-0 flex-wrap gap-2">
-      {rezzes.map((action) => (
-        <WithTip key={action.cardId} tip={actionTip(view, action)} placement="bottom">
-          {(anchor) => (
-            <button
-              {...anchor}
-              type="button"
-              className="focus-ring rounded border border-corp-red/60 bg-ink px-2 py-1 text-xs font-semibold text-corp-red hover:bg-corp-red/15"
-              onClick={() => store().requestAction(action)}
-              onMouseEnter={() => store().setHoveredCard(action.cardId)}
-              onMouseLeave={() => store().setHoveredCard(null)}
-            >
-              {describeAction(view, action)}
-            </button>
-          )}
-        </WithTip>
-      ))}
-    </div>
-  );
-}
-
 /** Mid-run actions that move the run forward. Whichever is legal becomes the big button — Arena's "the one obvious next thing" control. */
 const PRIMARY_RUN_ACTIONS: ReadonlySet<Action["type"]> = new Set(["continue-encounter", "continue-movement", "no-rez"]);
 
@@ -148,7 +122,9 @@ function shortLabel(view: PlayerView, action: Action): { title: string; detail?:
 
 /**
  * The scene's footer: Continue, Don't rez or Let them in as the big button,
- * with Jack out and anything else as small ones beside it. Hidden while
+ * with Jack out and anything else as small ones beside it. While the Corp can
+ * rez, the rez buttons on the tunnel's cards are the big decision, so not
+ * rezzing is a small button. Hidden while
  * subroutines are being revealed, since `EncounterView` shows that reveal's
  * skip control instead.
  */
@@ -156,7 +132,8 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
   const resolvingIceId = useGameStore((s) => s.resolvingIceId);
   if (resolvingIceId) return null;
   const all = globalActions(actions);
-  const primary = all.find((a) => PRIMARY_RUN_ACTIONS.has(a.type)) ?? null;
+  const canRez = actions.some((a) => a.type === "rez");
+  const primary = all.find((a) => PRIMARY_RUN_ACTIONS.has(a.type) && !(canRez && a.type === "no-rez")) ?? null;
   const secondary = all.filter((a) => a !== primary);
   if (!primary && secondary.length === 0) return null;
   const short = primary ? shortLabel(view, primary) : null;
@@ -167,7 +144,7 @@ function RunControls({ view, actions }: { view: PlayerView; actions: Action[] })
         <WithTip key={i} tip={actionTip(view, action)} placement="top">
           {(anchor) => (
             <SmallButton {...anchor} tone={action.type === "jack-out" ? "danger" : "plain"} onClick={() => store().requestAction(action)}>
-              {describeAction(view, action)}
+              {action.type === "no-rez" ? (shortLabel(view, action)?.title ?? describeAction(view, action)) : describeAction(view, action)}
             </SmallButton>
           )}
         </WithTip>
@@ -231,33 +208,21 @@ function PhaseNote({ view }: { view: PlayerView }) {
  * "Encounter UI"). While any run is on, the scene takes over the table
  * between the two bands: a dim, blurred backdrop over the whole window, and
  * over the table's two halves the server as a tunnel of ice (`RunTunnel`),
- * with a track of how far in the run is and the step strip above it. The
- * bands stay on top, so both readouts, your hand, the menus, the turn
- * controls (the AI's Skip), prompts and tips keep working.
+ * with a track of how far in the run is and the step strip above it, the
+ * current ice's subroutines beside it, and the Runner's rig row (`RunRig`)
+ * along the bottom. The bands stay on top, so both readouts, your hand, the
+ * menus, the turn controls (the AI's Skip), prompts and tips keep working.
  *
  * It stays up for the whole run, including while the AI decides something,
- * so it doesn't blink away and back. `actions` is empty then: the side panel
- * still shows the ice and its subroutines, but nothing to press. When the
- * human decides, the panel has the breakers' buttons (`EncounterView`) and
- * the footer the controls that move the run forward. The Corp's rez choices
- * sit in the header.
+ * so it doesn't blink away and back. `actions` is empty then: everything
+ * still shows, but nothing to press. When the human decides, the rig row has
+ * the breakers' buttons and the footer the controls that move the run
+ * forward. The Corp's rez buttons are on the cards in the tunnel.
  *
  * `reserveRight` keeps the footer clear of the piles and turn controls in
  * the bottom-right corner.
  */
-export function RunScene({
-  view,
-  actions,
-  selectedCardId,
-  onSelectCard,
-  reserveRight,
-}: {
-  view: PlayerView;
-  actions: Action[];
-  selectedCardId: InstanceId | null;
-  onSelectCard: (id: InstanceId | null) => void;
-  reserveRight: number;
-}) {
+export function RunScene({ view, actions, reserveRight }: { view: PlayerView; actions: Action[]; reserveRight: number }) {
   const run = view.run;
   if (!run) return null;
   const server = serverLabel(run.attackedServer);
@@ -265,7 +230,7 @@ export function RunScene({
 
   return (
     <>
-      <div className="run-scene-enter pointer-events-none fixed inset-0 z-[22] bg-ink/60 backdrop-blur-[3px]" aria-hidden />
+      <div className="run-scene-enter pointer-events-none fixed inset-0 z-[22] bg-ink/90 backdrop-blur-md" aria-hidden />
       {/* Absolute over the table's rows, not a grid item: an in-flow item there
           would push the table's halves into a second column and squeeze the
           board, your hand and the controls. */}
@@ -283,20 +248,22 @@ export function RunScene({
             <FlowStrip view={view} phase={run.phase} />
           </div>
         </div>
-        {view.viewer === "corp" && <RezOptions view={view} actions={actions} />}
 
         <div className="flex min-h-0 flex-1 gap-4">
           <div className="min-h-0 min-w-0 flex-1">
-            <RunTunnel view={view} />
+            <RunTunnel view={view} actions={actions} />
           </div>
           <div className="flex min-h-0 w-[min(24rem,38%)] flex-shrink-0 flex-col justify-center">
             <div className="flex max-h-full min-h-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel/85 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm">
-              {atIce ? <EncounterView view={view} actions={actions} selectedCardId={selectedCardId} onSelectCard={onSelectCard} /> : <PhaseNote view={view} />}
+              {atIce ? <EncounterView view={view} /> : <PhaseNote view={view} />}
             </div>
           </div>
         </div>
 
-        <div className="flex-shrink-0" style={{ paddingRight: reserveRight }}>
+        <div className="flex flex-shrink-0 items-end gap-4" style={{ paddingRight: reserveRight }}>
+          <div className="min-w-0 flex-1">
+            <RunRig view={view} actions={actions} />
+          </div>
           <RunControls view={view} actions={actions} />
         </div>
       </section>

@@ -9,8 +9,7 @@ import { cardTokens, type TokenKind } from "../lib/tokens";
 import { CardText } from "./CardText";
 
 /**
- * Where a card is drawn, which decides both how wide it renders and which
- * NetrunnerDB image resolution it fetches. Widths come from CSS variables
+ * Where a card is drawn, which decides how wide it renders. Widths come from CSS variables
  * the table sets (see `tableCssVars` in lib/tableLayout.ts, and `--card-w`
  * set per battlefield half by `ServerRow`/`RigArea`), so each zone can
  * shrink its own cards to fit instead of scrolling:
@@ -23,15 +22,20 @@ import { CardText } from "./CardText";
  */
 export type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
 
-const SIZES: Record<CardSize, { image: "medium" | "large"; width: string; fixedAspect: boolean }> = {
-  // Large too: a board card on a sparse table is wider than the medium image, and twice that on a 2x screen.
-  board: { image: "large", width: "w-[var(--card-w,7rem)]", fixedAspect: true },
-  hand: { image: "large", width: "w-[var(--hand-card-w,12rem)]", fixedAspect: true },
-  stage: { image: "large", width: "w-[var(--stage-card-w,12rem)]", fixedAspect: true },
-  menu: { image: "large", width: "w-[min(100cqw,calc(100cqh/1.4))]", fixedAspect: true },
-  zoom: { image: "large", width: "w-[var(--zoom-w,18rem)]", fixedAspect: false },
-  large: { image: "large", width: "w-48", fixedAspect: false },
+const SIZES: Record<CardSize, { width: string; fixedAspect: boolean }> = {
+  // All draw the large image: a board card on a sparse table is wider than the medium one, and twice that on a 2x screen.
+  board: { width: "w-[var(--card-w,7rem)]", fixedAspect: true },
+  hand: { width: "w-[var(--hand-card-w,12rem)]", fixedAspect: true },
+  stage: { width: "w-[var(--stage-card-w,12rem)]", fixedAspect: true },
+  menu: { width: "w-[min(100cqw,calc(100cqh/1.4))]", fixedAspect: true },
+  zoom: { width: "w-[var(--zoom-w,18rem)]", fixedAspect: false },
+  large: { width: "w-48", fixedAspect: false },
 };
+
+/** A card's NetrunnerDB image. Every size draws the large one, so a card preloaded here is instant anywhere. */
+export function cardImageUrl(code: CardCode): string {
+  return `https://card-images.netrunnerdb.com/v2/large/${code}.jpg`;
+}
 
 interface CardViewProps {
   card: RedactedCard;
@@ -186,7 +190,7 @@ export function CardView({
     title = def.title;
     face = !imageFailed ? (
       <img
-        src={`https://card-images.netrunnerdb.com/v2/${sizing.image}/${def.code}.jpg`}
+        src={cardImageUrl(def.code)}
         alt={def.title}
         loading="lazy"
         referrerPolicy="no-referrer"

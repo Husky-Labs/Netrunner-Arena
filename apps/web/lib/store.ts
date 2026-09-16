@@ -38,6 +38,7 @@ import {
   type RunBeat,
   type RunBeatTimer,
 } from "./runBeats";
+import { cameraStop, GATE_MOVE_MS } from "./runCamera";
 
 export interface LogEntry {
   event: GameEvent;
@@ -165,6 +166,16 @@ interface GameStore {
 /** Not store state — a timer doesn't need to trigger a re-render, and there's only ever one store instance. */
 let playbackTimerId: ReturnType<typeof setTimeout> | null = null;
 
+/** When the run scene's camera finishes its latest move (`Date.now()` time), so the AI's next step doesn't land while it's still moving. */
+let cameraSettlesAt = 0;
+
+/** Notes a camera move from `prev` to `next`, within a run: the scene opening or closing doesn't move it. */
+function noteCameraMove(prev: GameState | null, next: GameState): void {
+  const from = prev ? cameraStop(prev) : null;
+  const to = cameraStop(next);
+  if (from !== null && to !== null && from !== to) cameraSettlesAt = Date.now() + GATE_MOVE_MS;
+}
+
 function clearPlaybackTimer(): void {
   if (playbackTimerId !== null) {
     clearTimeout(playbackTimerId);
@@ -203,8 +214,11 @@ let runBeatSeq = 0;
 /** AI actions worth a card reveal — each puts a specific card in front of the player. Installs only reveal when the card lands face up (a Runner install), since a face-down Corp install has nothing to show. */
 const REVEALED_ACTION_TYPES: ReadonlySet<Action["type"]> = new Set(["play", "click-install", "rez", "score", "use-ability"]);
 
-/** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. */
+/** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. A step right after the run's camera moved waits for the move to finish instead, when that's longer. */
 const AI_STEP_DELAY_MS = 700;
+
+/** The pause after a camera move settles before the AI's next step, so the new gate is seen standing still. */
+const CAMERA_SETTLE_PAUSE_MS = 150;
 
 /** Subroutines read faster than a whole opponent action, so pace them a bit tighter than AI_STEP_DELAY_MS. */
 const SUBROUTINE_REVEAL_DELAY_MS = 500;
@@ -625,6 +639,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     ...toLogEntries(prev ?? step.state, step.events),
   ];
   const humanView = view(step.state, humanSide);
+  noteCameraMove(prev, step.state);
   // An answered prompt's option labels are gone afterward, so name the choice from the view before it.
   const label = describeAction(step.action.type === "resolve-prompt" && prev ? view(prev, humanSide) : humanView, step.action);
   const cardId = REVEALED_ACTION_TYPES.has(step.action.type) ? actionCardId(step.action) : null;
@@ -668,7 +683,8 @@ function scheduleNextAiStep(set: (partial: Partial<GameStore>) => void, get: () 
   if (prefersReducedMotion()) {
     reveal();
   } else {
-    playbackTimerId = setTimeout(reveal, AI_STEP_DELAY_MS);
+    const untilCameraSettles = cameraSettlesAt + CAMERA_SETTLE_PAUSE_MS - Date.now();
+    playbackTimerId = setTimeout(reveal, Math.max(AI_STEP_DELAY_MS, untilCameraSettles));
   }
 }
 
@@ -707,6 +723,7 @@ function commitHumanResult(
   clearPlaybackTimer();
   pendingEncounterCommit = null;
   const newLog = [...log, ...toLogEntries(gameState, result.events)];
+  noteCameraMove(gameState, result.state);
   set({
     gameState: result.state,
     log: newLog,

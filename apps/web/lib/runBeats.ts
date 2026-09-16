@@ -1,6 +1,6 @@
-import type { CardCode } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, Counters, GameEvent, InstanceId, PlayerView, RedactedCard, ServerId, Side } from "@netrunner/engine";
-import { serverLabel } from "./labels";
+import { listLabel, serverLabel } from "./labels";
 
 /** What became of one card the Runner accessed. */
 export type AccessOutcome =
@@ -12,10 +12,57 @@ export type AccessOutcome =
   // The AI Runner hasn't yet decided whether to pay to trash it.
   | { kind: "deciding" };
 
+/** Damage a card did as it was accessed (Urtica Cipher), and what it cost the Runner. */
+export interface AccessDamage {
+  amount: number;
+  damageType: "net" | "meat";
+  /** The titles of the grip cards it trashed. */
+  trashed: string[];
+  flatlined: boolean;
+}
+
 export interface AccessedCard {
   cardId: InstanceId;
   code: CardCode | null;
   outcome: AccessOutcome;
+  damage?: AccessDamage;
+}
+
+/** A `damage` event as an `AccessDamage`. The trashed cards are in the Runner's heap by now, face up for both players. */
+export function accessDamage(event: GameEvent, view: Pick<PlayerView, "cards">): AccessDamage {
+  const ids = Array.isArray(event.cardIds) ? (event.cardIds as InstanceId[]) : [];
+  return {
+    amount: typeof event.amount === "number" ? event.amount : 0,
+    damageType: event.damageType === "meat" ? "meat" : "net",
+    trashed: ids.map((id) => {
+      const code = view.cards[id]?.code;
+      return code ? getCard(code as CardCode).title : "a card";
+    }),
+    flatlined: false,
+  };
+}
+
+/** "3 net damage · Telework Contract, Carmen and VRcation trashed", ending "· flatlined" when the grip ran out. */
+export function accessDamageText(damage: AccessDamage): string {
+  const parts = [`${damage.amount} ${damage.damageType} damage`];
+  if (damage.trashed.length > 0) parts.push(`${listLabel(damage.trashed)} trashed`);
+  if (damage.flatlined) parts.push("flatlined");
+  return parts.join(" · ");
+}
+
+/**
+ * The damage the card behind an access decision did as it was accessed:
+ * the latest `damage` event from it, as long as nothing else has happened
+ * since that card was accessed. For `AccessPanel`, which shows the card
+ * while the Runner decides and so keeps it out of the run's beats.
+ */
+export function damageOnAccess(events: readonly GameEvent[], cardId: InstanceId, view: Pick<PlayerView, "cards">): AccessDamage | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.kind === "damage" && event.sourceId === cardId) return accessDamage(event, view);
+    if (event.kind === "accessed") return null;
+  }
+  return null;
 }
 
 const NO_COUNTERS: Counters = { advancement: 0, credit: 0, virus: 0, power: 0, agenda: 0 };
@@ -128,6 +175,16 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
           outcome: { kind: "left" },
         });
         break;
+      case "damage": {
+        const card = inGroup(event.sourceId);
+        if (card) card.damage = accessDamage(event, viewAfter);
+        break;
+      }
+      case "flatlined": {
+        const damaged = group.find((card) => card.damage);
+        if (damaged?.damage) damaged.damage.flatlined = true;
+        break;
+      }
       case "stolen": {
         const card = inGroup(event.cardId);
         if (card) card.outcome = { kind: "stolen", agendaPoints: typeof event.agendaPoints === "number" ? event.agendaPoints : 0 };

@@ -4,6 +4,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { accessedTrashCost, describeAction, promptOptionLabels, runnerCreditsLabel } from "../lib/labels";
+import { accessDamageText, damageOnAccess } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
@@ -25,6 +26,8 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Extr
   const trashCost = accessedTrashCost(view);
   // The buttons read "Pay 2c to trash" beside the card; their names say which card ("… Nico Campaign").
   const names = promptOptionLabels(view, actions);
+  const log = useGameStore((s) => s.log);
+  const damage = prompt?.source ? damageOnAccess(log.map((entry) => entry.event), prompt.source, view) : null;
 
   return (
     <AnimatePresence>
@@ -47,6 +50,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Extr
             <span className="text-xs font-semibold uppercase tracking-wide text-accent">Accessed</span>
             <CardView card={card} size="large" zoomable={false} />
             {def && <span className="text-sm font-semibold">{def.title}</span>}
+            {damage && <span className="text-xs font-semibold text-corp-red">{accessDamageText(damage)}</span>}
             {trashCost !== null && (
               <span className="text-xs text-[#c3c9d6]">
                 Trash cost <span className="font-semibold text-accent">{trashCost}c</span> · you have{" "}
