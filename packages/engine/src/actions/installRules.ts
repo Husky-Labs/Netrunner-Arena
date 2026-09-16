@@ -101,12 +101,6 @@ export function canMakeRoomFor(state: GameState, cardCode: CardCode): boolean {
   return memoryCostOf(cardCode) <= memoryWithEveryProgramTrashed(state);
 }
 
-/** "Limit 1 console per player": true when `cardCode` is a console and the Runner already has one installed. */
-export function breaksConsoleLimit(state: GameState, cardCode: CardCode): boolean {
-  if (!getCard(cardCode).subtypes.includes("Console")) return false;
-  return state.runner.rig.hardware.some((id) => getCard(state.cards[id]!.code).subtypes.includes("Console"));
-}
-
 /**
  * The agenda or asset already in `serverId`'s root, if any. A remote holds
  * at most one (CR §8.5.2b), so installing another agenda or asset there

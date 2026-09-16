@@ -8,7 +8,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 |---|---|---|---|---|---|---|
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes | only trashes made while accessing count (`trashed` events carry `whileAccessing`) |
 | 30002 | Wildcat Strike | runner | event | yes | yes | real Corp choice via the new `choice` effect (spec §6.6) |
-| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; the Runner chooses the 2 grip cards ("carnivore-grip-cost" prompt); limit 1 console enforced |
+| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; the Runner chooses the 2 grip cards ("carnivore-grip-cost" prompt); installing another console trashes this one (CR §10.1) |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
@@ -19,7 +19,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30011 | Mutual Favor | runner | event | yes | yes | Runner picks the icebreaker, then install (paying its cost) or add to grip |
 | 30012 | Tread Lightly | runner | event | yes | yes | runEffect + RunState.rezCostModifier wired into ice rez cost |
 | 30013 | Docklands Pass | runner | hardware | yes | yes | special-cased in phases/breach.ts alongside Carnivore |
-| 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively; limit 1 console enforced |
+| 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively; installing another console trashes this one (CR §10.1) |
 | 30015 | Carmen | runner | program | yes | yes |  |
 | 30016 | Marjanah | runner | program | yes | yes |  |
 | 30017 | Tranquilizer | runner | program | yes | yes |  |
@@ -28,7 +28,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30020 | Creative Commission | runner | event | yes | yes |  |
 | 30021 | VRcation | runner | event | yes | yes |  |
 | 30022 | DZMZ Optimizer | runner | hardware | yes | yes | cross-card install discount via new CardScript.providesInstallDiscount |
-| 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFromGrip; the install cost is paid; limit 1 console enforced |
+| 30023 | Pantograph | runner | hardware | yes | yes | real choice of which grip card to install via installFromGrip; the install cost is paid; installing another console trashes this one (CR §10.1) |
 | 30024 | Conduit | runner | program | yes | yes | runEffect accessBonus:"selfVirusCounters" (dynamic, read at activation) |
 | 30025 | Echelon | runner | program | yes | yes | breakerStrengthPerInstalledIcebreaker static |
 | 30026 | Unity | runner | program | yes | yes | PumpAbility.strengthBoostPerInstalledIcebreaker (dynamic pump amount) |

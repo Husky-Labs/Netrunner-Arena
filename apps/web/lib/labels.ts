@@ -8,6 +8,7 @@ import {
   getCardScript,
   isRemoteId,
   ownerOfZone,
+  supersededByActivating,
   type Action,
   type BreakAbility,
   type GameEvent,
@@ -84,9 +85,15 @@ function replacedByInstall(view: PlayerView, cardId: InstanceId, serverId: Serve
   return view.corp.servers[serverId]?.root.find((id) => isAgendaOrAsset(view, id)) ?? null;
 }
 
-/** "trashing the installed copy" when installing or rezzing unique `cardId` trashes the active copy (CR §10.1.1), else null. */
-function uniqueCopyNote(view: PlayerView, cardId: InstanceId, state: "installed" | "rezzed"): string | null {
-  return activeUniqueCopy(view, cardId) ? `trashing the ${state} copy` : null;
+/**
+ * What installing or rezzing `cardId` trashes at the next checkpoint: "trashing
+ * the installed copy" for another copy of the same unique card (CR §10.1.1),
+ * or the console it replaces by name (CR §10.1), else null.
+ */
+function supersededNote(view: PlayerView, cardId: InstanceId, state: "installed" | "rezzed"): string | null {
+  const superseded = supersededByActivating(view, cardId);
+  if (!superseded) return null;
+  return activeUniqueCopy(view, cardId) ? `trashing the ${state} copy` : `trashing ${titleOf(view, superseded)}`;
 }
 
 function clicksLabel(clicks: number): string {
@@ -281,7 +288,7 @@ export function describeAction(view: PlayerView, action: Action): string {
       const room = toFree > 0 ? `, trashing programs to free ${toFree} MU` : "";
       if (action.hostTarget) return `Install ${title} on ${hostIceLabel(view, action.hostTarget)}${room}`;
       if (!action.destination) {
-        const note = uniqueCopyNote(view, action.cardId, "installed");
+        const note = supersededNote(view, action.cardId, "installed");
         return `Install ${title}${note ? `, ${note}` : ""}${room}`;
       }
       if ("newRemote" in action.destination) return `Install ${title} in a new remote server`;
@@ -306,7 +313,7 @@ export function describeAction(view: PlayerView, action: Action): string {
       return `Play ${titleOf(view, action.cardId)}`;
     case "rez": {
       const cost = rezCost(view, action.cardId);
-      const note = uniqueCopyNote(view, action.cardId, "rezzed");
+      const note = supersededNote(view, action.cardId, "rezzed");
       return `Rez ${titleOf(view, action.cardId)}${cost !== null ? ` (${cost}c)` : ""}${note ? `, ${note}` : ""}`;
     }
     case "score":
@@ -425,13 +432,13 @@ export function cardActionLabel(view: PlayerView, action: Action, credits: numbe
   switch (action.type) {
     case "click-install": {
       const toFree = memoryToFree(view, action.cardId);
-      return label("Install", installPlace(view, action), uniqueCopyNote(view, action.cardId, "installed"), price, toFree > 0 ? `trash programs to free ${toFree} MU` : null);
+      return label("Install", installPlace(view, action), supersededNote(view, action.cardId, "installed"), price, toFree > 0 ? `trash programs to free ${toFree} MU` : null);
     }
     case "play":
       return label("Play", price);
     case "rez": {
       const cost = rezCost(view, action.cardId);
-      return label("Rez", cost === null ? null : priceLabel(cost), uniqueCopyNote(view, action.cardId, "rezzed"));
+      return label("Rez", cost === null ? null : priceLabel(cost), supersededNote(view, action.cardId, "rezzed"));
     }
     case "click-advance":
       return label("Advance");

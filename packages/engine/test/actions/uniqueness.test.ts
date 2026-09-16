@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
-import { activeUniqueCopy } from "../../src/phases/checkpoint.js";
+import { activeUniqueCopy, supersededByActivating } from "../../src/phases/checkpoint.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { view } from "../../src/state/view.js";
@@ -13,6 +13,8 @@ const LEECH = "30008"; // virus program, not unique
 const MANEGARM = "30042"; // unique upgrade
 const SPIN_DOCTOR = "30053"; // unique asset
 const NICO_CAMPAIGN = "30037"; // asset, not unique
+const PENNYSHAVER = "30014"; // console, +1 mu
+const PANTOGRAPH = "30023"; // another console, also +1 mu
 
 function runnerTurn(): GameState {
   const state = fastForwardToRunnerTurn(newGame(testSetup()));
@@ -108,6 +110,30 @@ describe("unique cards (CR §10.1.1, §10.3.1d)", () => {
     expect(trashedIds(second.events)).toEqual([first.cardId]);
     expect(second.state.corp.archivesFaceUp).toContain(first.cardId);
     expect(second.state.cards[second.cardId]!.rezzed).toBe(true);
+  });
+
+  // #80: a second console used to be refused outright ("Limit 1 console per
+  // player"), so the Runner could never swap one for another.
+  it("swaps consoles: installing a second trashes the first and takes its memory back", () => {
+    const start = runnerTurn();
+    const base = start.runner.memoryUnits.available;
+    const first = runnerInstall(start, PENNYSHAVER);
+    expect(first.state.runner.memoryUnits.available).toBe(base + 1);
+
+    const second = runnerInstall(first.state, PANTOGRAPH);
+    expect(second.state.runner.rig.hardware).toEqual([second.cardId]);
+    expect(second.state.runner.heap).toContain(first.cardId);
+    expect(trashedIds(second.events)).toEqual([first.cardId]);
+    // The new console's +1 mu replaces the old one's rather than stacking.
+    expect(second.state.runner.memoryUnits.available).toBe(base + 1);
+  });
+
+  it("tells a viewer which console an install would replace", () => {
+    const first = runnerInstall(runnerTurn(), PENNYSHAVER);
+    const pantograph = putInHand(first.state, "runner", PANTOGRAPH);
+    expect(supersededByActivating(view(pantograph.state, "runner"), pantograph.cardId)).toBe(first.cardId);
+    const leech = putInHand(first.state, "runner", LEECH);
+    expect(supersededByActivating(view(leech.state, "runner"), leech.cardId)).toBeNull();
   });
 
   it("leaves two rezzed Nico Campaigns alone", () => {

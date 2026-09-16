@@ -71,10 +71,10 @@ Entry format:
 
 ## Checkpoints: unique cards and consoles
 
-- **Where:** `packages/engine/src/phases/checkpoint.ts`, `packages/engine/src/actions/apply.ts` (`finalize`), `packages/engine/src/actions/installRules.ts` (`breaksConsoleLimit`)
+- **Where:** `packages/engine/src/phases/checkpoint.ts`, `packages/engine/src/actions/apply.ts` (`finalize`)
 - **Rule:** CR §10.1.1 and §10.3.1d: at a checkpoint, of 2 or more active unique (◆) cards with the same name, all but the one that became active most recently are trashed, and that trash can't be prevented. Consoles follow the same rule: all but the newest installed console are trashed.
-- **What we do:** the engine has no general checkpoint. `apply` runs `checkpoint` after the action or prompt answer, after its triggers, and after each phase advance. The newest copy is the one with the latest `installed`, `rezzed` or `scored` event in that `apply`. Older copies go through the normal trash as `trashed` events marked `unique`, which triggers see. A second console can't be installed at all (`breaksConsoleLimit`), so the old one is never replaced.
-- **Status:** simplification (uniqueness); open (consoles).
+- **What we do:** the engine has no general checkpoint. `apply` runs `checkpoint` after the action or prompt answer, after its triggers, and after each phase advance. The newest card is the one with the latest `installed`, `rezzed` or `scored` event in that `apply`. Superseded cards go through the normal trash as `trashed` events marked `unique`, which triggers see. The Runner's consoles are one such group, so a second console installs normally and replaces the first, taking the trashed console's printed "+1 mu" back off.
+- **Status:** simplification.
 
 ## Engine mechanisms worth knowing
 
