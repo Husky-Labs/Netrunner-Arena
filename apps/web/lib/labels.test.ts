@@ -8,6 +8,7 @@ import {
   cardActionLabel,
   describeAction,
   describeEvent,
+  elapsedLabel,
   emptyDrawWarning,
   installChoiceLabel,
   installMenuDetail,
@@ -21,6 +22,19 @@ import {
   turnControlsHeading,
   turnPillText,
 } from "./labels";
+
+describe("History timestamps", () => {
+  it.each([
+    [0, "0:00"],
+    [999, "0:00"],
+    [65_000, "1:05"],
+    [59 * 60_000 + 59_999, "59:59"],
+    [3_600_000, "1:00:00"],
+    [3_600_000 + 9 * 60_000 + 7_000, "1:09:07"],
+  ])("shows %i ms as %s", (ms, text) => {
+    expect(elapsedLabel(ms)).toBe(text);
+  });
+});
 
 describe("empty deck draw warning", () => {
   function deckView(viewer: "corp" | "runner", cards: number): PlayerView {

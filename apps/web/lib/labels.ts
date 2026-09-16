@@ -29,6 +29,15 @@ export function serverLabel(serverId: ServerId): string {
   return serverId;
 }
 
+/** Time since the game started, for a History line: "m:ss", or "h:mm:ss" from an hour on. */
+export function elapsedLabel(elapsedMs: number): string {
+  const total = Math.max(0, Math.floor(elapsedMs / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
 /** Why the Home screen's seed field can't start a game (see lib/seed.ts); `reproSeed` is set when it holds a pasted game-over string. */
 export function invalidSeedLabel(maxSeed: number, reproSeed: number | null): string {
   if (reproSeed !== null) return `Enter just the seed, ${reproSeed}, then pick the side, difficulty and identities that string names.`;
