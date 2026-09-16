@@ -299,6 +299,29 @@ describe("AI turn playback", () => {
     store().setAiSpeed("normal");
   });
 
+  it("holds the AI's turn banner until the run outcome that ended the human's turn is done", () => {
+    startGame("runner", 8008);
+    while (store().gameState!.runner.clicks > 1) store().requestAction({ type: "click-credit" });
+    store().requestAction({ type: "run", serverId: "hq" });
+    for (let i = 0; i < 20 && store().gameState!.run; i++) {
+      const actions = store().legalHumanActions();
+      // The Corp's decisions mid-run play out on the AI's clock.
+      if (actions.length === 0) vi.advanceTimersByTime(5000);
+      else store().requestAction(actions.find((a) => a.type === "jack-out") ?? actions[0]!);
+    }
+    expect(store().log.some((entry) => entry.event.kind === "turn-begins" && entry.event.side === "corp")).toBe(true);
+    expect(store().runBeats.map((beat) => beat.kind)).toContain("result");
+    expect(store().turnBanner).toBeNull();
+
+    const steps = store().pendingAiSteps.length;
+    for (let i = 0; i < 20 && store().runBeats.length > 0; i++) store().advanceRunBeat();
+    expect(store().turnBanner).toMatchObject({ side: "corp", holdMs: aiLeadMs(true, "normal") });
+    vi.advanceTimersByTime(aiLeadMs(true, "normal") - 1);
+    expect(store().pendingAiSteps).toHaveLength(steps);
+    vi.advanceTimersByTime(1);
+    expect(store().pendingAiSteps).toHaveLength(steps - 1);
+  });
+
   it("recaps the AI's turn once it's over, even skipped, until dismissed", () => {
     startGame("corp", 8008);
     endHumanTurn();

@@ -274,10 +274,27 @@ let turnRecapSeq = 0;
 let aiTurnEvents: GameEvent[] | null = null;
 let aiTurnStartCredits = 0;
 
+/**
+ * The AI's turn banner, or its recap, held back while a run outcome is on
+ * screen, since both would cover it: a run that takes the last click ends the
+ * turn along with it. `showNextRunBeat` puts it up once the outcomes are done.
+ */
+let heldTurnBanner: Side | null = null;
+let heldTurnRecap: { recap: Omit<TurnRecap, "seq">; cardIds: InstanceId[] } | null = null;
+
+/** Puts up the recap `trackTurns` held back, if any. */
+function showHeldTurnRecap(set: (partial: Partial<GameStore>) => void): void {
+  if (heldTurnRecap === null) return;
+  set({ turnRecap: { ...heldTurnRecap.recap, seq: ++turnRecapSeq }, highlightedCardIds: heldTurnRecap.cardIds });
+  heldTurnRecap = null;
+}
+
 /** Clears the turn tracking, and any wait on the run camera, for a game started, resumed or rewound to `state`. `aiTurnUnderway`: the AI's turn is already going, so its recap covers what's left of it. */
 function resetTurnTracking(aiTurnUnderway: boolean, state: GameState): void {
   aiTurnEvents = aiTurnUnderway ? [] : null;
   aiTurnStartCredits = state[state.turn.activePlayer].credits;
+  heldTurnBanner = null;
+  heldTurnRecap = null;
   // A camera move from the table left behind holds nothing up.
   cameraSettlesAt = 0;
 }
@@ -286,7 +303,8 @@ function resetTurnTracking(aiTurnUnderway: boolean, state: GameState): void {
  * Follows the AI's turns through events as they reach the screen: a turn of
  * the AI's beginning puts up its banner and starts collecting; the human's
  * turn beginning ends the collection in a recap. `after` is the state the
- * events led to. Returns whether a banner went up.
+ * events led to. Returns whether a banner went up; a banner or recap that
+ * would cover a run outcome still on screen waits for it instead.
  */
 function trackTurns(set: (partial: Partial<GameStore>) => void, get: () => GameStore, events: readonly GameEvent[], after: GameState): boolean {
   const { humanSide, aiSpeed } = get();
@@ -297,13 +315,21 @@ function trackTurns(set: (partial: Partial<GameStore>) => void, get: () => GameS
       aiTurnEvents = [];
       // Turn-start credits (Smartware Distributor's) come after the event, in a later state; close enough for a recap.
       aiTurnStartCredits = after[aiSide].credits;
-      bannerUp = true;
-      set({ turnBanner: { side: aiSide, holdMs: aiLeadMs(true, aiSpeed), seq: ++turnBannerSeq }, turnRecap: null });
+      heldTurnRecap = null;
+      set({ turnRecap: null });
+      if (get().runBeats.length > 0) {
+        heldTurnBanner = aiSide;
+      } else {
+        bannerUp = true;
+        set({ turnBanner: { side: aiSide, holdMs: aiLeadMs(true, aiSpeed), seq: ++turnBannerSeq } });
+      }
     } else if (event.kind === "turn-begins" && event.side === humanSide && aiTurnEvents !== null) {
       const text = turnRecapText(view(after, humanSide), aiSide, aiTurnEvents, aiTurnStartCredits);
       aiTurnEvents = null;
       if (get().showTurnRecap && after.winner === null && text.lines.length > 0) {
-        set({ turnRecap: { side: aiSide, lines: text.lines, more: text.more, seq: ++turnRecapSeq }, highlightedCardIds: text.cardIds });
+        const recap = { side: aiSide, lines: text.lines, more: text.more };
+        if (get().runBeats.length > 0) heldTurnRecap = { recap, cardIds: text.cardIds };
+        else set({ turnRecap: { ...recap, seq: ++turnRecapSeq }, highlightedCardIds: text.cardIds });
       }
     } else {
       aiTurnEvents?.push(event);
@@ -654,7 +680,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setShowTurnRecap(show) {
     saveShowTurnRecap(show);
     set({ showTurnRecap: show });
-    if (!show) get().dismissTurnRecap();
+    if (!show) {
+      heldTurnRecap = null;
+      get().dismissTurnRecap();
+    }
   },
 
   setOpenPile(pile) {
@@ -706,6 +735,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearRunBeatTimer();
     pendingEncounterCommit = null;
     aiTurnEvents = null;
+    heldTurnBanner = null;
+    heldTurnRecap = null;
     cameraSettlesAt = 0;
     clearSavedGame();
     set({
@@ -739,7 +770,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       revealAiStep(set, get, step);
     }
     clearRunBeatTimer();
+    heldTurnBanner = null;
     set({ pendingAiSteps: [], currentStepLabel: null, aiReveal: null, turnBanner: null, runBeats: [] });
+    // Skipped past the run outcomes a recap was waiting on.
+    showHeldTurnRecap(set);
   },
 
   continueEncounter() {
@@ -904,9 +938,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     currentStepLabel: label,
     aiReveal: { cardId: revealed ? cardId : null, label, detail: prev ? clicksLeftDetail(prev, step.state) : null, holdMs, seq: ++aiRevealSeq },
   });
-  if (trackTurns(set, get, step.events, step.state)) holdMs = Math.max(holdMs, aiLeadMs(true, aiSpeed));
-  nextAiWaitMs = holdMs;
-  if (step.state.winner !== null) clearSavedGame();
+  // Outcomes first, so a turn banner these events put up waits for them.
   enqueueRunBeats(
     set,
     get,
@@ -919,6 +951,9 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
       promptSource: step.state.pendingPrompt?.source ?? null,
     })
   );
+  if (trackTurns(set, get, step.events, step.state)) holdMs = Math.max(holdMs, aiLeadMs(true, aiSpeed));
+  nextAiWaitMs = holdMs;
+  if (step.state.winner !== null) clearSavedGame();
 }
 
 /** Reveals `pendingAiSteps` one at a time, each after `nextAiWaitMs`, so the opponent's turn is watchable instead of a single jump-cut. Waits while a run outcome is on screen; `showNextRunBeat` picks it back up. */
@@ -982,6 +1017,8 @@ function commitHumanResult(
   // leaving `resolvingIceId` stuck with no timer left to clear it).
   clearPlaybackTimer();
   pendingEncounterCommit = null;
+  // Acting moves on from a recap, including one still waiting to go up.
+  heldTurnRecap = null;
   const newLog = [...log, ...toLogEntries(gameState, result.events, Date.now() - gameStartedAt)];
   noteCameraMove(gameState, result.state);
   set({
@@ -1003,11 +1040,11 @@ function commitHumanResult(
     phase: result.state.winner !== null ? "gameover" : "playing",
     ...turnStartPin(gameState, result.state, humanSide, botRngs, newLog.length),
   });
-  nextAiWaitMs = aiLeadMs(trackTurns(set, get, result.events, result.state), get().aiSpeed);
   saveProgress(get, botRngs);
   // Acting moves on from the human's own accessed cards, which otherwise wait for them.
   const waiting = get().runBeats[0];
   if (waiting && runBeatDurationMs(waiting) === null) showNextRunBeat(set, get);
+  // Outcomes first, so a turn banner these events put up (a jack-out with the last click) waits for them.
   enqueueRunBeats(
     set,
     get,
@@ -1020,6 +1057,7 @@ function commitHumanResult(
       promptSource: result.state.pendingPrompt?.source ?? null,
     })
   );
+  nextAiWaitMs = aiLeadMs(trackTurns(set, get, result.events, result.state), get().aiSpeed);
 
   const { steps, botRngs: nextRngs } = computeAiSteps(result.state, humanSide, difficulty, botRngs);
   set({ botRngs: nextRngs, pendingAiSteps: steps });
@@ -1114,19 +1152,25 @@ function setRunBeatClock(set: (partial: Partial<GameStore>) => void, get: () => 
   }, runBeatTimerDueInMs(timer, Date.now()));
 }
 
-/** Takes down the outcome on screen and shows the next one, or, with none left, lets the AI's paused playback carry on. */
+/** Takes down the outcome on screen and shows the next one, or, with none left, puts up a held turn banner or recap and lets the AI's paused playback carry on. */
 function showNextRunBeat(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
   const { runBeats, pendingAiSteps } = get();
   if (runBeats.length === 0) return;
   clearRunBeatTimer();
   const rest = runBeats.slice(1);
   set({ runBeats: rest });
-  if (rest.length > 0) scheduleRunBeatAdvance(set, get);
+  if (rest.length > 0) {
+    scheduleRunBeatAdvance(set, get);
+    return;
+  }
+  // The outcome already had its time on screen; the banner hasn't.
+  nextAiWaitMs = aiLeadMs(heldTurnBanner !== null, get().aiSpeed);
+  if (heldTurnBanner !== null) {
+    set({ turnBanner: { side: heldTurnBanner, holdMs: nextAiWaitMs, seq: ++turnBannerSeq } });
+    heldTurnBanner = null;
+  }
+  showHeldTurnRecap(set);
   // Only when the AI actually has steps waiting: scheduling clears the shared
   // playback timer, which could be pacing the human's own subroutine reveal.
-  else if (pendingAiSteps.length > 0) {
-    // The outcome already had its time on screen.
-    nextAiWaitMs = aiLeadMs(false, get().aiSpeed);
-    scheduleNextAiStep(set, get);
-  }
+  if (pendingAiSteps.length > 0) scheduleNextAiStep(set, get);
 }
