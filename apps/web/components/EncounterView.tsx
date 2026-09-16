@@ -1,10 +1,8 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import { encounterBreakers, getCardScript, type Action, type EncounterBreaker, type InstanceId, type PlayerView } from "@netrunner/engine";
-import { actionsForCard } from "../lib/actionMatch";
-import { actionTip, breakerStrengthTip, subroutinesTip } from "../lib/controlTips";
-import { describeBreakerAction } from "../lib/labels";
+import { encounterBreakers, getCardScript, type InstanceId, type PlayerView } from "@netrunner/engine";
+import { subroutinesTip } from "../lib/controlTips";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 import { WithTip } from "./Tip";
@@ -16,91 +14,11 @@ function currentIce(view: PlayerView): InstanceId | null {
   return server?.ice[run.approachIndex] ?? null;
 }
 
-function clearHover(id: InstanceId) {
-  const store = useGameStore.getState();
-  if (store.hoveredCardId === id) store.setHoveredCard(null);
-}
-
-/**
- * One breaker in the run panel: its strength against the ice's, its break
- * and boost buttons, and when it can't break, why. A breaker that doesn't
- * break this kind of ice is dimmed with no buttons, since boosting it would
- * only waste credits. Hovering the row shows the card large; clicking its
- * name outlines it on the board.
- */
-function BreakerRow({
-  view,
-  breaker,
-  iceStrength,
-  actions,
-  selected,
-  onToggleSelect,
-}: {
-  view: PlayerView;
-  breaker: EncounterBreaker;
-  iceStrength: number;
-  actions: Action[];
-  selected: boolean;
-  onToggleSelect: () => void;
-}) {
-  const card = view.cards[breaker.breakerId];
-  const title = card?.code ? getCard(card.code as CardCode).title : "Icebreaker";
-  const rowActions = breaker.worksOnThisIce ? actionsForCard(actions, breaker.breakerId) : [];
-  const strengthMet = breaker.strength === null || breaker.strength >= iceStrength;
-
-  return (
-    <div
-      className={`flex flex-col gap-1.5 rounded border ${selected ? "border-runner-blue" : "border-line"} ${
-        breaker.worksOnThisIce ? "bg-ink/60 p-2" : "bg-ink/30 px-2 py-1 opacity-60"
-      }`}
-      onMouseEnter={() => useGameStore.getState().setHoveredCard(breaker.breakerId)}
-      onMouseLeave={() => clearHover(breaker.breakerId)}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <button type="button" className="focus-ring text-left text-xs font-semibold text-runner-blue hover:underline" onClick={onToggleSelect}>
-          {title}
-        </button>
-        {breaker.strength !== null && breaker.worksOnThisIce && (
-          <WithTip tip={breakerStrengthTip(title, breaker.strength, iceStrength)} placement="top">
-            {(anchor) => (
-              <span {...anchor} tabIndex={0} className={`focus-ring flex-shrink-0 rounded-sm text-[11px] ${strengthMet ? "text-success" : "text-accent"}`}>
-                Strength {breaker.strength} · needs {iceStrength}
-              </span>
-            )}
-          </WithTip>
-        )}
-        {/* A breaker for another kind of ice takes one line: its name and what it breaks. */}
-        {!breaker.worksOnThisIce && breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
-      </div>
-      {rowActions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {rowActions.map((action, i) => (
-            <WithTip key={i} tip={actionTip(view, action)} placement="top">
-              {(anchor) => (
-                <button
-                  {...anchor}
-                  type="button"
-                  className="focus-ring rounded border border-line bg-ink px-2 py-1 text-xs hover:border-runner-blue"
-                  onClick={() => useGameStore.getState().requestAction(action)}
-                >
-                  {describeBreakerAction(view, action, breaker.breakCreditCosts)}
-                </button>
-              )}
-            </WithTip>
-          ))}
-        </div>
-      )}
-      {breaker.worksOnThisIce && breaker.blockedReason && <span className="text-[11px] text-[#9aa3b8]">{breaker.blockedReason}</span>}
-    </div>
-  );
-}
-
 /**
  * The `"approach-ice"`/`"encounter-ice"` side panel of `RunScene`, beside the
- * ice itself in `RunTunnel`: the current ice's subroutines plus, for the
- * Runner, every breaker that could act on it, each with its own buttons.
- * Nothing has to be found and clicked on the board first, and a breaker that
- * can't act says why (`encounterBreakers`). Continue/Jack out live in
+ * ice itself in `RunTunnel`: the current ice's subroutines, broken or not,
+ * and for the Runner a line on where breaking stands. The breakers and their
+ * buttons are in the rig row below (`RunRig`); Continue/Jack out in
  * `RunScene`'s footer. The panel scrolls when its content is taller than the
  * scene.
  *
@@ -108,17 +26,7 @@ function BreakerRow({
  * it only runs mid-encounter, when the ice is rezzed and everything it reads
  * (strengths, subtypes, the Runner's own credits and programs) is public.
  */
-export function EncounterView({
-  view,
-  actions,
-  selectedCardId,
-  onSelectCard,
-}: {
-  view: PlayerView;
-  actions: Action[];
-  selectedCardId: InstanceId | null;
-  onSelectCard: (id: InstanceId | null) => void;
-}) {
+export function EncounterView({ view }: { view: PlayerView }) {
   const gameState = useGameStore((s) => s.gameState);
   const resolvingIceId = useGameStore((s) => s.resolvingIceId);
   const revealedSubroutineIndices = useGameStore((s) => s.revealedSubroutineIndices);
@@ -134,8 +42,6 @@ export function EncounterView({
   const isResolving = iceId !== null && resolvingIceId === iceId;
   const justRevealed = new Set(isResolving ? revealedSubroutineIndices : []);
   const status = view.viewer === "runner" && gameState ? encounterBreakers(gameState) : null;
-  // Breakers that work on this ice first.
-  const breakers = status ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce)) : [];
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -160,7 +66,10 @@ export function EncounterView({
                     key={i}
                     className={`flex items-center gap-2 text-xs ${isJustRevealed ? "label-enter rounded bg-corp-red/10 px-1 -mx-1" : ""}`}
                   >
-                    <span aria-hidden>{isBroken ? "✓" : isJustRevealed ? "⚡" : "→"}</span>
+                    <span aria-hidden className="w-3 flex-shrink-0 text-center">
+                      {isBroken ? "✓" : isJustRevealed ? "⚡" : "→"}
+                    </span>
+                    <span className="flex-shrink-0 text-[#7a8296]">{i + 1}</span>
                     <span className={isBroken ? "text-[#7a8296] line-through" : isJustRevealed ? "font-semibold text-corp-red" : ""}>
                       {isBroken ? "Broken: " : isJustRevealed ? "Resolved: " : "Unbroken: "}
                       {sub.text}
@@ -173,26 +82,13 @@ export function EncounterView({
         )}
 
         {status && !isResolving && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">Break or weaken this ice</span>
-            {status.unbrokenSubroutines === 0 ? (
-              <span className="text-xs text-success">Every subroutine is broken. Continue to get past this ice.</span>
-            ) : breakers.length === 0 ? (
-              <span className="text-xs text-[#9aa3b8]">You have no icebreakers installed. Continue lets the subroutines resolve.</span>
-            ) : (
-              breakers.map((breaker) => (
-                <BreakerRow
-                  key={breaker.breakerId}
-                  view={view}
-                  breaker={breaker}
-                  iceStrength={status.iceStrength}
-                  actions={actions}
-                  selected={selectedCardId === breaker.breakerId}
-                  onToggleSelect={() => onSelectCard(selectedCardId === breaker.breakerId ? null : breaker.breakerId)}
-                />
-              ))
-            )}
-          </div>
+          <span className={`text-xs ${status.unbrokenSubroutines === 0 ? "text-success" : "text-[#9aa3b8]"}`}>
+            {status.unbrokenSubroutines === 0
+              ? "Every subroutine is broken. Continue to get past this ice."
+              : status.breakers.length === 0
+                ? "You have no icebreakers installed. Continue lets the subroutines resolve."
+                : "Break subroutines with your icebreakers below. Continue lets the unbroken ones resolve."}
+          </span>
         )}
 
         {isResolving && (

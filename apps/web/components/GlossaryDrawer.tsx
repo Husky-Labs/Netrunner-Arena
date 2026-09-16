@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { useEffect, useId, useRef, useState } from "react";
 import { GLOSSARY_GROUPS, glossaryEntryDomId, searchGlossary, type GlossaryEntry, type GlossaryId } from "../lib/glossary";
 import { CardText } from "./CardText";
@@ -10,7 +10,8 @@ import { CardText } from "./CardText";
  * `lib/glossary.ts`, grouped, with a search box. It opens from the table's
  * "?" button, or at one entry from a tip's "Learn more" (or ? on a focused
  * element with a tip), which it scrolls to, highlights and focuses; otherwise
- * focus goes to the search box. On close, focus goes back where it was.
+ * focus goes to the search box. On close, focus goes back where it was as
+ * soon as it starts to slide away, and the closing panel takes no input.
  * Closes on Escape, Close, or a click beside it, like History.
  *
  * `openId` changes on every opening. Reopened while still animating closed,
@@ -63,9 +64,12 @@ function GlossaryPanel({ entryId, openId, onClose }: { entryId: GlossaryId | nul
   const searchRef = useRef<HTMLInputElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const titleId = useId();
+  // False from the moment it's closed, while it animates away.
+  const isPresent = useIsPresent();
 
   // Caught on the way down and stopped: the drawer covers the table, so Escape closes it and not something underneath.
   useEffect(() => {
+    if (!isPresent) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -73,7 +77,7 @@ function GlossaryPanel({ entryId, openId, onClose }: { entryId: GlossaryId | nul
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onClose, isPresent]);
 
   // Focus moves in on every opening, remembering where it came from if that was outside the drawer.
   useEffect(() => {
@@ -88,20 +92,18 @@ function GlossaryPanel({ entryId, openId, onClose }: { entryId: GlossaryId | nul
     }
   }, [entryId, openId]);
 
-  // Once closed, focus goes back if that's still on screen (not a tip that has closed since).
-  useEffect(
-    () => () => {
-      const el = returnTo.current;
-      if (el?.isConnected && el.getClientRects().length > 0) el.focus();
-    },
-    []
-  );
+  // Once closed, focus goes back right away, not after the exit animation, if that's still on screen (not a tip that has closed since).
+  useEffect(() => {
+    if (isPresent) return;
+    const el = returnTo.current;
+    if (el?.isConnected && el.getClientRects().length > 0) el.focus();
+  }, [isPresent]);
 
   const results = searchGlossary(query);
   const searching = query.trim() !== "";
 
   return (
-    <div ref={panelRef} role="dialog" aria-labelledby={titleId} className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+    <div ref={panelRef} role="dialog" inert={!isPresent} aria-labelledby={titleId} className="flex min-h-0 flex-1 flex-col gap-2 p-3">
       <div className="flex flex-shrink-0 items-center justify-between">
         <h2 id={titleId} className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">
           Glossary

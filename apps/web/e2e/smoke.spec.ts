@@ -48,7 +48,7 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await expect(page.getByText("Choose an action")).toBeVisible();
 
   await openHistory(page);
-  await expect(page.getByTestId("history-log")).toContainText("The Runner's turn begins.");
+  await expect(page.getByTestId("history-log")).toContainText("Your turn begins.");
   const logBefore = await page.getByTestId("history-log").innerText();
   await page.getByRole("button", { name: "Close" }).click();
 
@@ -75,7 +75,7 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await expect(page.getByTestId("history-log")).toContainText("The run on Remote 1 was unsuccessful.");
   const logAfter = await page.getByTestId("history-log").innerText();
   expect(logAfter.length).toBeGreaterThan(logBefore.length);
-  expect(logAfter).toContain("The Runner drew");
+  expect(logAfter).toContain("You drew");
   expect(logAfter).toContain('Whitespace fired "If the Runner has 6 credits or less, end the run".');
   await page.getByRole("button", { name: "Close" }).click();
 

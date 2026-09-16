@@ -26,6 +26,17 @@ export function cameraPosition(run: Pick<RunState, "phase" | "approachIndex">, i
   return run.phase === "movement" ? gate + 0.5 : gate;
 }
 
+/**
+ * Where the run scene's camera stands in a game, as a key that changes
+ * exactly when the camera moves: the server under attack and the camera's
+ * position there. Null with no run on.
+ */
+export function cameraStop(state: { run: Pick<RunState, "phase" | "approachIndex" | "attackedServer"> | null; corp: { servers: Partial<Record<string, { ice: readonly unknown[] }>> } }): string | null {
+  const run = state.run;
+  if (!run) return null;
+  return `${run.attackedServer}@${cameraPosition(run, state.corp.servers[run.attackedServer]?.ice.length ?? 0)}`;
+}
+
 export type TrackState = "passed" | "current" | "ahead";
 
 /** A stop on the run's progress track (a gate by its approach-order index, or the server at `iceCount`) relative to the camera. */
@@ -43,6 +54,8 @@ export interface GatePose {
   z: number;
   /** Tilt back as a gate falls away behind the camera, in degrees. */
   rotateX: number;
+  /** On top of the shrink that distance gives it. */
+  scale: number;
   opacity: number;
   brightness: number;
 }
@@ -50,31 +63,35 @@ export interface GatePose {
 /** How far back each gate further ahead stands. The scene's perspective is 1100px. */
 const GATE_DEPTH = 900;
 
+/** How long the camera takes to move from one place to the next, in ms. The AI's next step during a run waits for it (`lib/store.ts`). */
+export const GATE_MOVE_MS = 1000;
+
 /**
  * A gate's place in the tunnel, from how far ahead of the camera it is.
  * The gate being faced stands flat and full size. Each one further ahead is
- * pushed back, up and a little to the right, so the ice ahead peeks out from
- * behind it, and dimmer, down to the server at the far end. A gate the
+ * pushed back, smaller and dimmer, and far enough up and to the right that it
+ * clears the gate in front of it, so the whole way to the server shows. A gate the
  * camera has passed drops away below and toward the viewer, gone by the
  * time the camera is halfway to the next.
  */
 export function gatePose(offset: number): GatePose {
   if (offset < 0) {
     const t = Math.min(1, -offset * 2);
-    return { x: 0, y: t * 140, z: t * 400, rotateX: -t * 28, opacity: 1 - t, brightness: 1 };
+    return { x: 0, y: t * 140, z: t * 400, rotateX: -t * 28, scale: 1, opacity: 1 - t, brightness: 1 };
   }
   return {
-    x: offset * 45,
-    y: -offset * 18,
+    x: offset * 110,
+    y: -offset * 50,
     z: -offset * GATE_DEPTH,
     rotateX: 0,
-    opacity: Math.max(0.15, 1 - offset * 0.3),
-    brightness: Math.max(0.35, 1 - offset * 0.22),
+    scale: Math.max(0.7, 1 - offset * 0.1),
+    opacity: Math.max(0.35, 1 - offset * 0.2),
+    brightness: Math.max(0.5, 1 - offset * 0.15),
   };
 }
 
 export function gateTransform(pose: GatePose): string {
-  return `translate3d(${pose.x}%, ${pose.y}%, ${pose.z}px) rotateX(${pose.rotateX}deg)`;
+  return `translate3d(${pose.x}%, ${pose.y}%, ${pose.z}px) rotateX(${pose.rotateX}deg) scale(${pose.scale})`;
 }
 
 const GATE_MIN = 96;

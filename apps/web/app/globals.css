@@ -107,20 +107,42 @@ body {
   animation: label-enter 200ms ease-out;
 }
 
-/* The run scene (RunScene) and its backdrop fade in over the table as a run
-   starts. */
+/* As a run starts the table zooms into the server (lib/useRunZoom.ts); the
+   run scene's backdrop darkens over it as it goes, and the scene itself fades
+   in part way through (runZoom.ts's SCENE_DELAY_MS), while its ice rises into
+   the tunnel. Under reduced motion there's no zoom and no wait. */
 @keyframes run-scene-enter {
   from {
     opacity: 0;
   }
 }
+.run-backdrop-enter {
+  animation: run-scene-enter 700ms ease-in 250ms both;
+}
 .run-scene-enter {
-  animation: run-scene-enter 300ms ease-out;
+  animation: run-scene-enter 450ms ease-out 380ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-backdrop-enter,
+  .run-scene-enter {
+    animation-delay: 0ms;
+  }
+}
+
+/* A gate the Corp rezzes turns over (RunTunnel's GateCard): the card is
+   already face up, so this swings it in from edge-on. */
+@keyframes gate-flip {
+  from {
+    transform: rotateY(90deg);
+  }
+}
+.gate-flip {
+  animation: gate-flip 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* The run tunnel's floor (RunTunnel): a grid laid flat from the horizon
-   toward the viewer, with a glowing line under the gates (which stand at 40%
-   of the tunnel's width: 45.45% of this wider plane). RunTunnel moves the
+   toward the viewer, with a glowing line under the gates (which stand at 45%
+   of the tunnel's width: 47.73% of this wider plane). RunTunnel moves the
    grid along as the camera moves in; the transition makes that a glide, and
    the reduced-motion override above a cut. */
 .run-floor {
@@ -135,7 +157,7 @@ body {
   background-image:
     linear-gradient(rgba(0, 209, 255, 0.2) 1px, transparent 1px),
     linear-gradient(90deg, rgba(0, 209, 255, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, transparent 45.3%, rgba(0, 209, 255, 0.45) 45.45% 45.75%, transparent 45.9%);
+    linear-gradient(90deg, transparent 47.58%, rgba(0, 209, 255, 0.45) 47.73% 48.03%, transparent 48.18%);
   background-size:
     90px 90px,
     90px 90px,

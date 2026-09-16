@@ -1,8 +1,9 @@
-import type { CardCode } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import { asideCardLayout, runBeatPlacement } from "./runBeats";
 import type { Action, GameEvent, InstanceId, PlayerView, ServerId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import {
+  accessDamageText,
   accessedCardFace,
   accessOutcomeText,
   holdRunBeatTimer,
@@ -11,6 +12,7 @@ import {
   runBeatDurationMs,
   runBeatsFromEvents,
   runBeatTimerDueInMs,
+  damageOnAccess,
   runResultText,
   startRunBeatTimer,
   type AccessedCard,
@@ -101,6 +103,46 @@ describe("runBeatsFromEvents", () => {
       promptSource: B,
     });
     expect(beats).toEqual([{ kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] }]);
+  });
+
+  describe("damage an accessed card did", () => {
+    const G1 = "c-g1" as InstanceId;
+    const G2 = "c-g2" as InstanceId;
+    const heap = viewWith({
+      cards: { [G1]: { id: G1, code: "30075" }, [G2]: { id: G2, code: "30055" } } as unknown as PlayerView["cards"],
+    });
+    const urticaAccess: GameEvent[] = [
+      { kind: "run-initiated", serverId: "remote-1" },
+      { kind: "breach-begins", serverId: "remote-1" },
+      { kind: "accessed", cardId: A, code: "30045", serverId: "remote-1" },
+      { kind: "damage-trashed", cardId: G1 },
+      { kind: "damage-trashed", cardId: G2 },
+      { kind: "damage", damageType: "net", amount: 3, cardIds: [G1, G2], sourceId: A, sourceCode: "30045" },
+    ];
+    const titles = [getCard("30075" as CardCode).title, getCard("30055" as CardCode).title];
+
+    it("goes with the card, naming the grip cards it trashed, and says when it flatlined", () => {
+      const beats = runBeatsFromEvents({
+        events: [...urticaAccess, { kind: "flatlined", cause: "damage" }],
+        action: runAction,
+        viewAfter: heap,
+        humanSide: "runner",
+        attackedServer: null,
+        promptSource: null,
+      });
+      expect(beats[0]).toMatchObject({
+        kind: "access",
+        cards: [{ cardId: A, damage: { amount: 3, damageType: "net", trashed: titles, flatlined: true } }],
+      });
+      const [card] = (beats[0] as Extract<RunBeat, { kind: "access" }>).cards;
+      expect(accessDamageText(card!.damage!)).toBe(`3 net damage · ${titles[0]} and ${titles[1]} trashed · flatlined`);
+    });
+
+    it("is found for the trash decision on that card, and not once a later access has begun", () => {
+      expect(damageOnAccess(urticaAccess, A, heap)).toMatchObject({ amount: 3, trashed: titles, flatlined: false });
+      expect(damageOnAccess([...urticaAccess, { kind: "accessed", cardId: B }], B, heap)).toBeNull();
+      expect(damageOnAccess(urticaAccess, B, heap)).toBeNull();
+    });
   });
 
   it("shows the AI Runner's pending trash decision as deciding", () => {

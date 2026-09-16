@@ -1,6 +1,6 @@
 import type { InstanceId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { approachOrder, cameraPosition, gateCardWidth, gatePose, trackState } from "./runCamera";
+import { approachOrder, cameraPosition, cameraStop, gateCardWidth, gatePose, trackState } from "./runCamera";
 import { CARD_ASPECT } from "./tableLayout";
 
 const ids = (...names: string[]) => names as InstanceId[];
@@ -41,6 +41,23 @@ describe("cameraPosition", () => {
   });
 });
 
+describe("cameraStop", () => {
+  const servers = { "remote-1": { ice: ["inner", "outer"] } };
+  const at = (phase: "approach-ice" | "encounter-ice" | "movement", approachIndex: number) => ({
+    run: { attackedServer: "remote-1" as const, phase, approachIndex },
+    corp: { servers },
+  });
+
+  it("changes when the camera moves, and not when only the step does", () => {
+    expect(cameraStop(at("approach-ice", 1))).toBe(cameraStop(at("encounter-ice", 1)));
+    expect(cameraStop(at("movement", 1))).not.toBe(cameraStop(at("encounter-ice", 1)));
+  });
+
+  it("is null with no run", () => {
+    expect(cameraStop({ run: null, corp: { servers } })).toBeNull();
+  });
+});
+
 describe("trackState", () => {
   it("marks stops behind, at and ahead of the camera", () => {
     expect([0, 1, 2, 3].map((i) => trackState(i, 1))).toEqual(["passed", "current", "ahead", "ahead"]);
@@ -53,7 +70,7 @@ describe("trackState", () => {
 
 describe("gatePose", () => {
   it("stands the gate being faced flat, full size and fully lit", () => {
-    expect(gatePose(0)).toEqual({ x: 0, y: -0, z: -0, rotateX: 0, opacity: 1, brightness: 1 });
+    expect(gatePose(0)).toEqual({ x: 0, y: -0, z: -0, rotateX: 0, scale: 1, opacity: 1, brightness: 1 });
   });
 
   it("pushes each gate further ahead back and dims it", () => {

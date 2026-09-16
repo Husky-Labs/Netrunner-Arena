@@ -384,7 +384,7 @@ describe("mulligan labels", () => {
 
   it("logs whether each player took a mulligan", () => {
     expect(describeEvent(mulliganView, { kind: "hand-kept", side: "corp" })).toBe("The Corp kept their opening hand.");
-    expect(describeEvent(mulliganView, { kind: "mulligan-taken", side: "runner" })).toBe("The Runner took a mulligan and drew a new opening hand.");
+    expect(describeEvent(mulliganView, { kind: "mulligan-taken", side: "runner" })).toBe("You took a mulligan and drew a new opening hand.");
   });
 });
 
@@ -617,20 +617,20 @@ describe("log lines", () => {
   } as unknown as PlayerView;
 
   const sentences: [string, GameEvent, string | null][] = [
-    ["turn-begins", { kind: "turn-begins", side: "runner", turnNumber: 2 }, "The Runner's turn begins."],
+    ["turn-begins", { kind: "turn-begins", side: "runner", turnNumber: 2 }, "Your turn begins."],
     ["clicked-credit", { kind: "clicked-credit", side: "corp" }, "The Corp spent a click to gain 1 credit."],
-    ["clicked-draw", { kind: "clicked-draw", side: "runner" }, "The Runner spent a click to draw a card."],
-    ["runner-drew", { kind: "runner-drew", cardId: IN_GRIP }, "The Runner drew Sure Gamble."],
+    ["clicked-draw", { kind: "clicked-draw", side: "runner" }, "You spent a click to draw a card."],
+    ["runner-drew", { kind: "runner-drew", cardId: IN_GRIP }, "You drew Sure Gamble."],
     ["corp-drew", { kind: "corp-drew", cardId: HIDDEN_HQ }, "The Corp drew a card."],
     ["corp-decked-out", { kind: "corp-decked-out" }, "The Corp had to draw from an empty R&D."],
-    ["discard-required", { kind: "discard-required", side: "runner", excess: 2 }, "The Runner must discard 2 cards down to maximum hand size."],
-    ["discarded (Runner)", { kind: "discarded", side: "runner", cardId: SURE_GAMBLE }, "The Runner discarded Sure Gamble."],
+    ["discard-required", { kind: "discard-required", side: "runner", excess: 2 }, "You must discard 2 cards down to maximum hand size."],
+    ["discarded (Runner)", { kind: "discarded", side: "runner", cardId: SURE_GAMBLE }, "You discarded Sure Gamble."],
     ["discarded (Corp)", { kind: "discarded", side: "corp", cardId: HIDDEN_HQ }, "The Corp discarded a card."],
-    ["played", { kind: "played", side: "runner", cardId: SURE_GAMBLE }, "The Runner played Sure Gamble."],
+    ["played", { kind: "played", side: "runner", cardId: SURE_GAMBLE }, "You played Sure Gamble."],
     ["installed (ice)", { kind: "installed", side: "corp", cardId: PING, serverId: "remote-0" }, "The Corp installed Ping protecting Remote 1."],
     ["installed (unrezzed ice)", { kind: "installed", side: "corp", cardId: HIDDEN_ICE, serverId: "hq" }, "The Corp installed a piece of ice protecting HQ."],
     ["installed (facedown)", { kind: "installed", side: "corp", cardId: HIDDEN_ROOT, serverId: "remote-0" }, "The Corp installed a card in Remote 1."],
-    ["installed (Trojan)", { kind: "installed", side: "runner", cardId: TRANQUILIZER }, "The Runner installed Tranquilizer on Ping."],
+    ["installed (Trojan)", { kind: "installed", side: "runner", cardId: TRANQUILIZER }, "You installed Tranquilizer on Ping."],
     ["rezzed", { kind: "rezzed", cardId: PING }, "The Corp rezzed Ping."],
     ["derezzed", { kind: "derezzed", cardId: HIDDEN_ICE, code: "30055", sourceId: TRANQUILIZER }, "Tranquilizer derezzed Ping."],
     ["advanced", { kind: "advanced", cardId: HIDDEN_ROOT, previousAdvancementCount: 0 }, "The Corp advanced a card in Remote 1."],
@@ -638,55 +638,55 @@ describe("log lines", () => {
     ["scoring-locked", { kind: "scoring-locked" }, "The Corp can't score agendas for the rest of this turn."],
     ["purged", { kind: "purged" }, "The Corp purged virus counters."],
     ["ice-swapped", { kind: "ice-swapped", cardIds: [TITHE, HIDDEN_ICE] }, "Tithe and a piece of ice swapped places."],
-    ["used-ability", { kind: "used-ability", cardId: TELEWORK, abilityIndex: 0 }, 'The Runner used Telework Contract: "Take 3 credits from here".'],
+    ["used-ability", { kind: "used-ability", cardId: TELEWORK, abilityIndex: 0 }, 'You used Telework Contract: "Take 3 credits from here".'],
     ["chose", { kind: "chose", side: "corp", label: "Trash 1 installed Runner card.", cardId: ANSEL }, 'The Corp chose "Trash 1 installed Runner card" (Ansel 1.0).'],
     ["chose Done", { kind: "chose", side: "corp", label: "Done", cardId: HIDDEN_ROOT }, null],
-    ["run-initiated", { kind: "run-initiated", serverId: "hq" }, "The Runner started a run on HQ."],
-    ["approached", { kind: "approached", iceId: PING }, "The Runner encountered Ping."],
+    ["run-initiated", { kind: "run-initiated", serverId: "hq" }, "You started a run on HQ."],
+    ["approached", { kind: "approached", iceId: PING }, "You encountered Ping."],
     ["declined-rez", { kind: "declined-rez", iceId: HIDDEN_ICE }, "The Corp didn't rez the ice."],
     ["subroutine-resolved", { kind: "subroutine-resolved", iceId: PING, index: 0 }, 'Ping fired "End the run".'],
     ["subroutines-broken", { kind: "subroutines-broken", iceId: TITHE, breakerId: CARMEN, indices: [0] }, 'Carmen broke "Do 1 net damage" on Tithe.'],
     ["strength-pumped (ice)", { kind: "strength-pumped", targetId: FUNHOUSE, breakerId: LEECH, amount: -1 }, "Leech gave Funhouse −1 strength."],
     ["strength-pumped (breaker)", { kind: "strength-pumped", targetId: CARMEN, breakerId: CARMEN, amount: 2 }, "Carmen got +2 strength."],
-    ["passed-ice", { kind: "passed-ice", iceId: HIDDEN_ICE }, "The Runner passed a piece of ice."],
-    ["approached-server", { kind: "approached-server", serverId: "remote-0" }, "The Runner approached Remote 1."],
-    ["jacked-out", { kind: "jacked-out" }, "The Runner jacked out."],
+    ["passed-ice", { kind: "passed-ice", iceId: HIDDEN_ICE }, "You passed a piece of ice."],
+    ["approached-server", { kind: "approached-server", serverId: "remote-0" }, "You approached Remote 1."],
+    ["jacked-out", { kind: "jacked-out" }, "You jacked out."],
     ["archives-revealed", { kind: "archives-revealed" }, "The facedown cards in Archives were turned faceup."],
-    ["accessed", { kind: "accessed", cardId: HIDDEN_HQ, code: "30075", serverId: "hq" }, "The Runner accessed Hedge Fund in HQ."],
-    ["stolen", { kind: "stolen", cardId: OFFWORLD, agendaPoints: 2 }, "The Runner stole Offworld Office (2 agenda points)."],
-    ["steal-prevented", { kind: "steal-prevented", cardId: HIDDEN_ROOT, code: "30067" }, "The Runner couldn't steal Offworld Office."],
-    ["trashed", { kind: "trashed", side: "corp", cardId: NICO, by: "runner", whileAccessing: true }, "The Runner trashed Nico Campaign."],
+    ["accessed", { kind: "accessed", cardId: HIDDEN_HQ, code: "30075", serverId: "hq" }, "You accessed Hedge Fund in HQ."],
+    ["stolen", { kind: "stolen", cardId: OFFWORLD, agendaPoints: 2 }, "You stole Offworld Office (2 agenda points)."],
+    ["steal-prevented", { kind: "steal-prevented", cardId: HIDDEN_ROOT, code: "30067" }, "You couldn't steal Offworld Office."],
+    ["trashed", { kind: "trashed", side: "corp", cardId: NICO, by: "runner", whileAccessing: true }, "You trashed Nico Campaign."],
     [
       "run-complete (successful)",
       { kind: "run-complete", successful: true, serverId: "rd", accessCount: 2, stoleAgenda: true },
-      "The run on R&D was successful: the Runner accessed 2 cards and stole an agenda.",
+      "The run on R&D was successful: you accessed 2 cards and stole an agenda.",
     ],
     ["run-complete (unsuccessful)", { kind: "run-complete", successful: false, serverId: "remote-0", accessCount: 0 }, "The run on Remote 1 was unsuccessful."],
     [
       "damage",
       { kind: "damage", damageType: "net", amount: 2, sourceId: ANSEL, sourceCode: "30038", cardIds: [SURE_GAMBLE, CLEAVER] },
-      "Ansel 1.0 did 2 net damage; the Runner trashed Sure Gamble and Cleaver.",
+      "Ansel 1.0 did 2 net damage; you trashed Sure Gamble and Cleaver.",
     ],
-    ["damage (empty grip)", { kind: "damage", damageType: "meat", amount: 1, cardIds: [] }, "The Runner took 1 meat damage, with no cards in the grip to trash."],
-    ["flatlined", { kind: "flatlined", cause: "damage" }, "The Runner flatlined."],
+    ["damage (empty grip)", { kind: "damage", damageType: "meat", amount: 1, cardIds: [] }, "You took 1 meat damage, with no cards in the grip to trash."],
+    ["flatlined", { kind: "flatlined", cause: "damage" }, "You flatlined."],
     ["gained-credits", { kind: "gained-credits", side: "corp", amount: 9 }, "The Corp gained 9 credits."],
-    ["lost-credits", { kind: "lost-credits", side: "runner", amount: 1 }, "The Runner lost 1 credit."],
+    ["lost-credits", { kind: "lost-credits", side: "runner", amount: 1 }, "You lost 1 credit."],
     ["lost-credits (none)", { kind: "lost-credits", side: "runner", amount: 0 }, null],
-    ["paid-credits", { kind: "paid-credits", side: "runner", amount: 2 }, "The Runner paid 2 credits."],
+    ["paid-credits", { kind: "paid-credits", side: "runner", amount: 2 }, "You paid 2 credits."],
     ["credits-loaded", { kind: "credits-loaded", cardId: RED_TEAM, amount: 12 }, "12 credits were placed on Red Team."],
-    ["credits-taken", { kind: "credits-taken", cardId: RED_TEAM, side: "runner", amount: 3 }, "The Runner took 3 credits from Red Team."],
-    ["gained-clicks", { kind: "gained-clicks", side: "runner", amount: 1 }, "The Runner gained 1 click."],
+    ["credits-taken", { kind: "credits-taken", cardId: RED_TEAM, side: "runner", amount: 3 }, "You took 3 credits from Red Team."],
+    ["gained-clicks", { kind: "gained-clicks", side: "runner", amount: 1 }, "You gained 1 click."],
     ["lost-clicks", { kind: "lost-clicks", side: "corp", amount: 2 }, "The Corp lost 2 clicks."],
-    ["tagged", { kind: "tagged", amount: 1 }, "The Runner took 1 tag."],
-    ["tag-removed", { kind: "tag-removed" }, "The Runner removed 1 tag."],
+    ["tagged", { kind: "tagged", amount: 1 }, "You took 1 tag."],
+    ["tag-removed", { kind: "tag-removed" }, "You removed 1 tag."],
     ["virus-counter-added", { kind: "virus-counter-added", cardId: LEECH, amount: 1 }, "1 virus counter was placed on Leech."],
-    ["max-hand-size-modified", { kind: "max-hand-size-modified", side: "runner", amount: -1 }, "The Runner's maximum hand size went down by 1."],
-    ["max-mu-modified", { kind: "max-mu-modified", amount: 1, sourceId: PANTOGRAPH }, "The Runner's memory went up by 1 (Pantograph)."],
+    ["max-hand-size-modified", { kind: "max-hand-size-modified", side: "runner", amount: -1 }, "Your maximum hand size went down by 1."],
+    ["max-mu-modified", { kind: "max-mu-modified", amount: 1, sourceId: PANTOGRAPH }, "Your memory went up by 1 (Pantograph)."],
     ["moved-to-hq", { kind: "moved-to-hq", cardId: HIDDEN_HQ }, "A card was moved to HQ."],
     ["moved-to-rd", { kind: "moved-to-rd", cardId: HIDDEN_HQ }, "A card was moved to R&D."],
     ["rd-shuffled", { kind: "rd-shuffled" }, "R&D was shuffled."],
     ["revealed", { kind: "revealed", cardId: HIDDEN_HQ, code: "30075" }, "Hedge Fund was revealed."],
-    ["added-to-grip", { kind: "added-to-grip", cardId: IN_GRIP }, "The Runner added Sure Gamble to the grip."],
+    ["added-to-grip", { kind: "added-to-grip", cardId: IN_GRIP }, "You added Sure Gamble to your grip."],
     ["breach-begins", { kind: "breach-begins", serverId: "hq" }, null],
     ["breach-complete", { kind: "breach-complete", serverId: "hq" }, null],
     ["run-ends", { kind: "run-ends", successful: false }, null],
@@ -701,10 +701,13 @@ describe("log lines", () => {
   it("doesn't name a card drawn into or moved to a hidden zone for the opponent, even once it's visible again", () => {
     const corpView = { ...runnerView, viewer: "corp" } as PlayerView;
     expect(describeEvent(runnerView, { kind: "corp-drew", cardId: PING })).toBe("The Corp drew a card.");
-    expect(describeEvent(corpView, { kind: "corp-drew", cardId: PING })).toBe("The Corp drew Ping.");
+    expect(describeEvent(corpView, { kind: "corp-drew", cardId: PING })).toBe("You drew Ping.");
     expect(describeEvent(runnerView, { kind: "moved-to-hq", cardId: PING })).toBe("A card was moved to HQ.");
     expect(describeEvent(corpView, { kind: "moved-to-hq", cardId: PING })).toBe("Ping was moved to HQ.");
     expect(describeEvent(corpView, { kind: "runner-drew", cardId: IN_GRIP })).toBe("The Runner drew a card.");
+    // Your own side is "You"; the other side keeps its name.
+    expect(describeEvent(corpView, { kind: "approached", iceId: PING })).toBe("The Runner encountered Ping.");
+    expect(describeEvent(corpView, { kind: "rezzed", cardId: PING })).toBe("You rezzed Ping.");
   });
 
   it("names an unrezzed card only from a code the event carries", () => {
