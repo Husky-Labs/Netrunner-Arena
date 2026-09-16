@@ -315,6 +315,25 @@ describe("AI turn playback", () => {
     expect(store().highlightedCardIds).toEqual([]);
   });
 
+  it("doesn't recap once turned off, takes down the one that's up, and recaps again once turned back on", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().turnRecap).not.toBeNull();
+
+    store().setShowTurnRecap(false);
+    expect(store().turnRecap).toBeNull();
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().gameState!.turn.activePlayer).toBe("corp");
+    expect(store().turnRecap).toBeNull();
+
+    store().setShowTurnRecap(true);
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().turnRecap).not.toBeNull();
+  });
+
   it("takes the recap down when the human acts", () => {
     startGame("corp", 8008);
     endHumanTurn();

@@ -10,11 +10,13 @@ import { useGameStore } from "../lib/store";
  * in: a line for each install, rez, advance, score and run, then its credits
  * and draws. The cards those lines name stay highlighted on the table while
  * it's up. It stays until Got it, Escape, or your next action; the full
- * account is in History.
+ * account is in History. Don't show again turns recaps off, until "Show turn
+ * recap" in the ⚙ menu turns them back on.
  */
 export function TurnRecap() {
   const recap = useGameStore((s) => s.turnRecap);
   const dismiss = useGameStore((s) => s.dismissTurnRecap);
+  const setShowTurnRecap = useGameStore((s) => s.setShowTurnRecap);
   // A run outcome still on screen has Escape first.
   const runResultShowing = useGameStore((s) => s.runBeats.length > 0);
   const reduceMotion = useReducedMotion();
@@ -54,9 +56,19 @@ export function TurnRecap() {
               ))}
             </ul>
             {recap.more > 0 && <p className="text-[#7a8296]">…and {recap.more} more in History.</p>}
-            <button type="button" className="focus-ring self-end rounded border border-line px-3 py-1 text-xs text-[#e7e9ee] hover:border-accent" onClick={dismiss}>
-              Got it
-            </button>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                title="Turn it back on with Show turn recap in the ⚙ menu"
+                className="focus-ring rounded px-1 py-1 text-[11px] text-[#7a8296] underline-offset-2 hover:text-[#c3c9d6] hover:underline"
+                onClick={() => setShowTurnRecap(false)}
+              >
+                Don't show again
+              </button>
+              <button type="button" className="focus-ring rounded border border-line px-3 py-1 text-xs text-[#e7e9ee] hover:border-accent" onClick={dismiss}>
+                Got it
+              </button>
+            </div>
           </motion.section>
         )}
       </AnimatePresence>

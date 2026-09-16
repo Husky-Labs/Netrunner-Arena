@@ -22,21 +22,41 @@ export function browserStorage(): Storage | null {
   }
 }
 
-/** Whether the card key shows beside a zoomed card. On unless it was turned off. */
-export function loadShowCardKey(storage: PreferenceStorage | null = browserStorage()): boolean {
+/** A switch that's on unless it was turned off. */
+function loadOnByDefault(key: string, storage: PreferenceStorage | null): boolean {
   try {
-    return storage?.getItem(SHOW_CARD_KEY) !== "false";
+    return storage?.getItem(key) !== "false";
   } catch {
     return true;
   }
 }
 
-export function saveShowCardKey(show: boolean, storage: PreferenceStorage | null = browserStorage()): void {
+function saveSwitch(key: string, on: boolean, storage: PreferenceStorage | null): void {
   try {
-    storage?.setItem(SHOW_CARD_KEY, String(show));
+    storage?.setItem(key, String(on));
   } catch {
     // Not saved: it lasts until the page reloads.
   }
+}
+
+/** Whether the card key shows beside a zoomed card. On unless it was turned off. */
+export function loadShowCardKey(storage: PreferenceStorage | null = browserStorage()): boolean {
+  return loadOnByDefault(SHOW_CARD_KEY, storage);
+}
+
+export function saveShowCardKey(show: boolean, storage: PreferenceStorage | null = browserStorage()): void {
+  saveSwitch(SHOW_CARD_KEY, show, storage);
+}
+
+const SHOW_TURN_RECAP_KEY = "netrunner:showTurnRecap";
+
+/** Whether the recap of the AI's turn comes up as it ends (`TurnRecap`). On unless it was turned off. */
+export function loadShowTurnRecap(storage: PreferenceStorage | null = browserStorage()): boolean {
+  return loadOnByDefault(SHOW_TURN_RECAP_KEY, storage);
+}
+
+export function saveShowTurnRecap(show: boolean, storage: PreferenceStorage | null = browserStorage()): void {
+  saveSwitch(SHOW_TURN_RECAP_KEY, show, storage);
 }
 
 const AI_SPEED_KEY = "netrunner:aiSpeed";

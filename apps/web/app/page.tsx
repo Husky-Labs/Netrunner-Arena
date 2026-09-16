@@ -79,6 +79,8 @@ export default function Page() {
   const closeGlossary = useGameStore((s) => s.closeGlossary);
   const showCardKey = useGameStore((s) => s.showCardKey);
   const toggleCardKey = useGameStore((s) => s.toggleCardKey);
+  const showTurnRecap = useGameStore((s) => s.showTurnRecap);
+  const setShowTurnRecap = useGameStore((s) => s.setShowTurnRecap);
   const aiSpeed = useGameStore((s) => s.aiSpeed);
   const setAiSpeed = useGameStore((s) => s.setAiSpeed);
 
@@ -233,6 +235,8 @@ export default function Page() {
             onGlossary={() => openGlossary(null)}
             showCardKey={showCardKey}
             onToggleCardKey={toggleCardKey}
+            showTurnRecap={showTurnRecap}
+            onToggleTurnRecap={() => setShowTurnRecap(!showTurnRecap)}
             aiSpeed={aiSpeed}
             onAiSpeed={setAiSpeed}
             onHistory={() => setHistoryOpen(true)}

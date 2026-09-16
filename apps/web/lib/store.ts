@@ -27,7 +27,7 @@ import { aiLeadMs, aiStepHoldMs, type AiSpeed } from "./aiPacing";
 import { aiPlaybackLabel, describeAction, eventCardIds, turnRecapText } from "./labels";
 import type { GlossaryId } from "./glossary";
 import type { DiscardPile } from "./piles";
-import { loadAiSpeed, loadShowCardKey, saveAiSpeed, saveShowCardKey } from "./preferences";
+import { loadAiSpeed, loadShowCardKey, loadShowTurnRecap, saveAiSpeed, saveShowCardKey, saveShowTurnRecap } from "./preferences";
 import { clearSavedGame, SAVE_VERSION, saveGame, saveGameSetup, type BotRngs, type SavedGame } from "./savedGame";
 import {
   holdRunBeatTimer,
@@ -149,6 +149,8 @@ interface GameStore {
   turnBanner: TurnBanner | null;
   /** The recap of the AI's last turn, until dismissed. */
   turnRecap: TurnRecap | null;
+  /** Whether the AI's turn is recapped as it ends: "Show turn recap" in the ⚙ menu, or the recap's own "Don't show again". Remembered in this browser (lib/preferences.ts). */
+  showTurnRecap: boolean;
   /** How fast the AI's moves play out: set in the ⚙ menu, remembered in this browser (lib/preferences.ts). */
   aiSpeed: AiSpeed;
   /** Which ice's subroutines are currently being revealed one at a time (spec §10.3: "resolution is animated one at a time with a short, skippable delay") — null the rest of the time. */
@@ -182,6 +184,8 @@ interface GameStore {
   setAiSpeed(speed: AiSpeed): void;
   /** Takes down the recap of the AI's turn, and the highlights on the cards it names. */
   dismissTurnRecap(): void;
+  /** Turns the recap on or off from now on; turning it off takes down one that's up. */
+  setShowTurnRecap(show: boolean): void;
   setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
@@ -294,7 +298,7 @@ function trackTurns(set: (partial: Partial<GameStore>) => void, get: () => GameS
     } else if (event.kind === "turn-begins" && event.side === humanSide && aiTurnEvents !== null) {
       const text = turnRecapText(view(after, humanSide), aiSide, aiTurnEvents, aiTurnStartCredits);
       aiTurnEvents = null;
-      if (after.winner === null && text.lines.length > 0) {
+      if (get().showTurnRecap && after.winner === null && text.lines.length > 0) {
         set({ turnRecap: { side: aiSide, lines: text.lines, more: text.more, seq: ++turnRecapSeq }, highlightedCardIds: text.cardIds });
       }
     } else {
@@ -470,6 +474,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turnBanner: null,
   turnRecap: null,
   aiSpeed: loadAiSpeed(),
+  showTurnRecap: loadShowTurnRecap(),
   resolvingIceId: null,
   pendingSubroutineReveals: [],
   revealedSubroutineIndices: [],
@@ -639,6 +644,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   dismissTurnRecap() {
     if (get().turnRecap === null) return;
     set({ turnRecap: null, highlightedCardIds: [] });
+  },
+
+  setShowTurnRecap(show) {
+    saveShowTurnRecap(show);
+    set({ showTurnRecap: show });
+    if (!show) get().dismissTurnRecap();
   },
 
   setOpenPile(pile) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadAiSpeed, loadShowCardKey, saveAiSpeed, saveShowCardKey, type PreferenceStorage } from "./preferences";
+import { loadAiSpeed, loadShowCardKey, loadShowTurnRecap, saveAiSpeed, saveShowCardKey, saveShowTurnRecap, type PreferenceStorage } from "./preferences";
 
 function memoryStorage(): PreferenceStorage {
   const values = new Map<string, string>();
@@ -32,6 +32,23 @@ describe("show card key preference", () => {
   it("falls back to on, without throwing, when storage is blocked", () => {
     expect(() => saveShowCardKey(false, blocked)).not.toThrow();
     expect(loadShowCardKey(blocked)).toBe(true);
+  });
+});
+
+describe("turn recap preference", () => {
+  it("is on until it's turned off, and remembers what it was set to", () => {
+    const storage = memoryStorage();
+    expect(loadShowTurnRecap(storage)).toBe(true);
+    saveShowTurnRecap(false, storage);
+    expect(loadShowTurnRecap(storage)).toBe(false);
+    expect(loadShowCardKey(storage)).toBe(true);
+    saveShowTurnRecap(true, storage);
+    expect(loadShowTurnRecap(storage)).toBe(true);
+  });
+
+  it("falls back to on, without throwing, when storage is blocked", () => {
+    expect(() => saveShowTurnRecap(false, blocked)).not.toThrow();
+    expect(loadShowTurnRecap(blocked)).toBe(true);
   });
 });
 
