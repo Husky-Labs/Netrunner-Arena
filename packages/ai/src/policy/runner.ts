@@ -17,7 +17,7 @@ import {
   type ServerId,
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
-import { evaluate, evaluateSimple, WEIGHTS } from "../eval.js";
+import { evaluatorFor, WEIGHTS } from "../eval.js";
 import { mulliganAction } from "./mulligan.js";
 
 /**
@@ -249,7 +249,7 @@ export function chooseRunnerAction(
   const mulligan = mulliganAction(state, "runner", actions);
   if (mulligan) return { action: mulligan, botRng };
   const runnerView = view(state, "runner");
-  const score: Score = (s) => (difficulty === "easy" ? evaluateSimple : evaluate)(view(s, "runner"), "runner");
+  const score: Score = (s) => evaluatorFor("runner", difficulty)(view(s, "runner"), "runner");
 
   if (isInstallTrashPrompt(runnerView)) {
     const { optionId } = completeInstall(state, score);
