@@ -126,11 +126,13 @@ export function continueBreach(state: GameState, events: GameEvent[] = []): { st
     const breach = current.run?.breach;
     if (!breach) return { state: current, events: allEvents };
 
-    // CR §7.3.4: the Runner chooses which candidate to access next. Asked
-    // only while a root card and an R&D/HQ access are both left; otherwise
-    // root cards go in install order, then R&D top down or HQ at random.
-    if (breach.rootQueue.length > 0 && hasDeckCandidate(current, breach)) {
-      return { state: { ...current, pendingPrompt: accessOrderPrompt(breach) }, events: allEvents };
+    // CR §7.3.4: the Runner chooses which candidate to access next, asked
+    // whenever more than one is left — several cards in a remote's root or in
+    // Archives, or a root card beside the central's next card. With a single
+    // candidate there's nothing to choose, so nothing is asked.
+    const deckCandidate = hasDeckCandidate(current, breach);
+    if (breach.rootQueue.length + (deckCandidate ? 1 : 0) > 1) {
+      return { state: { ...current, pendingPrompt: accessOrderPrompt(breach, deckCandidate) }, events: allEvents };
     }
 
     const candidate = breach.rootQueue.length > 0 ? { state: current, cardId: breach.rootQueue[0]! } : pickDeckCandidate(current, breach);
@@ -161,15 +163,23 @@ function accessCandidate(state: GameState, breach: BreachState, cardId: Instance
   return accessCard({ ...state, run: state.run ? { ...state.run, breach: nextBreach } : state.run }, cardId);
 }
 
-/** "Choose the next card to access": each card left in the root, or the central's next card. */
-function accessOrderPrompt(breach: BreachState): Prompt {
+/**
+ * "Choose the next card to access": each card still to be accessed where the
+ * run is — the cards in the root, or the pile itself in Archives — and the
+ * central's next card while one is left. In Archives every card is faceup by
+ * now (`startBreach`), so the UI names them; elsewhere a root card may be
+ * unrezzed, and the label says no more than where it sits.
+ */
+function accessOrderPrompt(breach: BreachState, deckCandidate: boolean): Prompt {
+  const rootLabel = breach.serverId === "archives" ? "Access a card in Archives" : "Access a card in the root";
   return {
     player: "runner",
     kind: "access-order",
     options: [
-      // Never the root card's title: it may be unrezzed, and this is the Runner's prompt.
-      ...breach.rootQueue.map((id) => ({ id, label: "Access a card in the root" })),
-      { id: ACCESS_ORDER_DECK_OPTION, label: breach.serverId === "rd" ? "Access the top card of R&D" : "Access a random card from HQ" },
+      ...breach.rootQueue.map((id) => ({ id, label: rootLabel })),
+      ...(deckCandidate
+        ? [{ id: ACCESS_ORDER_DECK_OPTION, label: breach.serverId === "rd" ? "Access the top card of R&D" : "Access a random card from HQ" }]
+        : []),
     ],
     min: 1,
     max: 1,
