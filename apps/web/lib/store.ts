@@ -97,6 +97,8 @@ interface GameStore {
   selectedCardId: InstanceId | null;
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
+  /** Whether `hoveredCardId` came from keyboard focus, so `HoverZoom` shows it without the hover delay. */
+  hoverAtOnce: boolean;
   /** The discard pile being looked through in `PileViewer`, if any. */
   openPile: DiscardPile | null;
   /**
@@ -143,7 +145,8 @@ interface GameStore {
   confirmPendingRun(): void;
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
-  setHoveredCard(id: InstanceId | null): void;
+  /** `atOnce`: skip `HoverZoom`'s hover delay (keyboard focus). */
+  setHoveredCard(id: InstanceId | null, atOnce?: boolean): void;
   setOpenPile(pile: DiscardPile | null): void;
   openGlossary(entryId: GlossaryId | null): void;
   closeGlossary(): void;
@@ -370,6 +373,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   gameStartedAt: 0,
   selectedCardId: null,
   hoveredCardId: null,
+  hoverAtOnce: false,
   openPile: null,
   glossary: { open: false, entryId: null, opens: 0 },
   showCardKey: loadShowCardKey(),
@@ -471,8 +475,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ selectedCardId: id });
   },
 
-  setHoveredCard(id) {
-    set({ hoveredCardId: id });
+  setHoveredCard(id, atOnce = false) {
+    set({ hoveredCardId: id, hoverAtOnce: atOnce });
   },
 
   openGlossary(entryId) {

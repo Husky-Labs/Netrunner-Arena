@@ -136,7 +136,7 @@ function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: 
         onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
         onFocus={(event) => {
           anchor.onFocus(event);
-          useGameStore.getState().setHoveredCard(id);
+          useGameStore.getState().setHoveredCard(id, event.currentTarget.matches(":focus-visible"));
         }}
         onBlur={() => {
           anchor.onBlur();
@@ -300,7 +300,7 @@ export function PlayerAvatar({
             role="img"
             aria-label={def ? `${def.title}, identity` : undefined}
             tabIndex={def ? 0 : undefined}
-            onFocus={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
+            onFocus={(event) => identity?.code && useGameStore.getState().setHoveredCard(identity.id, event.currentTarget.matches(":focus-visible"))}
             onBlur={() => useGameStore.getState().setHoveredCard(null)}
             className={`focus-ring h-full w-full overflow-hidden rounded-full border-[3px] ${style.ring} bg-panel shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}
           >
