@@ -89,7 +89,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
         kind: "discard-to-hand-size",
         options: state.corp.hq,
         min: 1,
-        max: 1,
+        max: excess,
         source: null,
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [{ kind: "discard-required", side: "corp", excess }] };
@@ -126,7 +126,7 @@ function runPhaseStep(state: GameState): { state: GameState; events: GameEvent[]
         kind: "discard-to-hand-size",
         options: state.runner.grip,
         min: 1,
-        max: 1,
+        max: excess,
         source: null,
       };
       return {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newGame } from "../../src/state/game.js";
 import { apply } from "../../src/actions/apply.js";
 import { legalActions } from "../../src/actions/legal.js";
+import { moveCard } from "../../src/state/zones.js";
 import { testSetup } from "../helpers/testGame.js";
 
 describe("basic actions: click for credit / draw (CR §5.2.6-7)", () => {
@@ -55,12 +56,22 @@ describe("basic actions: click for credit / draw (CR §5.2.6-7)", () => {
     }
     expect(state.corp.hq.length).toBe(6);
     expect(state.pendingPrompt).not.toBeNull();
-    expect(state.pendingPrompt?.kind).toBe("discard-to-hand-size");
+    expect(state.pendingPrompt).toMatchObject({ kind: "discard-to-hand-size", max: 1 });
     state = playOutClicksAndDiscard(newGame(testSetup()));
     expect(state.corp.hq.length).toBe(5);
     expect(state.turn.activePlayer).toBe("runner");
     expect(state.turn.phase).toBe("runner-action");
     expect(state.runner.clicks).toBe(4);
+  });
+
+  it("the discard prompt says how many cards are still owed, one discard per response", () => {
+    const start = newGame(testSetup());
+    let state = start.corp.rd.slice(0, 3).reduce((s, id) => moveCard(s, id, { kind: "hq" }), start);
+    for (let i = 0; i < 3; i++) state = apply(state, { type: "click-credit" }).state;
+    expect(state.corp.hq.length).toBe(9);
+    expect(state.pendingPrompt).toMatchObject({ kind: "discard-to-hand-size", max: 4 });
+    state = apply(state, { type: "resolve-prompt", optionId: state.corp.hq[0]! }).state;
+    expect(state.pendingPrompt).toMatchObject({ kind: "discard-to-hand-size", max: 3 });
   });
 
   it("apply() itself rejects an action it can't afford, independent of legalActions", () => {

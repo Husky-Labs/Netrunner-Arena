@@ -36,14 +36,26 @@ interface ZoneProps {
   legalCardIds: ReadonlySet<InstanceId>;
   /** Which way the opposing player is: "down" for the zone at the top of the screen, "up" for the one at the bottom. */
   facing: "down" | "up";
+  /**
+   * Both halves draw cards at the smaller of the widths each would pick on its own, so a card is the same size top
+   * and bottom. Each half reports its own fit through `onFit`, and `cardWidthCap` is the other half's.
+   */
+  cardWidthCap: number;
+  onFit: (cardWidth: number) => void;
+}
+
+/** The card width a half fits at, reported up for the other half, and the width it draws at under `cap`. */
+function useSharedCardWidth(fitted: number, cap: number, onFit: (cardWidth: number) => void): number {
+  useEffect(() => onFit(fitted), [fitted, onFit]);
+  return Math.min(fitted, cap);
 }
 
 /**
  * The Corp's half of the table: every server as a column, remotes then HQ,
  * R&D and Archives, left to right (spec §10.1), centered as a group. The
- * row picks its own `--card-w` — the largest card at which every column
- * fits the half, both across and down — so the Corp's side of the table
- * shrinks as it builds up instead of scrolling. Only when even the smallest
+ * row fits its `--card-w` — the largest card at which every column fits the
+ * half, both across and down — so the Corp's side of the table shrinks as it
+ * builds up instead of scrolling, and the rig's cards shrink with it. Only when even the smallest
  * cards are too wide does the row scroll sideways (`FittedRow`), keeping the
  * attacked server in view.
  */
@@ -56,6 +68,8 @@ export function ServerRow({
   legalCardIds,
   facing,
   drawAction,
+  cardWidthCap,
+  onFit,
 }: ZoneProps & { actions: Action[]; drawAction: Action | null }) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const ids = orderedServerIds(view);
@@ -68,7 +82,7 @@ export function ServerRow({
     };
   });
   const measure = (w: number) => serverRowSize(columns, w, reserveRunButton);
-  const cardWidth = fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX);
+  const cardWidth = useSharedCardWidth(fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX), cardWidthCap, onFit);
   const attacked = view.run?.attackedServer ?? null;
 
   return (
@@ -106,14 +120,15 @@ export function ServerRow({
  * one row. Labels sit at the Runner's edge of the table, as `ServerTile`
  * puts server labels at the Corp's. The row sits up against the midline,
  * facing the Corp's ice, and mirrors when the Runner is the opponent at the
- * top. Empty groups take no space. Like `ServerRow`, it sizes its own cards
- * to fit (`rigSize` in lib/tableLayout.ts mirrors the gaps used here).
+ * top. Empty groups take no space. Like `ServerRow`, it sizes its cards to
+ * fit (`rigSize` in lib/tableLayout.ts mirrors the gaps used here), at the
+ * same size as the servers' cards.
  */
-export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing }: ZoneProps) {
+export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds, legalCardIds, facing, cardWidthCap, onFit }: ZoneProps) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const { programs, hardware, resources } = view.runner.rig;
   const measure = (w: number) => rigSize({ programs: programs.length, hardware: hardware.length, resources: resources.length }, w);
-  const cardWidth = fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX);
+  const cardWidth = useSharedCardWidth(fitCardWidth(measure, box, BOARD_CARD_MIN, BOARD_CARD_MAX), cardWidthCap, onFit);
   const labelEdge = facing === "down" ? "flex-col" : "flex-col-reverse";
 
   const group = (label: string, ids: readonly InstanceId[]) => {

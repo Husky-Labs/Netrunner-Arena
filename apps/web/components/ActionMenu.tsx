@@ -214,7 +214,7 @@ export function ActionMenu({
 
   return (
     // A set width: the card is sized from the height left, so it gives the menu no width of its own.
-    <div className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
+    <div data-card-menu className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
       <div className="relative flex min-h-0 flex-col">
         <div className="flex flex-shrink-0 items-start justify-between gap-2 p-3 pb-2">
           <div className="flex flex-col">

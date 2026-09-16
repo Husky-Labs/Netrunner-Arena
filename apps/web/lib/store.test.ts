@@ -1,6 +1,6 @@
-import { serialize, type Side } from "@netrunner/engine";
+import { apply, serialize, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canRewind, useGameStore } from "./store";
+import { canRewind, startsIcelessRun, useGameStore } from "./store";
 
 const store = () => useGameStore.getState();
 const snapshot = () => serialize(store().gameState!);
@@ -175,5 +175,22 @@ describe("canRewind", () => {
     expect(store().phase).toBe("gameover");
     expect(store().turnStartSnapshot).not.toBeNull();
     expect(canRewind(store())).toBe(false);
+  });
+});
+
+describe("runs on a server with no ice", () => {
+  it("go straight past Movement for the human Runner", () => {
+    startGame("runner", 8008);
+    const state = store().gameState!;
+    const server = (["archives", "rd", "hq"] as const).find((id) => state.corp.servers[id].ice.length === 0)!;
+    const started = apply(state, { type: "run", serverId: server }).state;
+    expect(started.run?.phase).toBe("movement");
+    expect(startsIcelessRun(state, started, "runner")).toBe(true);
+    // Movement reached later in a run, after passing ice, isn't skipped.
+    expect(startsIcelessRun(started, started, "runner")).toBe(false);
+
+    store().requestAction({ type: "run", serverId: server });
+    expect(store().gameState!.run?.phase).not.toBe("movement");
+    expect(store().log.some((entry) => entry.event.kind === "accessed")).toBe(true);
   });
 });

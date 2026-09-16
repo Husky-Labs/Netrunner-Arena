@@ -2,10 +2,11 @@
 
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { motion, useReducedMotion } from "framer-motion";
-import { CARD_ASPECT, HAND_HOVER_SCALE, HAND_LIFT_GAP } from "../lib/tableLayout";
+import { CARD_ASPECT, HAND_HOVER_SCALE, HAND_LIFT_GAP, handFanShape } from "../lib/tableLayout";
 import { CardView } from "./CardView";
 
-const MAX_ROTATE = 8; // degrees, outermost cards of a full hand
+/** How far a card picked for a discard rises out of the resting fan, in px. */
+const PICKED_NUDGE = 14;
 
 /**
  * The human's own hand, Arena-style: an overlapping, gently rotated fan
@@ -24,6 +25,7 @@ export function HandFan({
   view,
   cardIds,
   selectedCardId,
+  pickedCardIds,
   onSelectCard,
   highlightedCardIds,
   legalCardIds,
@@ -35,6 +37,8 @@ export function HandFan({
   view: PlayerView;
   cardIds: readonly InstanceId[];
   selectedCardId: InstanceId | null;
+  /** Cards picked for a discard: ringed like the selected card and nudged up, not raised, so the prompt bar above the hand doesn't cover them. */
+  pickedCardIds?: ReadonlySet<InstanceId>;
   onSelectCard: (id: InstanceId | null) => void;
   highlightedCardIds: ReadonlySet<InstanceId>;
   legalCardIds: ReadonlySet<InstanceId>;
@@ -48,9 +52,8 @@ export function HandFan({
   const count = cardIds.length;
   const mid = (count - 1) / 2;
   const cardHeight = cardWidth * CARD_ASPECT;
-  const overlap = count > 1 ? Math.max(cardWidth * 0.2, Math.min(cardWidth * 0.62, (availableWidth - cardWidth) / (count - 1))) : 0;
+  const { overlap, maxRotate } = handFanShape(count, cardWidth, availableWidth);
   const fanWidth = count > 0 ? cardWidth + (count - 1) * overlap : 0;
-  const maxRotate = Math.min(MAX_ROTATE, count * 1.5);
   const hiddenHeight = Math.max(0, cardHeight - visibleHeight);
   const lift = -(hiddenHeight + HAND_LIFT_GAP);
   const glow = tone === "corp" ? "bg-corp-red/20" : "bg-runner-blue/20";
@@ -65,24 +68,26 @@ export function HandFan({
         if (!card) return null;
         const offset = i - mid;
         const rotate = count > 1 ? (offset / mid) * maxRotate : 0;
+        const isPicked = pickedCardIds?.has(id) ?? false;
         const isSelected = selectedCardId === id;
+        const restY = Math.abs(offset) * cardWidth * 0.04;
         return (
           <motion.div
             key={id}
             className="absolute bottom-0"
             style={{ left: i * overlap, zIndex: isSelected ? 40 : i, transformOrigin: "50% 100%" }}
             initial={false}
-            animate={{ rotate: isSelected ? 0 : rotate, y: isSelected ? lift : Math.abs(offset) * cardWidth * 0.04 }}
+            animate={{ rotate: isSelected ? 0 : rotate, y: isSelected ? lift : isPicked ? restY - PICKED_NUDGE : restY }}
             whileHover={reduceMotion ? {} : { y: lift, rotate: 0, scale: HAND_HOVER_SCALE, zIndex: 50 }}
             transition={{ duration: reduceMotion ? 0 : 0.15 }}
           >
             <CardView
               card={card}
               size="hand"
-              selected={isSelected}
+              selected={isSelected || isPicked}
               highlighted={highlightedCardIds.has(id)}
               legal={legalCardIds.has(id)}
-              onClick={() => onSelectCard(isSelected ? null : id)}
+              onClick={() => onSelectCard(selectedCardId === id ? null : id)}
             />
           </motion.div>
         );
