@@ -44,8 +44,9 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   // The Corp AI's opening turn plays out on a timer (paced reveal, spec
   // §10.3) before control returns to us — "Choose an action" only appears
   // once that's finished and it's genuinely the Runner's turn, so wait for
-  // it before opening the drawer rather than racing the reveal.
-  await expect(page.getByText("Choose an action")).toBeVisible();
+  // it before opening the drawer rather than racing the reveal. Each move
+  // holds the screen for a second or two, so the whole turn takes a while.
+  await expect(page.getByText("Choose an action")).toBeVisible({ timeout: 20_000 });
 
   await openHistory(page);
   await expect(page.getByTestId("history-log")).toContainText("Your turn begins.");

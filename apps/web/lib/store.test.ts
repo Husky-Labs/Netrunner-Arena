@@ -1,5 +1,6 @@
 import { apply, serialize, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aiLeadMs } from "./aiPacing";
 import { loadSavedGame, type SaveStorage } from "./savedGame";
 import { canRewind, startsIcelessRun, useGameStore } from "./store";
 
@@ -254,5 +255,92 @@ describe("runs on a server with no ice", () => {
     expect(store().gameState!.run?.phase).not.toBe("movement");
     // Breaching, not accessing: what's there to access depends on how the bot Corp's opening went at this seed.
     expect(store().log.some((entry) => entry.event.kind === "breach-begins" && entry.event.serverId === server)).toBe(true);
+  });
+});
+
+describe("AI turn playback", () => {
+  it("puts up the AI's turn banner and holds its first move for it", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    const steps = store().pendingAiSteps.length;
+    expect(store().turnBanner).toMatchObject({ side: "runner", holdMs: aiLeadMs(true, "normal") });
+
+    vi.advanceTimersByTime(aiLeadMs(true, "normal") - 1);
+    expect(store().pendingAiSteps).toHaveLength(steps);
+    vi.advanceTimersByTime(1);
+    expect(store().pendingAiSteps).toHaveLength(steps - 1);
+  });
+
+  it("captions every move and holds it on screen for its own length before the next", () => {
+    // The Corp AI's turn, which starts with clicks rather than a run and its camera.
+    startGame("runner", 8008);
+    endHumanTurn();
+    vi.advanceTimersByTime(aiLeadMs(true, "normal"));
+    const reveal = store().aiReveal!;
+    expect(store().gameState!.run).toBeNull();
+    expect(reveal.label.length).toBeGreaterThan(0);
+    const steps = store().pendingAiSteps.length;
+
+    vi.advanceTimersByTime(reveal.holdMs - 1);
+    expect(store().pendingAiSteps).toHaveLength(steps);
+    vi.advanceTimersByTime(1);
+    expect(store().pendingAiSteps).toHaveLength(steps - 1);
+    expect(store().aiReveal!.seq).toBeGreaterThan(reveal.seq);
+  });
+
+  it("plays slower or faster at the speed picked", () => {
+    startGame("corp", 8008);
+    store().setAiSpeed("fast");
+    endHumanTurn();
+    const steps = store().pendingAiSteps.length;
+    expect(aiLeadMs(true, "fast")).toBeLessThan(aiLeadMs(true, "normal"));
+    vi.advanceTimersByTime(aiLeadMs(true, "fast"));
+    expect(store().pendingAiSteps).toHaveLength(steps - 1);
+    store().setAiSpeed("normal");
+  });
+
+  it("recaps the AI's turn once it's over, even skipped, until dismissed", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    store().skipAiPlayback();
+
+    expect(store().gameState!.turn.activePlayer).toBe("corp");
+    const recap = store().turnRecap!;
+    expect(recap.side).toBe("runner");
+    expect(recap.lines.length).toBeGreaterThan(0);
+    expect(store().turnBanner).toBeNull();
+
+    store().dismissTurnRecap();
+    expect(store().turnRecap).toBeNull();
+    expect(store().highlightedCardIds).toEqual([]);
+  });
+
+  it("doesn't recap once turned off, takes down the one that's up, and recaps again once turned back on", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().turnRecap).not.toBeNull();
+
+    store().setShowTurnRecap(false);
+    expect(store().turnRecap).toBeNull();
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().gameState!.turn.activePlayer).toBe("corp");
+    expect(store().turnRecap).toBeNull();
+
+    store().setShowTurnRecap(true);
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().turnRecap).not.toBeNull();
+  });
+
+  it("takes the recap down when the human acts", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    store().skipAiPlayback();
+    expect(store().turnRecap).not.toBeNull();
+
+    store().requestAction({ type: "click-credit" });
+    expect(store().turnRecap).toBeNull();
   });
 });

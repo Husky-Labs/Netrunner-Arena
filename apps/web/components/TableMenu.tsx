@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { AI_SPEEDS, type AiSpeed } from "../lib/aiPacing";
 
 const roundButton =
   "focus-ring flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/70 text-base text-[#9aa3b8] backdrop-blur-sm hover:border-accent hover:text-accent";
@@ -9,10 +10,11 @@ const roundButton =
 /**
  * The only chrome on the table: small round buttons in the top-right corner.
  * ? opens the glossary and History the log, directly, since they're reached
- * for often; the ⚙ menu holds who you're playing, the "Show card key" switch
- * and the rare Rewind and Quit. The menu closes on Escape, on an outside
- * click, or after picking an item; the switch leaves it open, so you see it
- * change. K flips the switch anywhere on the table, except while typing in a
+ * for often; the ⚙ menu holds who you're playing, the "Show card key" and
+ * "Show turn recap" switches, how fast the AI's moves play out, and the rare
+ * Rewind and Quit. The menu closes on Escape, on an outside click, or after
+ * picking an item; the switches and the speed buttons leave it open, so you
+ * see them change. K flips the switch anywhere on the table, except while typing in a
  * field or with a modifier held.
  *
  * Rewind throws away everything since your turn began, so it asks first, and
@@ -25,6 +27,10 @@ export function TableMenu({
   onGlossary,
   showCardKey,
   onToggleCardKey,
+  showTurnRecap,
+  onToggleTurnRecap,
+  aiSpeed,
+  onAiSpeed,
   onHistory,
   onRewind,
   onQuit,
@@ -33,6 +39,10 @@ export function TableMenu({
   onGlossary: () => void;
   showCardKey: boolean;
   onToggleCardKey: () => void;
+  showTurnRecap: boolean;
+  onToggleTurnRecap: () => void;
+  aiSpeed: AiSpeed;
+  onAiSpeed: (speed: AiSpeed) => void;
   onHistory: () => void;
   onRewind: (() => void) | null;
   onQuit: () => void;
@@ -84,6 +94,31 @@ export function TableMenu({
     </button>
   );
 
+  // A toggle button, not a menu checkbox: the menu isn't an ARIA menu, and its other items are plain buttons.
+  const switchItem = (label: string, on: boolean, onToggle: () => void, shortcut?: string) => (
+    <button
+      type="button"
+      aria-pressed={on}
+      className="focus-ring flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-xs text-[#e7e9ee] hover:bg-ink"
+      onClick={onToggle}
+    >
+      <span className="flex items-center gap-2">
+        <span
+          aria-hidden
+          className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-[10px] leading-none ${on ? "border-accent bg-accent font-bold text-ink" : "border-line"}`}
+        >
+          {on ? "✓" : ""}
+        </span>
+        {label}
+      </span>
+      {shortcut && (
+        <kbd aria-hidden className="rounded border border-line px-1 font-sans text-[10px] text-[#9aa3b8]">
+          {shortcut}
+        </kbd>
+      )}
+    </button>
+  );
+
   return (
     <div className="flex items-start gap-2">
       <button type="button" aria-label="Glossary" title="Glossary" className={`${roundButton} font-semibold`} onClick={onGlossary}>
@@ -111,30 +146,26 @@ export function TableMenu({
         {open && (
           <>
             <div className="fixed inset-0 z-[70]" aria-hidden onClick={() => setOpen(false)} />
-            <div className="absolute right-0 top-10 z-[71] flex w-56 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
+            <div className="absolute right-0 top-10 z-[71] flex w-60 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
               <span className="px-3 py-1.5 text-[11px] text-[#9aa3b8]">{caption}</span>
-              {/* A toggle button, not a menu checkbox: the menu isn't an ARIA menu, and its other items are plain buttons. */}
-              <button
-                type="button"
-                aria-pressed={showCardKey}
-                className="focus-ring flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-xs text-[#e7e9ee] hover:bg-ink"
-                onClick={onToggleCardKey}
-              >
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border text-[10px] leading-none ${
-                      showCardKey ? "border-accent bg-accent font-bold text-ink" : "border-line"
-                    }`}
-                  >
-                    {showCardKey ? "✓" : ""}
-                  </span>
-                  Show card key
+              {switchItem("Show card key", showCardKey, onToggleCardKey, "K")}
+              {switchItem("Show turn recap", showTurnRecap, onToggleTurnRecap)}
+              <div role="group" aria-label="AI speed" className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-[#e7e9ee]">
+                <span aria-hidden className="whitespace-nowrap">AI speed</span>
+                <span className="flex overflow-hidden rounded border border-line">
+                  {AI_SPEEDS.map((speed) => (
+                    <button
+                      key={speed}
+                      type="button"
+                      aria-pressed={aiSpeed === speed}
+                      className={`focus-ring px-2 py-0.5 text-[11px] capitalize ${aiSpeed === speed ? "bg-accent font-semibold text-ink" : "text-[#9aa3b8] hover:bg-ink"}`}
+                      onClick={() => onAiSpeed(speed)}
+                    >
+                      {speed}
+                    </button>
+                  ))}
                 </span>
-                <kbd aria-hidden className="rounded border border-line px-1 font-sans text-[10px] text-[#9aa3b8]">
-                  K
-                </kbd>
-              </button>
+              </div>
               {rewindOffered && item("Rewind to start of your turn…", () => setConfirmingRewind(true))}
               {item("Quit to home", onQuit)}
             </div>

@@ -48,7 +48,10 @@ function Pips({ count, max, side }: { count: number; max: number; side: Side }) 
       {Array.from({ length: max }).map((_, i) => (
         <span
           key={i}
-          className={`h-[var(--readout-pip)] w-[var(--readout-pip)] rounded-full border ${i < count ? SIDE_STYLE[side].pip : "border-line"}`}
+          // Fades as it's spent, so the AI's clicks can be counted down as its turn plays out.
+          className={`h-[var(--readout-pip)] w-[var(--readout-pip)] rounded-full border transition-colors duration-500 motion-reduce:transition-none ${
+            i < count ? SIDE_STYLE[side].pip : "border-line"
+          }`}
         />
       ))}
     </span>
