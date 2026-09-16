@@ -3,8 +3,9 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cardKey } from "../lib/cardKey";
+import { zoomDelayMs } from "../lib/hoverZoomDelay";
 import { breakerStrength } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { useElementSize } from "../lib/useElementSize";
@@ -26,8 +27,38 @@ const RAISE = 150;
 const GUTTER = 12;
 
 /**
- * Arena-style card inspection: whatever face-up card is under the pointer
- * (or has keyboard focus) shows large and upright, with its key
+ * The hovered card, once it's been hovered long enough to show large
+ * (`zoomDelayMs`): the store's `hoveredCardId` follows the pointer at once,
+ * and this follows it after the delay.
+ */
+function useZoomedCardId(): InstanceId | null {
+  const hoveredCardId = useGameStore((s) => s.hoveredCardId);
+  const atOnce = useGameStore((s) => s.hoverAtOnce);
+  const [zoomedId, setZoomedId] = useState<InstanceId | null>(null);
+  const showing = useRef(false);
+  const closedAt = useRef(0);
+
+  useEffect(() => {
+    const follow = () => {
+      if (showing.current && hoveredCardId === null) closedAt.current = Date.now();
+      showing.current = hoveredCardId !== null;
+      setZoomedId(hoveredCardId);
+    };
+    const wait = zoomDelayMs({ hovered: hoveredCardId !== null, showing: showing.current, atOnce, sinceClosedMs: Date.now() - closedAt.current });
+    if (wait === 0) {
+      follow();
+      return;
+    }
+    const timer = window.setTimeout(follow, wait);
+    return () => window.clearTimeout(timer);
+  }, [hoveredCardId, atOnce]);
+
+  return zoomedId;
+}
+
+/**
+ * Arena-style card inspection: whatever face-up card is held under the
+ * pointer for a moment (or has keyboard focus) shows large and upright, with its key
  * (`CardKeyPanel`) beside it. It matters most for sideways ice and the
  * smaller board cards, which are hard to read in place. Purely visual
  * (`pointer-events-none`): acting on a card is still a click, through
@@ -44,7 +75,7 @@ const GUTTER = 12;
  * focused has already used the key (a tip's own ?) or it's typed into a field.
  */
 export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerView; place: Place; hiddenCardId?: InstanceId | null }) {
-  const hoveredCardId = useGameStore((s) => s.hoveredCardId);
+  const hoveredCardId = useZoomedCardId();
   const showCardKey = useGameStore((s) => s.showCardKey);
   const reduceMotion = useReducedMotion();
   const card = hoveredCardId && hoveredCardId !== hiddenCardId ? view.cards[hoveredCardId] : undefined;

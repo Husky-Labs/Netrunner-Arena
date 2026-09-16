@@ -2,7 +2,7 @@
 
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Counters, InstanceId, RedactedCard } from "@netrunner/engine";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import { serverLabel } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { cardTokens, type TokenKind } from "../lib/tokens";
@@ -171,7 +171,7 @@ export function CardView({
       ? {
           onMouseEnter: () => useGameStore.getState().setHoveredCard(card.id),
           onMouseLeave: () => clearHover(card.id),
-          onFocus: () => useGameStore.getState().setHoveredCard(card.id),
+          onFocus: (event: FocusEvent<HTMLElement>) => useGameStore.getState().setHoveredCard(card.id, event.currentTarget.matches(":focus-visible")),
           onBlur: () => clearHover(card.id),
         }
       : {};
