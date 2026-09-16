@@ -232,7 +232,7 @@ export function RunScene({ view, actions, reserveRight }: { view: PlayerView; ac
 
   return (
     <>
-      <div className="run-scene-enter pointer-events-none fixed inset-0 z-[22] bg-ink/90 backdrop-blur-md" aria-hidden />
+      <div className="run-backdrop-enter pointer-events-none fixed inset-0 z-[22] bg-ink/90 backdrop-blur-md" aria-hidden />
       {/* Absolute over the table's rows, not a grid item: an in-flow item there
           would push the table's halves into a second column and squeeze the
           board, your hand and the controls. */}

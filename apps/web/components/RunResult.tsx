@@ -16,11 +16,20 @@ interface Offset {
   y: number;
 }
 
-/** Where the element matching `selector` sits relative to the middle of the window, where the stage draws its cards. */
+/**
+ * Where the element matching `selector` sits relative to the middle of the
+ * window, where the stage draws its cards. Measured on the table at rest:
+ * around a run the table is zoomed into the server (`lib/useRunZoom.ts`), and
+ * it's back at rest by the time a card flies home.
+ */
 function offsetFromCenter(selector: string): Offset | null {
   const el = document.querySelector(selector);
   if (!el) return null;
+  // An important inline style outranks the zoom's animation for the moment it takes to measure.
+  const zoomed = el.closest<HTMLElement>("[data-run-zoom]");
+  zoomed?.style.setProperty("transform", "none", "important");
   const rect = el.getBoundingClientRect();
+  zoomed?.style.removeProperty("transform");
   return { x: rect.left + rect.width / 2 - window.innerWidth / 2, y: rect.top + rect.height / 2 - window.innerHeight / 2 };
 }
 

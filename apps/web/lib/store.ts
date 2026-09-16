@@ -39,6 +39,7 @@ import {
   type RunBeatTimer,
 } from "./runBeats";
 import { cameraStop, GATE_MOVE_MS } from "./runCamera";
+import { sceneEntryMs } from "./runZoom";
 
 export interface LogEntry {
   event: GameEvent;
@@ -173,11 +174,13 @@ let playbackTimerId: ReturnType<typeof setTimeout> | null = null;
 /** When the run scene's camera finishes its latest move (`Date.now()` time), so the AI's next step doesn't land while it's still moving. */
 let cameraSettlesAt = 0;
 
-/** Notes a camera move from `prev` to `next`, within a run: the scene opening or closing doesn't move it. */
+/** Notes a camera move from `prev` to `next`: along a run, or into one as the table zooms in and the ice rises (`lib/runZoom.ts`). Closing the scene doesn't hold anything up. */
 function noteCameraMove(prev: GameState | null, next: GameState): void {
   const from = prev ? cameraStop(prev) : null;
   const to = cameraStop(next);
-  if (from !== null && to !== null && from !== to) cameraSettlesAt = Date.now() + GATE_MOVE_MS;
+  if (to === null || from === to) return;
+  const iceCount = next.run ? (next.corp.servers[next.run.attackedServer]?.ice.length ?? 0) : 0;
+  cameraSettlesAt = Date.now() + (from === null ? sceneEntryMs(iceCount, GATE_MOVE_MS) : GATE_MOVE_MS);
 }
 
 function clearPlaybackTimer(): void {

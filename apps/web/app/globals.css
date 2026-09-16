@@ -107,15 +107,26 @@ body {
   animation: label-enter 200ms ease-out;
 }
 
-/* The run scene (RunScene) and its backdrop fade in over the table as a run
-   starts. */
+/* As a run starts the table zooms into the server (lib/useRunZoom.ts); the
+   run scene's backdrop darkens over it as it goes, and the scene itself fades
+   in part way through (runZoom.ts's SCENE_DELAY_MS), while its ice rises into
+   the tunnel. Under reduced motion there's no zoom and no wait. */
 @keyframes run-scene-enter {
   from {
     opacity: 0;
   }
 }
+.run-backdrop-enter {
+  animation: run-scene-enter 700ms ease-in 250ms both;
+}
 .run-scene-enter {
-  animation: run-scene-enter 300ms ease-out;
+  animation: run-scene-enter 450ms ease-out 380ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-backdrop-enter,
+  .run-scene-enter {
+    animation-delay: 0ms;
+  }
 }
 
 /* A gate the Corp rezzes turns over (RunTunnel's GateCard): the card is

@@ -24,6 +24,7 @@ import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunResult } from "../components/RunResult";
 import { RunScene } from "../components/RunScene";
+import { useRunZoom } from "../lib/useRunZoom";
 import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
 import { TurnControls } from "../components/TurnControls";
@@ -88,6 +89,8 @@ export default function Page() {
   useEffect(() => {
     if (!gameOver) setReviewingTable(false);
   }, [gameOver]);
+  // The table zooms into the attacked server while the run scene is up.
+  useRunZoom(!gameOver && humanView?.run != null, humanView?.run?.attackedServer ?? null);
 
   if (phase === "home" || !gameState || !humanView) {
     return <HomeScreen />;
@@ -173,6 +176,7 @@ export default function Page() {
   return (
     <main
       ref={tableRef}
+      data-run-table
       className="table-bg relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] overflow-clip"
       style={
         {
@@ -279,13 +283,14 @@ export default function Page() {
         />
       )}
 
-      <section inert={sceneOpen} className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
+      <section data-run-zoom inert={sceneOpen} className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
         {humanSide === "runner" ? servers("down") : rig("down")}
       </section>
 
-      <div className="midline row-start-3 mx-8" aria-hidden />
+      <div data-run-zoom className="midline row-start-3 mx-8" aria-hidden />
 
       <section
+        data-run-zoom
         inert={sceneOpen}
         className={`relative row-start-4 min-h-0 py-1 pl-3 ${halfWash(humanSide, "bottom")}`}
         style={{ paddingRight: controlsReserve }}

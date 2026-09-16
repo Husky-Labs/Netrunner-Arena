@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { actionTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
 import { approachOrder, cameraPosition, GATE_MOVE_MS, gateCardWidth, gatePose, gateTransform } from "../lib/runCamera";
+import { GATE_RISE_STAGGER_MS, SCENE_DELAY_MS, sceneEntryMs } from "../lib/runZoom";
 import { useGameStore } from "../lib/store";
 import { CARD_ASPECT } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
@@ -45,6 +46,37 @@ function usePreloadServerImages(serverId: ServerId) {
       if (code) new Image().src = cardImageUrl(code as CardCode);
     }
   }, [serverId]);
+}
+
+/** Where each gate starts as the scene opens: down below, lying on its side and small, to rise out of the table into the tunnel. */
+const RISE_FROM = "translate3d(0, 55vh, 0) rotateZ(90deg) scale(0.3)";
+
+type Entry = "below" | "rising" | "done";
+
+/**
+ * The gates' entrance: they start `below`, then rise in turn, outermost
+ * first, as the run scene fades in, and are `done` once the last is in place.
+ * Reduced motion skips straight to done.
+ */
+function useGateEntry(gateCount: number): Entry {
+  const [entry, setEntry] = useState<Entry>(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "done" : "below"
+  );
+  const initialCount = useRef(gateCount);
+  useEffect(() => {
+    if (entry !== "below") return;
+    // Two frames, so the browser has drawn them below before they move.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setEntry("rising"));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [entry]);
+  useEffect(() => {
+    if (entry !== "rising") return;
+    const timer = setTimeout(() => setEntry("done"), sceneEntryMs(initialCount.current, GATE_MOVE_MS));
+    return () => clearTimeout(timer);
+  }, [entry]);
+  return entry;
 }
 
 /** The Corp's rez button, on the card it rezzes: large and in the Corp's red, the decision the moment is about. */
@@ -90,6 +122,7 @@ function GateCard({ card, zoomable }: { card: RedactedCard; zoomable: boolean })
  * approached or encountered stands flat and large, the ones ahead recede up,
  * right and back, clear of the gate in front, and a passed gate drops away as
  * Movement carries the camera to the next. The floor's grid slides with it.
+ * As the scene opens, the gates rise into place one after another.
  * Every move is a CSS transition, so reduced motion (globals.css) turns them
  * into cuts.
  *
@@ -107,6 +140,7 @@ export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; 
   const [ref, box] = useElementSize<HTMLDivElement>();
   const serverId = view.run?.attackedServer ?? "hq";
   usePreloadServerImages(serverId);
+  const entry = useGateEntry(view.corp.servers[serverId]?.ice.length ?? 0);
   const run = view.run;
   if (!run) return null;
 
@@ -122,11 +156,13 @@ export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; 
   // The gate being faced stands a little left of center, leaving room for the ice ahead to show up and to its right.
   const gateStyle = (index: number): CSSProperties => {
     const pose = gatePose(index - position);
+    if (entry === "below") return { left: `calc(${GATE_X * 100}% - ${width / 2}px)`, top: room.height * 0.56 - height / 2, transform: RISE_FROM, opacity: 0, transition: "none" };
     return {
       left: `calc(${GATE_X * 100}% - ${width / 2}px)`,
       top: room.height * 0.56 - height / 2,
       transform: gateTransform(pose),
       transitionDuration: `${GATE_MOVE_MS}ms`,
+      transitionDelay: entry === "rising" ? `${SCENE_DELAY_MS + index * GATE_RISE_STAGGER_MS}ms` : undefined,
       opacity: pose.opacity,
       filter: pose.brightness < 1 ? `brightness(${pose.brightness})` : undefined,
       zIndex: 100 - index,
