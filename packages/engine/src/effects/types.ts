@@ -71,10 +71,9 @@ export type CardAction =
   | { kind: "installIceInwardOfSelf" };
 
 /**
- * Effects are data, not closures (spec §7.2) — the engine interprets them.
- * This is the working vocabulary for M5; extend it as real card text needs
- * a new primitive, rather than speculatively building every kind the spec
- * table mentions up front.
+ * Effects are data, not closures (spec §7.2) — the engine interprets them
+ * (effects/resolve.ts). Extend the vocabulary as real card text needs a new
+ * primitive, preferring a general kind over a card-specific one.
  */
 export type Effect =
   | { kind: "endTheRun" }

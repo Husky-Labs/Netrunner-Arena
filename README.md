@@ -73,7 +73,7 @@ pnpm --filter @netrunner/web run e2e
 Bot-vs-bot simulation, for AI balance:
 
 ```bash
-pnpm sim --games 200 --seed 1
+pnpm sim:check
 ```
 
 ## Layout

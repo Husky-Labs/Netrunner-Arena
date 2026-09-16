@@ -1,6 +1,7 @@
 import type { Difficulty } from "@netrunner/ai";
 import { getCard, type CardCode } from "@netrunner/data";
 import {
+  AGENDA_POINTS_TO_WIN,
   ACCESS_ORDER_DECK_OPTION,
   activeUniqueCopy,
   effectiveBreakerStrength,
@@ -965,19 +966,19 @@ function agendaPointsLabel(points: number): string {
 
 /**
  * How a finished game was won, in a sentence. An agenda win gives the
- * winner's real total, which can pass 7 (a 2-pointer taken at 6 makes 8).
- * A Corp win short of 7 points, or with a flatline in the log, was a
- * flatline; a Runner win short of 7 was the Corp drawing from an empty R&D.
+ * winner's real total, which can pass the 7 needed (a 2-pointer taken at 6
+ * makes 8). A Corp win short of 7 points, or with a flatline in the log, was
+ * a flatline; a Runner win short of 7 was the Corp drawing from an empty R&D.
  */
 export function winReason(state: GameState, log: readonly { event: GameEvent }[]): string {
   if (state.winner === "corp") {
-    if (log.some((entry) => entry.event.kind === "flatlined") || state.corp.agendaPoints < 7) {
+    if (log.some((entry) => entry.event.kind === "flatlined") || state.corp.agendaPoints < AGENDA_POINTS_TO_WIN) {
       return "The Runner was flatlined: more damage than cards in their grip.";
     }
     return `The Corp scored ${agendaPointsLabel(state.corp.agendaPoints)}.`;
   }
   if (state.winner === "runner") {
-    if (state.runner.agendaPoints >= 7) return `The Runner stole ${agendaPointsLabel(state.runner.agendaPoints)}.`;
+    if (state.runner.agendaPoints >= AGENDA_POINTS_TO_WIN) return `The Runner stole ${agendaPointsLabel(state.runner.agendaPoints)}.`;
     return "The Corp had to draw from an empty R&D.";
   }
   return "Neither side won.";

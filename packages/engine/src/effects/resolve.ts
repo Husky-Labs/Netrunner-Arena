@@ -17,7 +17,7 @@ import { getCardScript } from "../cards/registry.js";
 import { ownerOfZone, type Counters, type ZoneRef } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import type { Prompt } from "../state/prompt.js";
+import { isEffectPrompt, type Prompt } from "../state/prompt.js";
 import type { ServerId } from "../state/ids.js";
 import type { RunState } from "../state/run.js";
 import { getServer, moveCard, updateCard } from "../state/zones.js";
@@ -413,6 +413,7 @@ export function resolveEffect(
         min: 1,
         max: 1,
         source: context.selfId ?? null,
+        resume: { context },
         text: effect.optional || effect.until !== undefined || effect.count === 1 ? effect.text : `${effect.text} (${effect.count} left)`,
         cardAction: effect.action.kind,
         ...(effect.until === undefined ? { picksLeft: effect.count } : {}),
@@ -549,7 +550,7 @@ export function resolveEffect(
       let current = state;
       let stepContext = context;
       const events: GameEvent[] = [];
-      for (const step of effect.effects) {
+      for (const [i, step] of effect.effects.entries()) {
         // Remember the source card's counters while it's still installed,
         // for the steps after one that trashes it (Clearinghouse).
         const self = stepContext.selfId ? current.cards[stepContext.selfId] : undefined;
@@ -557,7 +558,18 @@ export function resolveEffect(
         const result = resolveEffect(current, step, stepContext);
         current = result.state;
         events.push(...result.events);
-        if (current.run?.phase === "run-ends" || current.winner !== null || current.pendingPrompt !== null) break;
+        if (current.run?.phase === "run-ends" || current.winner !== null) break;
+        const prompt = current.pendingPrompt;
+        if (prompt !== null) {
+          // A step asked a question: the steps after it run once it's answered.
+          const remaining = effect.effects.slice(i + 1);
+          if (remaining.length > 0) {
+            if (!isEffectPrompt(prompt) || !prompt.resume) throw new Error(`sequence: a "${prompt.kind}" prompt can't carry on to later steps`);
+            const then: Effect = { kind: "sequence", effects: prompt.resume.then ? [prompt.resume.then, ...remaining] : remaining };
+            current = { ...current, pendingPrompt: { ...prompt, resume: { ...prompt.resume, then } } };
+          }
+          break;
+        }
       }
       return { state: current, events };
     }
@@ -825,6 +837,7 @@ export function resolveEffect(
         min: 1,
         max: 1,
         source: context.selfId ?? null,
+        resume: { context },
         ...(effect.text ? { text: fill(effect.text) } : {}),
       };
       return { state: { ...state, pendingPrompt: prompt }, events: [] };

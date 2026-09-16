@@ -135,8 +135,10 @@ function redactPrompt(state: GameState, viewer: Side, slots: ReadonlyMap<string,
     return own && mapped !== redacted && "id" in redacted ? { ...mapped, id: redacted.id } : mapped;
   });
   const source = prompt.source === null ? null : ((slots.get(prompt.source) ?? prompt.source) as InstanceId);
-  if (source === prompt.source && options.every((option, i) => option === prompt.options[i])) return prompt;
-  return { ...prompt, options, source };
+  // `resume` is the engine's own bookkeeping and can name hidden cards.
+  const { resume, ...shown } = prompt;
+  if (!resume && source === prompt.source && options.every((option, i) => option === prompt.options[i])) return prompt;
+  return { ...shown, options, source };
 }
 
 /**

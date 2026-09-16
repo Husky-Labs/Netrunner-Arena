@@ -6,10 +6,8 @@ import { deserialize, serialize } from "../../src/state/serialize.js";
 import { testSetup } from "../helpers/testGame.js";
 
 /**
- * Property tests (spec §12.4) over `newGame`'s output. Full random-*action*-
- * sequence properties (arbitrary legal games, not just opening states) land
- * once `legalActions`/`apply` exist (M3+) — these four cover what's
- * exercisable at the state-model layer built in M2.
+ * Property tests (spec §12.4) over `newGame`'s output. Whole games played
+ * from `legalActions` are covered by deckingOut.test.ts and the bot sim.
  */
 describe("property tests over newGame() (spec §12.4)", () => {
   const arbitrarySetup = fc.record({

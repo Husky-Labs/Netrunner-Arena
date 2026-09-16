@@ -1,24 +1,24 @@
 # AI status
 
-`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). `src/worker.ts` exists, but the app calls the bot on the main thread.
+`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). The app calls the bot on the main thread.
 
 ## Guarantees
 
 - 0 crashes and 0 illegal actions in every sim run so far. A bot returning an illegal action is a crash (spec §9.1).
 - No cheating: `test/noCheat.test.ts` changes the other side's hidden zones and checks the chosen action stays the same. One case covers the Corp's search: it also changes the game's RNG and checks the search's answer.
 - The Corp's search never plays on the real `GameState`. It plays on a belief state built from `view(state, "corp")`, with the Runner's grip, stack and set-aside cards replaced by a stand-in and a fixed RNG.
-- Speed: over 100 Normal games a Corp decision takes 0.86 ms on average, 5.3 ms at p99 and 11.7 ms at most (spec §9.1 targets under 300 ms). Each decision has a 2-second cap, falling back to the best action scored so far, and the bot's RNG is seeded separately from the game's.
+- Speed: over 100 Normal games a Corp decision takes 0.86 ms on average, 5.3 ms at p99 and 11.7 ms at most (spec §9.1 targets under 300 ms). There's no time cap, so a seed replays the same on any machine, and the bot's RNG is seeded separately from the game's.
 - Easy Corp is the Normal Corp without the search or rezzing ice on approach, and on 40% of its action-phase decisions it takes the next-best action (`EASY_CORP_MISTAKE_RATE`). Easy Runner uses a simpler evaluator (`evaluateSimple`: agenda points, credits, and grip cards up to `EASY_RUNNER_GRIP_WANTED` = 2). Hard differs from Normal only by dropping the Corp's unprotected-agenda gate, which with the search makes no measurable difference.
 
 ## Baseline
 
 **Decks.** The sim plays the app's default game, the System Gateway starter decks (The Syndicate vs The Catalyst), so the bots are measured on the game a new player gets. `--corp-deck <id>` and `--runner-deck <id>` pick other decks from `packages/data/src/decks.ts`. `standard` cycles through that side's standard decks (game `i` plays deck `i` mod n), so both set to `standard` covers all 12 pairings every 12 games.
 
-`pnpm sim --games 200`, Normal vs Normal, starter decks, 2026-09-16 (issue #49):
+`pnpm sim --games 200` (`pnpm sim:check` is seed 1), Normal vs Normal, starter decks, 2026-09-16:
 
 | Seed | Turns | Corp / Runner | Win conditions | Wall time |
 | --- | --- | --- | --- | --- |
-| 1 | 25.2 | 42.5% / 57.5% | agenda 120, flatline 58, decked-out 22 | 28 s |
+| 1 | 25.2 | 42.5% / 57.5% | agenda 121, flatline 58, decked-out 21 | 28 s |
 | 2 | 25.3 | 42.0% / 58.0% | agenda 121, flatline 57, decked-out 22 | 29 s |
 | 1001 | 27.5 | 53.0% / 47.0% | agenda 103, flatline 72, decked-out 25 | 29 s |
 
@@ -43,7 +43,7 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 - Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`), unless that damage is 0.
 - With an empty grip and cards in its stack, it draws before it runs: a trap on access flatlines it too.
 - Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
-- Never installs a unique card while a copy is installed (`activeUniqueCopy`); it would only trash the first.
+- Never installs a unique card while a copy is installed (`supersededByActivating`); it would only trash the first.
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. The chance is 0 past rezzed ice that surely ends the run: no installed breaker fits, it can't be broken with clicks, and a subroutine ends the run outright or on a condition the Runner meets (Whitespace at 6 credits or less). A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
 - Playing an economy event (Sure Gamble, Creative Commission) isn't charged the grip card it uses (`economyPlayBonus`; on Easy only from a grip of `EASY_RUNNER_GRIP_WANTED` cards or fewer, the ones its evaluator counts). Otherwise a card's worth of grip outweighed the credits and the bot clicked for one credit while broke.

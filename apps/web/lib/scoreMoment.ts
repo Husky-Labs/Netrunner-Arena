@@ -1,6 +1,5 @@
 import { getCard, type CardCode } from "@netrunner/data";
-import type { Side } from "@netrunner/engine";
-import { AGENDA_POINTS_TO_WIN } from "./glossary";
+import { AGENDA_POINTS_TO_WIN, type Side } from "@netrunner/engine";
 
 /** How long `ScoreMoment` holds the middle of the table, which the AI's turn waits out. */
 export const SCORE_MOMENT_MS = 2400;

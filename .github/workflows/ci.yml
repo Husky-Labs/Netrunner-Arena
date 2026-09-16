@@ -22,7 +22,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - name: Bot-vs-bot smoke (200 games)
-        run: pnpm sim --games 200 --seed 1 --corp normal --runner normal
+        run: pnpm sim:check
       - name: Web static export
         run: pnpm --filter @netrunner/web build
       - name: Install Playwright browsers

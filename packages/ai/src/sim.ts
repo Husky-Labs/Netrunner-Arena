@@ -12,7 +12,7 @@
  * set to `standard` covers all 12 pairings every 12 games).
  */
 import { STANDARD_DECKS, deckCodes, getDeck, type DeckDef } from "@netrunner/data";
-import { apply, decidingSide, legalActions, newGame, seedRng, type GameState, type Side } from "@netrunner/engine";
+import { AGENDA_POINTS_TO_WIN, apply, decidingSide, legalActions, newGame, seedRng, type GameState, type Side } from "@netrunner/engine";
 import { chooseGameAction } from "./index.js";
 import type { Difficulty } from "./types.js";
 
@@ -52,11 +52,11 @@ type WinCondition = "agenda" | "flatline" | "decked-out" | "unknown";
 
 function classifyWin(state: GameState): WinCondition {
   if (state.winner === "corp") {
-    if (state.corp.agendaPoints >= 7) return "agenda";
+    if (state.corp.agendaPoints >= AGENDA_POINTS_TO_WIN) return "agenda";
     return "flatline";
   }
   if (state.winner === "runner") {
-    if (state.runner.agendaPoints >= 7) return "agenda";
+    if (state.runner.agendaPoints >= AGENDA_POINTS_TO_WIN) return "agenda";
     return "decked-out";
   }
   return "unknown";
@@ -65,12 +65,20 @@ function classifyWin(state: GameState): WinCondition {
 interface GameResult {
   crashed: boolean;
   illegalAction: boolean;
+  /** Hit `MAX_DECISIONS` with no winner — a loop the bots can't get out of. */
+  stalled: boolean;
+  /** What went wrong, for a crash, illegal action or stall — printed with the game's seed so it can be replayed. */
+  problem?: string;
   turns: number;
   winner: Side | "draw" | null;
   winCondition: WinCondition | null;
 }
 
 const MAX_DECISIONS = 20_000;
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error);
+}
 
 function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpDifficulty: Difficulty, runnerDifficulty: Difficulty): GameResult {
   let state: GameState;
@@ -80,8 +88,8 @@ function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpD
       corp: { identityCode: corpDeck.identity, deckCodes: deckCodes(corpDeck) },
       runner: { identityCode: runnerDeck.identity, deckCodes: deckCodes(runnerDeck) },
     });
-  } catch {
-    return { crashed: true, illegalAction: false, turns: 0, winner: null, winCondition: null };
+  } catch (error) {
+    return { crashed: true, illegalAction: false, stalled: false, problem: describeError(error), turns: 0, winner: null, winCondition: null };
   }
 
   let corpBotRng = seedRng(seed * 2 + 1);
@@ -95,7 +103,8 @@ function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpD
       const actions = legalActions(state, side);
       if (actions.length === 0) {
         // No legal actions for the side that needs to act is an engine bug, not a normal state.
-        return { crashed: true, illegalAction: false, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
+        const problem = `no legal actions for the ${side} (phase ${state.turn.phase})`;
+        return { crashed: true, illegalAction: false, stalled: false, problem, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
       }
 
       const difficulty = side === "corp" ? corpDifficulty : runnerDifficulty;
@@ -106,17 +115,21 @@ function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpD
 
       const result = apply(state, choice.action);
       if (result.error) {
-        return { crashed: false, illegalAction: true, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
+        const problem = `${result.error.message}: ${JSON.stringify(choice.action)}`;
+        return { crashed: false, illegalAction: true, stalled: false, problem, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
       }
       state = result.state;
     }
-  } catch {
-    return { crashed: true, illegalAction: false, turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
+  } catch (error) {
+    return { crashed: true, illegalAction: false, stalled: false, problem: describeError(error), turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
   }
 
+  const stalled = state.winner === null;
   return {
     crashed: false,
     illegalAction: false,
+    stalled,
+    ...(stalled ? { problem: `no winner after ${MAX_DECISIONS} decisions` } : {}),
     turns: state.turn.turnNumber,
     winner: state.winner,
     winCondition: state.winner ? classifyWin(state) : null,
@@ -129,11 +142,17 @@ function main(): void {
   const runnerDecks = decksFor(options.runnerDeck, "runner");
   const results: GameResult[] = [];
   for (let i = 0; i < options.games; i++) {
-    results.push(playOneGame(options.seed + i, corpDecks[i % corpDecks.length]!, runnerDecks[i % runnerDecks.length]!, options.corp, options.runner));
+    const seed = options.seed + i;
+    const corpDeck = corpDecks[i % corpDecks.length]!;
+    const runnerDeck = runnerDecks[i % runnerDecks.length]!;
+    const result = playOneGame(seed, corpDeck, runnerDeck, options.corp, options.runner);
+    if (result.problem) console.error(`Game seed ${seed} (${corpDeck.id} vs ${runnerDeck.id}): ${result.problem}`);
+    results.push(result);
   }
 
   const crashes = results.filter((r) => r.crashed).length;
   const illegal = results.filter((r) => r.illegalAction).length;
+  const stalled = results.filter((r) => r.stalled).length;
   const completed = results.filter((r) => !r.crashed && !r.illegalAction && r.winner !== null);
   const avgTurns = completed.length > 0 ? completed.reduce((sum, r) => sum + r.turns, 0) / completed.length : 0;
   const corpWins = completed.filter((r) => r.winner === "corp").length;
@@ -148,6 +167,7 @@ function main(): void {
   console.log(`Games: ${options.games} (seed ${options.seed}, corp=${options.corp}, runner=${options.runner}, corp-deck=${options.corpDeck}, runner-deck=${options.runnerDeck})`);
   console.log(`Crashes: ${crashes} (${((crashes / options.games) * 100).toFixed(1)}%)`);
   console.log(`Illegal actions: ${illegal} (${((illegal / options.games) * 100).toFixed(1)}%)`);
+  console.log(`Stalled: ${stalled}`);
   console.log(`Completed: ${completed.length}/${options.games}`);
   console.log(`Average game length: ${avgTurns.toFixed(1)} turns`);
   console.log(
@@ -155,7 +175,7 @@ function main(): void {
   );
   console.log(`Win conditions: ${JSON.stringify(winConditions)}`);
 
-  if (crashes > 0 || illegal > 0) process.exitCode = 1;
+  if (crashes > 0 || illegal > 0 || stalled > 0) process.exitCode = 1;
 }
 
 main();

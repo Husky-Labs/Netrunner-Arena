@@ -22,7 +22,7 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 - `pnpm test` — all vitest tests. Target while working: `pnpm test packages/engine/test/cards/30039.test.ts`.
 - `pnpm typecheck` — engine, tests and web.
 - `pnpm run lint`
-- `pnpm sim --games 50 --seed 1` — bot vs bot; must report 0 crashes and 0 illegal actions. Use the same seed for before/after comparisons.
+- `pnpm sim:check` — 200 bot-vs-bot games on seed 1, as CI runs; must report 0 crashes, illegal actions and stalls. It prints the seed of any failing game. Compare AI changes against the baseline in `docs/AI_STATUS.md`; `pnpm sim --games N --seed S` for other runs.
 - `pnpm --filter @netrunner/web run e2e` — Playwright smoke test (port 4300). Run for UI changes.
 - Dev server: the preview launch config `web` (`.claude/launch.json`), not Bash.
 

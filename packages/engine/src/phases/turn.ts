@@ -178,7 +178,7 @@ export function advance(state: GameState): { state: GameState; events: GameEvent
   return { state: current, events };
 }
 
-const AGENDA_POINTS_TO_WIN = 7;
+export const AGENDA_POINTS_TO_WIN = 7;
 
 export function checkWinConditions(state: GameState): GameState {
   if (state.winner !== null) return state;

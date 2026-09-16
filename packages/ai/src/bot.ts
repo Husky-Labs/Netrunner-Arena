@@ -3,11 +3,8 @@ import { evaluatorFor } from "./eval.js";
 import type { Difficulty } from "./types.js";
 
 export type { Difficulty } from "./types.js";
-export type { Bot } from "./types.js";
 
 const SCORE_EPSILON = 1e-6;
-/** Spec §9.1: "hard cap 2s then fall back to the greedy choice." Scoring stops early past this and just keeps the best candidate found so far. */
-const HARD_CAP_MS = 2000;
 
 /** An extra term a side's policy adds to one candidate's score, given that candidate already applied — for payoffs a 1-ply evaluation can't see, like a run's. */
 export type ScoreBonus = (action: Action, result: ApplyResult) => number;
@@ -50,11 +47,9 @@ export function chooseAction(
   if (actions.length === 0) throw new Error("chooseAction: no legal actions to choose from");
   if (actions.length === 1) return { action: actions[0]!, botRng };
 
-  const deadline = Date.now() + HARD_CAP_MS;
   let bestScore = -Infinity;
   const scored: { action: Action; score: number }[] = [];
   for (const action of actions) {
-    if (Date.now() > deadline) break; // fall back to the greedy choice found so far
     const score = scoreAction(state, side, action, difficulty, bonus);
     if (score > bestScore) bestScore = score;
     scored.push({ action, score });

@@ -8,7 +8,7 @@ import { view } from "../../src/state/view.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
-/** Installs a piece of ice directly into a server for test purposes (no install action exists until M4). */
+/** Installs a piece of ice straight into HQ's server, skipping the install action and its costs. */
 function installTestIce(state: GameState, code: string, rezzed: boolean): GameState {
   const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
   const zone = { kind: "server-ice" as const, serverId: "hq" as const };

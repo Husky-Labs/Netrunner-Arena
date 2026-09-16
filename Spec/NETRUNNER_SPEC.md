@@ -697,7 +697,8 @@ checked against the code on 2026-09-13.
   (`docs/RULES_QUESTIONS.md`).
 - **§9.1 Bot interface:** `chooseAction(state, side, actions, difficulty, botRng, bonus?)`
   takes the full state but scores only `view()` output; `packages/ai/test/noCheat.test.ts`
-  enforces that.
+  enforces that. It runs on the main thread with no time cap: a decision takes well under
+  50 ms, and reading the clock would let a slow machine pick a different move from the same seed.
 - **§9.4 Difficulty:** Easy uses a simpler evaluator. Hard differs from Normal only by
   dropping the Corp's unprotected-agenda gate; there's no `opponentKnowledge` model, bluffing
   or trap play.
@@ -710,8 +711,7 @@ checked against the code on 2026-09-13.
 
 - **§6.6:** no prompt for ordering simultaneous triggers (they resolve in a fixed order), and
   no distinct interrupt/replacement window.
-- **§9.1:** the AI runs on the main thread; `packages/ai/src/worker.ts` exists but the app
-  doesn't load it.
+- **§9.1:** the AI runs on the main thread, not in a Web Worker.
 - **§9.5:** CI runs the 200-game smoke sim; there's no nightly 500-game job.
 - **§10.2:** no IndexedDB image cache or preload toggle, so §14's "works offline after first
   load" holds only through the text fallback.

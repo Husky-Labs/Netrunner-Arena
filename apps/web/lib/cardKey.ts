@@ -1,5 +1,6 @@
 import type { CardDef } from "@netrunner/data";
-import { AGENDA_POINTS_TO_WIN, GLOSSARY, type GlossaryEntry, type GlossaryId } from "./glossary";
+import { AGENDA_POINTS_TO_WIN } from "@netrunner/engine";
+import { GLOSSARY, type GlossaryEntry, type GlossaryId } from "./glossary";
 
 /**
  * What a card's printed numbers and words mean, for the key beside the
