@@ -204,3 +204,70 @@ describe("Corp policy: Send a Message's free rez", () => {
     expect(new Set(corpChoices(state))).toEqual(new Set([iceIds[0]]));
   });
 });
+
+describe("Corp policy: clicking for credits over better plays (issue #40)", () => {
+  /** A fresh copy of `code` in HQ. */
+  function addToHq(state: GameState, code: string): { state: GameState; cardId: InstanceId } {
+    const { id, nextSeq } = allocateInstanceId(state.nextInstanceSeq);
+    const cards = { ...state.cards, [id]: newCardInstance(id, asCardCode(code), { kind: "hq" }) };
+    return { state: { ...state, nextInstanceSeq: nextSeq, cards, corp: { ...state.corp, hq: [...state.corp.hq, id] } }, cardId: id };
+  }
+
+  /** A Corp turn with 3 clicks, `credits`, and an HQ of Palisade, Tithe and Whitespace, so drawing isn't wanted. */
+  function corpTurn(credits: number): GameState {
+    let state = baselineGame();
+    for (const id of state.corp.hq) state = moveCard(state, id, { kind: "rd" });
+    for (const code of ["30072", "30073", "30074"]) state = addToHq(state, code).state;
+    return { ...state, corp: { ...state.corp, clicks: 3, credits } };
+  }
+
+  /** What the Corp picks between clicking for credits and `other`, over several tie-break seeds at Normal and Hard. */
+  function picks(state: GameState, other: Action): Action["type"][] {
+    const legal = legalActions(state, "corp");
+    expect(legal).toContainEqual(other);
+    const credit: Action = { type: "click-credit" };
+    return (["normal", "hard"] as const).flatMap((difficulty) =>
+      [1, 2, 3].map((seed) => chooseGameAction(state, "corp", [credit, other], difficulty, seedRng(seed)).action.type)
+    );
+  }
+
+  it("plays Predictive Planogram, scoring it by the choice it asks for", () => {
+    const planogram = addToHq(corpTurn(5), "30056");
+    expect(picks(planogram.state, { type: "play", cardId: planogram.cardId })).not.toContain("click-credit");
+  });
+
+  it("rezzes an installed Nico Campaign for the credits it loads", () => {
+    const nico = addToHq(corpTurn(5), "30037");
+    const installed = installWithId(nico.state, nico.cardId, { newRemote: true });
+    expect(picks(installed.state, { type: "rez", cardId: installed.cardId })).not.toContain("click-credit");
+  });
+
+  it("draws when HQ is empty", () => {
+    let state = corpTurn(10);
+    for (const id of state.corp.hq) state = moveCard(state, id, { kind: "rd" });
+    expect(picks(state, { type: "click-draw" })).not.toContain("click-credit");
+  });
+
+  it("trashes a tagged Runner's resource", () => {
+    const state = corpTurn(10);
+    const resourceId = state.runner.grip.find((id) => getCard(state.cards[id]!.code).typeCode === "resource")
+      ?? [...state.runner.stack].find((id) => getCard(state.cards[id]!.code).typeCode === "resource");
+    if (!resourceId) throw new Error("no resource in the Runner's deck");
+    const installed = moveCard(state, resourceId, { kind: "rig-resource" });
+    const tagged: GameState = { ...installed, runner: { ...installed.runner, tags: 1 } };
+    expect(picks(tagged, { type: "click-trash-resource", targetId: resourceId })).not.toContain("click-credit");
+  });
+
+  it("stops advancing a trap past a few counters", () => {
+    const urtica = addToHq(corpTurn(10), "30045"); // Urtica Cipher
+    const installed = installWithId(urtica.state, urtica.cardId, { newRemote: true });
+    const card = installed.state.cards[installed.cardId]!;
+    const advance: Action = { type: "click-advance", cardId: installed.cardId };
+    const withCounters = (n: number): GameState => ({
+      ...installed.state,
+      cards: { ...installed.state.cards, [installed.cardId]: { ...card, counters: { ...card.counters, advancement: n } } },
+    });
+    expect(picks(withCounters(1), advance)).not.toContain("click-credit");
+    expect(picks(withCounters(3), advance)).not.toContain("click-advance");
+  });
+});

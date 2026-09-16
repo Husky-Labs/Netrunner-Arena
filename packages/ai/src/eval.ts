@@ -18,6 +18,10 @@ export const WEIGHTS = {
 
   // Corp
   corpCardsInHq: 0.1,
+  /** Per card the Corp draws while HQ holds fewer than `CORP_HQ_CARDS_WANTED` (policy/corp.ts). Without it, drawing reads as a lost card from R&D. */
+  corpDrawnCard: 2,
+  /** A credit loaded on a rezzed card (Nico Campaign, Regolith Mining License), as a share of one in the pool: it takes turns or clicks to get out. */
+  corpLoadedCredit: 0.5,
   corpInstalledIce: 3,
   /** Ice on Archives while no agenda is in it: it protects nothing yet. */
   corpInstalledIceArchives: 1,
@@ -26,6 +30,12 @@ export const WEIGHTS = {
   corpSafeScoringRemote: 25,
   corpRdSize: 0.3,
   corpAdvancement: 6,
+  /** An advancement counter on a card that isn't an agenda (Urtica Cipher, Clearinghouse), up to `CORP_TRAP_ADVANCEMENT_WANTED` on a card. */
+  corpTrapAdvancement: 1.5,
+  /** Unrezzed ice the Corp couldn't afford to rez, in place of `corpInstalledIce`: the Runner walks past it. */
+  corpUnaffordableIce: 1,
+  /** Per resource the Runner has installed: it's what trashing one while the Runner is tagged takes away. */
+  corpRunnerResource: -3,
 
   // Runner
   runnerBreakerCoverage: 6,
@@ -39,6 +49,10 @@ export const WEIGHTS = {
 } as const;
 
 const WIN_SCORE = 1_000_000;
+/** Drawing is worth `corpDrawnCard` a card until HQ holds this many; more only fills the hand. */
+export const CORP_HQ_CARDS_WANTED = 3;
+/** Advancement counters worth having on a trap: past this a human Runner stays away from it. */
+const CORP_TRAP_ADVANCEMENT_WANTED = 3;
 const ICE_SUBTYPES = ["Barrier", "Sentry", "Code Gate"] as const;
 
 function diminishingCredits(credits: number): number {
@@ -73,13 +87,37 @@ export function remoteIsSafe(view: PlayerView, ice: readonly RedactedCard[]): bo
   return false;
 }
 
+function rezCost(card: RedactedCard): number {
+  const def = cardDef(card.code);
+  return def && "cost" in def ? (def.cost ?? 0) : 0;
+}
+
+/**
+ * The unrezzed ice in each server the Corp can afford to rez from its pool,
+ * cheapest first. Each server is counted from the whole pool: the Runner
+ * usually runs one.
+ */
+function affordableUnrezzedIce(view: PlayerView, ice: readonly RedactedCard[]): number {
+  let budget = view.corp.credits;
+  let count = 0;
+  for (const cost of ice.filter((c) => !c.rezzed).map(rezCost).sort((a, b) => a - b)) {
+    if (cost > budget) break;
+    budget -= cost;
+    count += 1;
+  }
+  return count;
+}
+
 function corpFeatures(view: PlayerView): number {
   let score = 0;
   score += view.corp.agendaPoints * WEIGHTS.agendaPointSelf;
   score += view.runner.agendaPoints * WEIGHTS.agendaPointOpponent;
-  score += diminishingCredits(view.corp.credits);
+  const installed = Object.values(view.corp.servers).flatMap((server) => cardsFor(view, [...server.ice, ...server.root]));
+  const loaded = installed.reduce((sum, card) => sum + (card.rezzed ? card.counters.credit : 0), 0);
+  score += diminishingCredits(view.corp.credits + loaded * WEIGHTS.corpLoadedCredit);
   score += view.corp.hq.length * WEIGHTS.corpCardsInHq;
   score += view.corp.rd.length * WEIGHTS.corpRdSize;
+  score += view.runner.rig.resources.length * WEIGHTS.corpRunnerResource;
   if (view.runner.tags > 0) score -= WEIGHTS.tagged; // a corp benefits from the runner being tagged
 
   const archivesHoldsAgenda = cardsFor(view, [...view.corp.archivesFaceUp, ...view.corp.archivesFaceDown]).some(
@@ -88,17 +126,24 @@ function corpFeatures(view: PlayerView): number {
   for (const [serverId, server] of Object.entries(view.corp.servers)) {
     const ice = cardsFor(view, server.ice);
     const rezzedCount = ice.filter((c) => c.rezzed).length;
-    // Even unrezzed ice deters runs, just by existing. Archives' ice guards nothing unless an agenda is in there.
+    const affordable = affordableUnrezzedIce(view, ice);
+    const unaffordable = ice.length - rezzedCount - affordable;
+    // Even unrezzed ice deters runs, just by existing, if the Corp could rez it. Archives' ice guards nothing unless an agenda is in there.
     const iceWeight = serverId === "archives" && !archivesHoldsAgenda ? WEIGHTS.corpInstalledIceArchives : WEIGHTS.corpInstalledIce;
-    score += ice.length * iceWeight;
+    score += (rezzedCount + affordable) * iceWeight + unaffordable * Math.min(iceWeight, WEIGHTS.corpUnaffordableIce);
     score += rezzedCount * (server.kind === "remote" ? WEIGHTS.corpRezzedIceRemote : WEIGHTS.corpRezzedIceCentral);
     if (server.kind === "remote" && server.root.length > 0 && remoteIsSafe(view, ice)) {
       score += WEIGHTS.corpSafeScoringRemote;
     }
     // Advancement counters are public tokens (spec §5.2) — reward progress
-    // toward scoring regardless of which side is asking, so the Corp bot
-    // doesn't just sit on cards in hand instead of building a board.
-    for (const card of cardsFor(view, server.root)) score += card.counters.advancement * WEIGHTS.corpAdvancement;
+    // toward scoring, so the Corp bot doesn't just sit on cards in hand
+    // instead of building a board. A trap's counters are worth less, and
+    // only a few: a remote piling up counters is one a person won't run.
+    for (const card of cardsFor(view, server.root)) {
+      const advancement = card.counters.advancement;
+      if (cardDef(card.code)?.typeCode === "agenda") score += advancement * WEIGHTS.corpAdvancement;
+      else score += Math.min(advancement, CORP_TRAP_ADVANCEMENT_WANTED) * WEIGHTS.corpTrapAdvancement;
+    }
   }
   return score;
 }
