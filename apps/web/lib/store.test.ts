@@ -191,6 +191,7 @@ describe("runs on a server with no ice", () => {
 
     store().requestAction({ type: "run", serverId: server });
     expect(store().gameState!.run?.phase).not.toBe("movement");
-    expect(store().log.some((entry) => entry.event.kind === "accessed")).toBe(true);
+    // The server may hold nothing to access (an empty Archives), so check for the breach rather than an access.
+    expect(store().log.some((entry) => entry.event.kind === "breach-begins")).toBe(true);
   });
 });
