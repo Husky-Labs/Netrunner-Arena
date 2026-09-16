@@ -11,7 +11,8 @@ export interface PreferenceStorage {
 
 const SHOW_CARD_KEY = "netrunner:showCardKey";
 
-function browserStorage(): PreferenceStorage | null {
+/** This browser's `localStorage`, or null where there isn't one to use. */
+export function browserStorage(): Storage | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
   } catch {

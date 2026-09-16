@@ -6,7 +6,8 @@ This describes the app as it is now. How it got here is in PR descriptions and g
 
 ## Screens
 
-- **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability and the deck it plays), optional seed, and the unofficial-fan-project notice.
+- **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability and the deck it plays), optional seed, and the unofficial-fan-project notice. Side, difficulty and identities start at the last game's.
+- **Saved game** (`lib/savedGame.ts`): the game in progress is kept in this browser's `localStorage` after each of your actions, a rewind, and the start of a game, with the log and the rewind point. Reopening the page (a reload, or a closed tab opened again) goes straight back into that game; the AI's reply to your last action is computed again and plays out the same. Reloading or closing the tab mid-game asks first. The save is removed when the game ends or you Quit, so Quit is how to leave a game for a new one. Nothing is saved if storage is blocked.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no scrolling. Your side is always at the bottom; the table mirrors when you play Corp.
 - **Game over** (`GameOverScreen`): comes up once the last run's result has played. Shows how the game was won (with the winner's real agenda total) and the score, with Rematch (same side, difficulty, seed and identities), Review the table (no Rewind from there), New game, and both identities by name over a copyable seed/side/difficulty string with identity codes. From then on every hidden card is shown (`lib/reveal.ts`): the opponent's hand and face-down installs. R&D and the Stack stay face down.
 

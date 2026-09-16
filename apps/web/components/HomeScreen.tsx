@@ -3,9 +3,10 @@
 import type { Difficulty } from "@netrunner/ai";
 import { deckForIdentity, getCard, type CardCode } from "@netrunner/data";
 import type { Side } from "@netrunner/engine";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CORP_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "../lib/deck";
 import { invalidSeedLabel } from "../lib/labels";
+import { loadGameSetup } from "../lib/savedGame";
 import { MAX_SEED, parseSeed } from "../lib/seed";
 import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
@@ -47,15 +48,23 @@ function IdentityPicker({
  * Home screen (spec §10.4): choose side, opponent difficulty, both sides'
  * identities, and an optional seed. Each identity plays its own
  * preconstructed deck (spec §8, lib/deck.ts), so there's no separate deck
- * choice; a real deckbuilder is explicit v1 stretch scope (spec §11).
+ * choice; a real deckbuilder is explicit v1 stretch scope (spec §11). Starts
+ * from the last game's side, difficulty and identities (lib/savedGame.ts).
  */
 export function HomeScreen() {
   const [side, setSide] = useState<Side>("runner");
   const [difficulty, setDifficulty] = useState<Difficulty>("normal");
   const [seedText, setSeedText] = useState("");
-  // Starts from the last game's identities, so Quit and New game keep them.
   const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
   const startGame = useGameStore((s) => s.startGame);
+
+  // Read from this browser's storage once mounted, not while rendering, so the prerendered page matches the first render.
+  useEffect(() => {
+    const setup = loadGameSetup();
+    setSide(setup.side);
+    setDifficulty(setup.difficulty);
+    setIdentities(setup.identities);
+  }, []);
 
   const seedInput = parseSeed(seedText);
   const seedError = seedInput.kind === "invalid" ? invalidSeedLabel(MAX_SEED, seedInput.reproSeed) : null;
