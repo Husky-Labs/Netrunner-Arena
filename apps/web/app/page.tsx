@@ -1,11 +1,11 @@
 "use client";
 
 import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { actionsForCard, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { actionsForCard, discardPicks, globalActions, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { revealedView } from "../lib/reveal";
 import { canRewind, useGameStore } from "../lib/store";
-import { tableCssVars, tableMetrics } from "../lib/tableLayout";
+import { BOARD_CARD_MAX, tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
 import { ActionMenu } from "../components/ActionMenu";
@@ -41,12 +41,18 @@ export default function Page() {
   const [historyOpen, setHistoryOpen] = useState(false);
   // Once the game is over: whether the result has been put aside to look over the final table.
   const [reviewingTable, setReviewingTable] = useState(false);
+  // The card width each half of the table would fit on its own; both draw at the smaller (`ServerRow`, `RigArea`).
+  const [serverFit, setServerFit] = useState(BOARD_CARD_MAX);
+  const [rigFit, setRigFit] = useState(BOARD_CARD_MAX);
+  const onServerFit = useCallback((w: number) => setServerFit(w), []);
+  const onRigFit = useCallback((w: number) => setRigFit(w), []);
   const phase = useGameStore((s) => s.phase);
   const gameState = useGameStore((s) => s.gameState);
   const humanSide = useGameStore((s) => s.humanSide);
   const difficulty = useGameStore((s) => s.difficulty);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
+  const picks = useGameStore((s) => s.discardPicks);
   const selectCard = useGameStore((s) => s.selectCard);
   const runConfirm = useGameStore((s) => s.runConfirm);
   const confirmPendingRun = useGameStore((s) => s.confirmPendingRun);
@@ -116,9 +122,13 @@ export default function Page() {
   // chooses it instead of opening its menu.
   const choosableIds = showPrompt ? promptCardIds(humanView) : new Set<InstanceId>();
   const choosing = choosableIds.size > 0;
+  // A discard to hand size picks every card it owes first; the prompt's Discard button commits them.
+  const discarding = showPrompt && humanView.pendingPrompt?.kind === "discard-to-hand-size";
+  const pickedIds = new Set(discarding ? discardPicks(humanView, picks) : []);
   const onTableCardClick = (id: InstanceId | null) => {
     if (id && choosableIds.has(id)) {
-      useGameStore.getState().requestAction({ type: "resolve-prompt", optionId: id });
+      if (discarding) useGameStore.getState().togglePickToDiscard(id);
+      else useGameStore.getState().requestAction({ type: "resolve-prompt", optionId: id });
       return;
     }
     selectCard(id);
@@ -138,9 +148,11 @@ export default function Page() {
       actions={actions}
       facing={facing}
       drawAction={humanSide === "corp" ? drawAction : null}
+      cardWidthCap={rigFit}
+      onFit={onServerFit}
     />
   );
-  const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} />;
+  const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} cardWidthCap={serverFit} onFit={onRigFit} />;
 
   // An Arena-style table filling the whole window, with no scrolling and no
   // side panels. Five rows:
@@ -220,6 +232,7 @@ export default function Page() {
             cardIds={humanSide === "corp" ? humanView.corp.hq : humanView.runner.grip}
             selectedCardId={selectedCardId}
             onSelectCard={onTableCardClick}
+            pickedCardIds={pickedIds}
             highlightedCardIds={highlighted}
             legalCardIds={glowingIds}
             tone={humanSide}

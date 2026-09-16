@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { cardPickerOptions, offTablePromptCardIds, promptChoosesFromPile } from "./actionMatch";
+import { cardPickerOptions, discardPicks, offTablePromptCardIds, promptChoosesFromPile, toggleDiscardPick } from "./actionMatch";
 
 /** A `choose-card` prompt over `count` cards sitting in R&D — not drawn on the table, so none are individually clickable. */
 function rdSearchView(count: number, optional = true): PlayerView {
@@ -108,5 +108,26 @@ describe("promptChoosesFromPile", () => {
   it("is false without a prompt, or for the opponent's prompt", () => {
     expect(promptChoosesFromPile({ ...heapChoiceView("runner"), pendingPrompt: null }, "heap")).toBe(false);
     expect(promptChoosesFromPile(heapChoiceView("corp"), "heap")).toBe(false);
+  });
+});
+
+describe("discard picks", () => {
+  const a = "c-a" as InstanceId;
+  const b = "c-b" as InstanceId;
+  const c = "c-c" as InstanceId;
+
+  it("picks, unpicks, and replaces the oldest pick once enough are picked", () => {
+    expect(toggleDiscardPick([], a, 2)).toEqual([a]);
+    expect(toggleDiscardPick([a, b], a, 2)).toEqual([b]);
+    expect(toggleDiscardPick([a, b], c, 2)).toEqual([b, c]);
+    expect(toggleDiscardPick([a], b, 1)).toEqual([b]);
+  });
+
+  it("keeps only picks the discard prompt still offers, up to what it owes", () => {
+    const discard = (options: InstanceId[], max: number) =>
+      ({ viewer: "runner", cards: {}, pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options, min: 1, max, source: null } }) as unknown as PlayerView;
+    expect(discardPicks(discard([a, b], 2), [a, c, b])).toEqual([a, b]);
+    expect(discardPicks(discard([a, b, c], 1), [c, a])).toEqual([c]);
+    expect(discardPicks(rdSearchView(3), [a])).toEqual([]);
   });
 });

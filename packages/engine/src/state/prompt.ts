@@ -20,7 +20,7 @@ export interface Prompt {
   kind: string;
   options: readonly unknown[];
   min: number;
-  /** For "carnivore-grip-cost", how many more cards are still owed. */
+  /** For "carnivore-grip-cost" and "discard-to-hand-size", how many more cards are still owed (each response still takes one). */
   max: number;
   source: InstanceId | null;
   /** What's being asked, for the prompt's heading — e.g. "Sprint: choose a card from HQ to shuffle into R&D". */

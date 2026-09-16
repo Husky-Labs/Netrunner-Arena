@@ -4,6 +4,7 @@ import {
   HAND_HOVER_SCALE,
   HAND_LIFT_GAP,
   RIG_LAYOUT,
+  handFanShape,
   SERVER_LAYOUT,
   fitCardWidth,
   largestFitting,
@@ -271,5 +272,20 @@ describe("tableMetrics", () => {
 
   it("falls back to laptop-sized defaults before the first measurement", () => {
     expect(tableMetrics(0, 0)).toEqual(tableMetrics(1280, 800));
+  });
+});
+
+describe("handFanShape", () => {
+  it("spreads a small hand to 62% of a card apart", () => {
+    expect(handFanShape(3, 100, 1000).overlap).toBeCloseTo(62);
+    expect(handFanShape(1, 100, 1000)).toEqual({ overlap: 0, maxRotate: 1.5 });
+  });
+
+  it("bunches a 15-card hand until it fits its slot, tilted corners included", () => {
+    const cardWidth = 124;
+    const { overlap, maxRotate } = handFanShape(15, cardWidth, 384);
+    const spill = cardWidth * CARD_ASPECT * Math.sin((maxRotate * Math.PI) / 180);
+    expect(cardWidth + 14 * overlap + 2 * spill).toBeLessThanOrEqual(384 + 1e-9);
+    expect(overlap).toBeGreaterThan(0);
   });
 });

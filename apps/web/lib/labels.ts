@@ -74,6 +74,13 @@ function hostIceLabel(view: PlayerView, iceId: InstanceId): string {
   return name;
 }
 
+/** The caption over a card-menu action's target shown beside the menu: the ice a Trojan goes on, or the card an install trashes. */
+export function targetCaption(view: PlayerView, cardId: InstanceId, trashes: boolean): string {
+  if (!trashes) return `Goes on ${hostIceLabel(view, cardId)}`;
+  const serverId = (Object.keys(view.corp.servers) as ServerId[]).find((id) => view.corp.servers[id]!.root.includes(cardId));
+  return `Trashes ${titleOf(view, cardId)}${serverId ? ` (${serverLabel(serverId)})` : ""}`;
+}
+
 /** Where a card being chosen sits, when that helps tell options apart: the server for an installed Corp card, or Archives. */
 function placeOf(view: PlayerView, cardId: InstanceId): string | null {
   const zone = view.cards[cardId]?.zone;
@@ -425,6 +432,16 @@ export function mulliganPromptText(side: Side): { heading: string; detail: strin
   return {
     heading: "Your opening hand",
     detail: `Keep it, or take a mulligan: shuffle it into ${deck} and draw 5 new cards. You must keep the new hand.`,
+  };
+}
+
+/** A discard to hand size's heading, hint and button, given how many cards it owes and how many are picked. */
+export function discardPromptText(owed: number, picked: number): { heading: string; hint: string; button: string } {
+  const cards = (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+  return {
+    heading: `Discard ${cards(owed)}: you're over your maximum hand size.`,
+    hint: picked < owed ? `Click cards in your hand to pick them (${picked} of ${owed} picked).` : "Click a picked card to put it back.",
+    button: picked === owed ? `Discard ${cards(owed)}` : `Pick ${owed - picked} more`,
   };
 }
 

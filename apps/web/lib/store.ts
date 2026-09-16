@@ -22,7 +22,7 @@ import {
   type Side,
 } from "@netrunner/engine";
 import { create } from "zustand";
-import { actionCardId } from "./actionMatch";
+import { actionCardId, discardPicks, toggleDiscardPick } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
 import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
 import type { GlossaryId } from "./glossary";
@@ -95,6 +95,8 @@ interface GameStore {
   /** `Date.now()` when the current game started — what `LogEntry.elapsedMs` counts from. */
   gameStartedAt: number;
   selectedCardId: InstanceId | null;
+  /** Hand cards picked toward a discard to hand size, committed together by `discardPicked` (read through `discardPicks`). */
+  discardPicks: InstanceId[];
   /** The face-up card under the pointer (or keyboard focus), shown large by `HoverZoom` — Arena-style inspection without clicking. */
   hoveredCardId: InstanceId | null;
   /** Whether `hoveredCardId` came from keyboard focus, so `HoverZoom` shows it without the hover delay. */
@@ -145,6 +147,9 @@ interface GameStore {
   confirmPendingRun(): void;
   cancelPendingRun(): void;
   selectCard(id: InstanceId | null): void;
+  togglePickToDiscard(id: InstanceId): void;
+  /** Discards every picked card at once, one engine response each, as a single commit. */
+  discardPicked(): void;
   /** `atOnce`: skip `HoverZoom`'s hover delay (keyboard focus). */
   setHoveredCard(id: InstanceId | null, atOnce?: boolean): void;
   setOpenPile(pile: DiscardPile | null): void;
@@ -372,6 +377,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   log: [],
   gameStartedAt: 0,
   selectedCardId: null,
+  discardPicks: [],
   hoveredCardId: null,
   hoverAtOnce: false,
   openPile: null,
@@ -411,6 +417,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log: [],
       gameStartedAt: Date.now(),
       selectedCardId: null,
+      discardPicks: [],
       hoveredCardId: null,
       openPile: null,
       glossary: { open: false, entryId: null, opens: 0 },
@@ -512,6 +519,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       gameState: restored,
       log: log.slice(0, logLengthAtSnapshot),
       selectedCardId: null,
+      discardPicks: [],
       hoveredCardId: null,
       runConfirm: null,
       phase: restored.winner !== null ? "gameover" : "playing",
@@ -542,6 +550,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       glossary: { open: false, entryId: null, opens: 0 },
       log: [],
       selectedCardId: null,
+      discardPicks: [],
       hoveredCardId: null,
       runConfirm: null,
       pendingAiSteps: [],
@@ -613,6 +622,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (runBeatClock?.id !== id) return;
     const released = releaseRunBeatTimer(runBeatClock.timer, Date.now());
     if (released !== runBeatClock.timer) setRunBeatClock(set, get, id, released);
+  },
+
+  togglePickToDiscard(id) {
+    const { gameState, humanSide, discardPicks: picks } = get();
+    if (!gameState) return;
+    const humanView = view(gameState, humanSide);
+    const prompt = humanView.pendingPrompt;
+    if (prompt?.kind !== "discard-to-hand-size" || !prompt.options.includes(id)) return;
+    set({ discardPicks: toggleDiscardPick(discardPicks(humanView, picks), id, prompt.max) });
+  },
+
+  discardPicked() {
+    const { gameState, humanSide, difficulty, discardPicks: picks } = get();
+    if (!gameState) return;
+    const humanView = view(gameState, humanSide);
+    const chosen = discardPicks(humanView, picks);
+    if (chosen.length === 0 || chosen.length !== humanView.pendingPrompt?.max) return;
+    let current = gameState;
+    const events: GameEvent[] = [];
+    for (const id of chosen) {
+      const result = apply(current, { type: "resolve-prompt", optionId: id });
+      if (result.error) return;
+      current = result.state;
+      events.push(...result.events);
+    }
+    commitHumanResult(set, get, { state: current, events }, { type: "resolve-prompt", optionId: chosen[chosen.length - 1]! }, humanSide, difficulty);
   },
 
   endTurn() {
@@ -745,6 +780,7 @@ function commitHumanResult(
     pendingSubroutineReveals: [],
     revealedSubroutineIndices: [],
     selectedCardId: null,
+      discardPicks: [],
     // The hovered card may just have left its zone (installed from the
     // hand, say), in which case its mouseleave never fires.
     hoveredCardId: null,
@@ -784,9 +820,32 @@ function applyHumanAction(
 ): void {
   const { gameState } = get();
   if (!gameState) return;
-  const result = apply(gameState, action);
+  let result = apply(gameState, action);
   if (result.error) return; // legalActions is authoritative; the UI should never have offered this
+  if (startsIcelessRun(gameState, result.state, humanSide)) {
+    const onward = apply(result.state, { type: "continue-movement" });
+    if (!onward.error) result = { state: onward.state, events: [...result.events, ...onward.events] };
+  }
   commitHumanResult(set, get, result, action, humanSide, difficulty);
+}
+
+/**
+ * Whether the human just started a run on a server with no ice. Its first
+ * stop is Movement, whose only choice is jacking out before the server, so
+ * the human's run goes straight on to approach it. The engine and the bots
+ * still stop there.
+ */
+export function startsIcelessRun(before: GameState, after: GameState, humanSide: Side): boolean {
+  const run = after.run;
+  return (
+    humanSide === "runner" &&
+    before.run === null &&
+    run !== null &&
+    run.phase === "movement" &&
+    after.corp.servers[run.attackedServer]?.ice.length === 0 &&
+    after.pendingPrompt === null &&
+    decidingSide(after) === "runner"
+  );
 }
 
 /** Reveals `pendingSubroutineReveals` one at a time, paced by SUBROUTINE_REVEAL_DELAY_MS, committing the already-fully-resolved `pendingEncounterCommit` once the queue empties. Mirrors `scheduleNextAiStep`. */

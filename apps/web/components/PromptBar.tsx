@@ -3,8 +3,8 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, Prompt, PlayerView } from "@netrunner/engine";
 import type { CSSProperties } from "react";
-import { cardPickerOptions, offTablePromptCardIds, promptCardIds } from "../lib/actionMatch";
-import { describeAction, describeEvent, mulliganPromptText, promptOptionLabels } from "../lib/labels";
+import { cardPickerOptions, discardPicks, offTablePromptCardIds, promptCardIds } from "../lib/actionMatch";
+import { describeAction, describeEvent, discardPromptText, mulliganPromptText, promptOptionLabels } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardPicker } from "./CardPicker";
 import { CardView } from "./CardView";
@@ -15,8 +15,6 @@ type PromptAction = Extract<Action, { type: "resolve-prompt" }>;
 function promptHeading(prompt: Prompt, sourceTitle: string | null): string {
   if (prompt.text) return prompt.text;
   switch (prompt.kind) {
-    case "discard-to-hand-size":
-      return "Choose a card to discard (over your maximum hand size).";
     case "effect-choice-subroutine":
       return sourceTitle ? `${sourceTitle}'s subroutine: choose one` : "Subroutine: choose one";
     default:
@@ -50,6 +48,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
   const prompt = view.pendingPrompt;
   if (!prompt || actions.length === 0) return null;
   if (prompt.kind === "mulligan") return <MulliganPanel view={view} actions={actions} />;
+  if (prompt.kind === "discard-to-hand-size") return <DiscardBar view={view} />;
 
   const sourceCard = prompt.source ? view.cards[prompt.source] : null;
   const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
@@ -101,6 +100,71 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
             {cardActions.map((action) => (
               <CardView key={action.optionId} card={view.cards[action.optionId as InstanceId]!} ariaLabel={nameOf(action)} onClick={() => choose(action)} />
             ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A discard to hand size (CR §5.5.4c) asks for every card it owes at once:
+ * clicking hand cards picks them (they rise, ringed), and nothing leaves the
+ * hand until the Discard button. The bar stays small, naming the picks, so it
+ * doesn't cover the piles beside the hand.
+ */
+function DiscardBar({ view }: { view: PlayerView }) {
+  const storedPicks = useGameStore((s) => s.discardPicks);
+  const owed = view.pendingPrompt!.max;
+  const picks = discardPicks(view, storedPicks);
+  const { heading, hint, button } = discardPromptText(owed, picks.length);
+  const ready = picks.length === owed;
+  const titles = picks.map((id) => {
+    const code = view.cards[id]?.code;
+    return code ? getCard(code as CardCode).title : "Card";
+  });
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+      <div className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold text-accent">{heading}</span>
+            <span className="text-[11px] text-[#9aa3b8]" aria-live="polite">
+              {hint}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={!ready}
+            className="focus-ring rounded bg-accent px-3 py-1 text-xs font-semibold text-ink hover:bg-accent/85 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[#9aa3b8] disabled:ring-1 disabled:ring-line"
+            onClick={() => {
+              const store = useGameStore.getState();
+              store.setHoveredCard(null);
+              store.discardPicked();
+            }}
+          >
+            {button}
+          </button>
+        </div>
+        {picks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {picks.map((id, i) => {
+              const title = titles[i]!;
+              const total = titles.filter((t) => t === title).length;
+              const nth = titles.slice(0, i + 1).filter((t) => t === title).length;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="focus-ring rounded-full border border-line bg-ink px-2 py-0.5 text-[11px] hover:border-accent"
+                  aria-label={total > 1 ? `Put back ${title} (${nth} of ${total})` : `Put back ${title}`}
+                  onClick={() => useGameStore.getState().togglePickToDiscard(id)}
+                >
+                  {title} <span aria-hidden>×</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

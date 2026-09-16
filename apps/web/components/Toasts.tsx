@@ -92,8 +92,9 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
     // own half keeps clear for the piles and turn controls — never over the
     // opponent's half, where the attacked server sits during a run. A run
     // scene puts its own panel exactly there, so toasts move aside for it
-    // (`toastPlacement`).
-    <div className={`pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}`}>
+    // (`toastPlacement`). A polite live region, so a screen reader reads out
+    // each toast as it arrives, after whatever it's saying.
+    <div role="log" aria-live="polite" aria-label="Opponent's actions" className={`pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}`}>
       <AnimatePresence>
         {/* Only the newest few (`toastPlacement`): a busy AI turn produces a
             burst of events, and an unbounded stack grows over the piles and

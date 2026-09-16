@@ -14,8 +14,10 @@ import {
   installMenuDetail,
   matchupLabel,
   mulliganPromptText,
+  discardPromptText,
   promptOptionLabels,
   installTrashes,
+  targetCaption,
   runnerCreditsLabel,
   seedNote,
   winReason,
@@ -98,6 +100,10 @@ describe("Trojan install labels", () => {
       "Install Tranquilizer on unrezzed ice (Remote 1)"
     );
   });
+
+  it("captions the host shown beside the card menu", () => {
+    expect(targetCaption(hostView(), HIDDEN, false)).toBe("Goes on unrezzed ice (HQ, 2nd from outside)");
+  });
 });
 
 describe("what an install trashes, for marking it on the table", () => {
@@ -118,6 +124,10 @@ describe("what an install trashes, for marking it on the table", () => {
     expect(installTrashes(view, { type: "click-install", cardId: OFFWORLD, destination: { serverId: REMOTE } })).toBe(NICO);
     expect(installTrashes(view, { type: "click-install", cardId: OFFWORLD, destination: { newRemote: true } })).toBeNull();
     expect(installTrashes(view, { type: "click-install", cardId: TITHE, destination: { serverId: REMOTE } })).toBeNull();
+  });
+
+  it("captions the card an install trashes", () => {
+    expect(targetCaption(view, NICO, true)).toBe("Trashes Nico Campaign (Remote 1)");
   });
 });
 
@@ -380,6 +390,19 @@ describe("mulligan labels", () => {
       detail: "Keep it, or take a mulligan: shuffle it into R&D and draw 5 new cards. You must keep the new hand.",
     });
     expect(mulliganPromptText("runner").detail).toContain("shuffle it into your stack");
+  });
+
+  it("counts a discard to hand size's picks toward what it owes", () => {
+    expect(discardPromptText(3, 1)).toEqual({
+      heading: "Discard 3 cards: you're over your maximum hand size.",
+      hint: "Click cards in your hand to pick them (1 of 3 picked).",
+      button: "Pick 2 more",
+    });
+    expect(discardPromptText(1, 1)).toEqual({
+      heading: "Discard 1 card: you're over your maximum hand size.",
+      hint: "Click a picked card to put it back.",
+      button: "Discard 1 card",
+    });
   });
 
   it("logs whether each player took a mulligan", () => {

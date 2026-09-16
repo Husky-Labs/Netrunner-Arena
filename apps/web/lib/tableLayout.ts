@@ -19,6 +19,23 @@ export const BOARD_CARD_MAX = 200;
 /** A selected hand card rises until its top is this far above its full height from the bottom edge; a hovered one also grows by `HAND_HOVER_SCALE` from its bottom (`HandFan`). */
 export const HAND_LIFT_GAP = 12;
 export const HAND_HOVER_SCALE = 1.04;
+/** The hand fan's outermost cards tilt this many degrees, less for a small hand (`handFanShape`). */
+export const HAND_MAX_ROTATE = 8;
+
+/**
+ * How far apart the hand fan's cards sit (`overlap`, left edge to left edge)
+ * and how far its outermost cards tilt. The fan spreads to at most 62% of a
+ * card apart, and bunches up until it fits `availableWidth`, counting the
+ * tilted cards' top corners, so a big hand never spills over your readout or
+ * the turn controls beside it.
+ */
+export function handFanShape(count: number, cardWidth: number, availableWidth: number): { overlap: number; maxRotate: number } {
+  const maxRotate = Math.min(HAND_MAX_ROTATE, count * 1.5);
+  if (count <= 1) return { overlap: 0, maxRotate };
+  const cornerSpill = cardWidth * CARD_ASPECT * Math.sin((maxRotate * Math.PI) / 180);
+  const fits = (availableWidth - cardWidth - 2 * cornerSpill) / (count - 1);
+  return { overlap: Math.max(0, Math.min(cardWidth * 0.62, fits)), maxRotate };
+}
 
 /** `ActionMenu` starts this far below the top edge (`page.tsx`'s `pt-10`) and stops this far above the highest a hand card rises. */
 const MENU_TOP = 40;

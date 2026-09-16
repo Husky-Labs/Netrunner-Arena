@@ -128,3 +128,20 @@ export function legalCardIds(actions: readonly Action[]): Set<InstanceId> {
   }
   return ids;
 }
+
+/**
+ * The hand cards picked so far toward a discard to hand size, still in the
+ * prompt's options, at most as many as it asks for. Empty for any other
+ * prompt.
+ */
+export function discardPicks(view: PlayerView, picks: readonly InstanceId[]): InstanceId[] {
+  const prompt = view.pendingPrompt;
+  if (!prompt || prompt.player !== view.viewer || prompt.kind !== "discard-to-hand-size") return [];
+  return picks.filter((id) => prompt.options.includes(id)).slice(0, prompt.max);
+}
+
+/** Picks or unpicks a card to discard. With as many picked as are owed, a new pick replaces the oldest. */
+export function toggleDiscardPick(picks: readonly InstanceId[], id: InstanceId, max: number): InstanceId[] {
+  if (picks.includes(id)) return picks.filter((picked) => picked !== id);
+  return [...picks, id].slice(-Math.max(1, max));
+}
