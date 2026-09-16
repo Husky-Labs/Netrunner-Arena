@@ -123,7 +123,7 @@ interface GameStore {
   highlightedCardIds: InstanceId[];
   /** Human-readable description of the most recently revealed AI step (e.g. "Rez Ice Wall") — what the opponent is currently doing, spelled out instead of left to the log. */
   currentStepLabel: string | null;
-  /** The most recent AI step that played, installed, rezzed, scored or used a card the human can see. */
+  /** The most recent AI step that played, installed, rezzed or used a card the human can see. */
   aiReveal: AiReveal | null;
   /** Which ice's subroutines are currently being revealed one at a time (spec §10.3: "resolution is animated one at a time with a short, skippable delay") — null the rest of the time. */
   resolvingIceId: InstanceId | null;
@@ -133,6 +133,8 @@ interface GameStore {
   revealedSubroutineIndices: number[];
   /** Run outcomes waiting to be shown by `RunResult`, oldest first; the head is on screen. While any are queued the AI's paced playback waits, so its next move never lands on top of a result the player hasn't seen. */
   runBeats: QueuedRunBeat[];
+  /** The score beat whose points have reached their readout (`landScoreBeat`); the readouts leave out the points of any other queued score (`scoresInFlight`). */
+  landedScoreBeatId: number | null;
 
   /** Starts a game. `identities` defaults to the last game's. */
   startGame(humanSide: Side, difficulty: Difficulty, seed: number, identities?: IdentityChoice): void;
@@ -166,6 +168,8 @@ interface GameStore {
   pauseRunBeat(id: number): void;
   /** Lets a paused beat carry on with the time it had left. */
   resumeRunBeat(id: number): void;
+  /** `ScoreMoment`'s points reach the Agenda tile: the readout counts them from now on. */
+  landScoreBeat(id: number): void;
   /** The persistent "End Turn" action: clicks can't be passed (CR §5.6.2b — every click must be spent), so this spends whatever clicks remain on the always-legal click-credit, identical to the player clicking it by hand that many times. The scoring window after the Corp's last click is closed by the engine's `pass` action instead. */
   endTurn(): void;
 
@@ -223,8 +227,8 @@ let aiRevealSeq = 0;
 
 let runBeatSeq = 0;
 
-/** AI actions worth a card reveal — each puts a specific card in front of the player. Installs only reveal when the card lands face up (a Runner install), since a face-down Corp install has nothing to show. */
-const REVEALED_ACTION_TYPES: ReadonlySet<Action["type"]> = new Set(["play", "click-install", "rez", "score", "use-ability"]);
+/** AI actions worth a card reveal — each puts a specific card in front of the player. Installs only reveal when the card lands face up (a Runner install), since a face-down Corp install has nothing to show. A score gets `ScoreMoment` instead. */
+const REVEALED_ACTION_TYPES: ReadonlySet<Action["type"]> = new Set(["play", "click-install", "rez", "use-ability"]);
 
 /** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. A step right after the run's camera moved waits for the move to finish instead, when that's longer. */
 const AI_STEP_DELAY_MS = 700;
@@ -396,6 +400,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   pendingSubroutineReveals: [],
   revealedSubroutineIndices: [],
   runBeats: [],
+  landedScoreBeatId: null,
 
   startGame(humanSide, difficulty, seed, identities = get().identities) {
     clearPlaybackTimer();
@@ -669,6 +674,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (runBeatClock?.id !== id) return;
     const released = releaseRunBeatTimer(runBeatClock.timer, Date.now());
     if (released !== runBeatClock.timer) setRunBeatClock(set, get, id, released);
+  },
+
+  landScoreBeat(id) {
+    set({ landedScoreBeatId: id });
   },
 
   togglePickToDiscard(id) {
@@ -959,7 +968,7 @@ function enqueueRunBeats(set: (partial: Partial<GameStore>) => void, get: () => 
   if (queued.length === 0) scheduleRunBeatAdvance(set, get);
 }
 
-/** Not skipped under prefers-reduced-motion, unlike the other pacing here: `RunResult` drops the motion, but the outcome is information the player needs time to read. A beat with no duration (the human's own accesses) gets no timer and waits to be dismissed. */
+/** Not skipped under prefers-reduced-motion, unlike the other pacing here: `RunResult` and `ScoreMoment` drop the motion, but the outcome is information the player needs time to read. A beat with no duration (the human's own accesses) gets no timer and waits to be dismissed. */
 function scheduleRunBeatAdvance(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
   clearRunBeatTimer();
   const head = get().runBeats[0];

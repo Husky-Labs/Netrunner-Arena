@@ -37,7 +37,7 @@ function offsetFromCenter(selector: string): Offset | null {
 function destinationSelector(card: AccessedCard, serverId: ServerId): string | null {
   switch (card.outcome.kind) {
     case "stolen":
-      return '[data-run-anchor="runner"]';
+      return '[data-score-anchor="runner"]';
     case "trashed":
       return '[data-server-id="archives"]';
     case "left":
@@ -346,7 +346,8 @@ function BeatStage({ view, placement }: { view: PlayerView; placement: "center" 
   return (
     <div className={STAGE_CLASS[placement]}>
       <AnimatePresence mode="wait">
-        {head && shown && (
+        {/* A score is `ScoreMoment`'s to show; it only shares the queue. */}
+        {head && shown && head.kind !== "score" && (
           <BeatFrame
             key={head.id}
             clickable={head.kind === "access"}

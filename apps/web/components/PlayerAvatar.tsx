@@ -17,6 +17,7 @@ import {
   tagsTip,
   type GlossaryId,
 } from "../lib/glossary";
+import { scoresInFlight } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
 import { useTip, type TipPlacement } from "./Tip";
@@ -69,6 +70,7 @@ function StatTile({
   learnMore,
   dim = false,
   alert = false,
+  scoreAnchor,
   children,
 }: {
   side: Side;
@@ -80,6 +82,8 @@ function StatTile({
   learnMore: GlossaryId;
   dim?: boolean;
   alert?: boolean;
+  /** Marks the Agenda tile, where `ScoreMoment` and `RunResult` send the points. */
+  scoreAnchor?: Side;
   children?: ReactNode;
 }) {
   const style = SIDE_STYLE[side];
@@ -90,6 +94,7 @@ function StatTile({
       <div
         {...anchor}
         tabIndex={0}
+        data-score-anchor={scoreAnchor}
         className={`focus-ring flex min-w-[calc(var(--readout-stat)*2.4)] flex-col items-center rounded-md border px-[calc(var(--readout-gap)*2)] py-[var(--readout-gap)] ${
           alert ? "border-corp-red bg-corp-red/[0.12] ring-1 ring-inset ring-corp-red" : style.tile
         } ${dim ? "opacity-50" : ""}`}
@@ -212,8 +217,9 @@ function ScoreLine({ view, side, ids, placement }: { view: PlayerView; side: Sid
  * the credit count rather than the action: Playwright's strict `getByRole`
  * would otherwise find two "Gain 1 [credit]" buttons.
  *
- * The Runner's portrait carries `data-run-anchor="runner"`, where `RunResult`
- * sends stolen agendas.
+ * The Agenda tile carries `data-score-anchor`, where `RunResult` sends stolen
+ * agendas and `ScoreMoment` sends the points. Points still on their way
+ * there (`scoresInFlight`) aren't counted yet, nor their agendas listed.
  */
 export function PlayerAvatar({
   view,
@@ -237,6 +243,10 @@ export function PlayerAvatar({
   const title = def ? (colon >= 0 ? def.title.slice(0, colon) : def.title) : "";
   const subtitle = def && colon >= 0 ? def.title.slice(colon + 2) : "";
   const clicksMax = Math.max(BASE_CLICKS[side], player.clicks);
+  const runBeats = useGameStore((s) => s.runBeats);
+  const landedScoreBeatId = useGameStore((s) => s.landedScoreBeatId);
+  const inFlight = scoresInFlight(runBeats, side, landedScoreBeatId);
+  const agendaPoints = Math.max(0, player.agendaPoints - inFlight.points);
   // Credits only this run can spend (Overclock's): shown beside the pool, never counted in it.
   const runCredits = side === "runner" ? (view.run?.runCredits ?? 0) : 0;
   const tipPlacement: TipPlacement = placement === "top" ? "bottom" : "top";
@@ -275,11 +285,12 @@ export function PlayerAvatar({
     <StatTile
       side={side}
       label="Agenda"
-      value={`${player.agendaPoints}/${AGENDA_POINTS_TO_WIN}`}
+      value={`${agendaPoints}/${AGENDA_POINTS_TO_WIN}`}
       tip={agendaTip(view, side)}
       tipPlacement={tipPlacement}
       learnMore="agenda-points"
-      dim={player.agendaPoints === 0}
+      dim={agendaPoints === 0}
+      scoreAnchor={side}
     />
   );
   const memory = view.runner.memoryUnits.available - view.runner.memoryUnits.used;
@@ -291,7 +302,6 @@ export function PlayerAvatar({
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
         <div
           className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]"
-          data-run-anchor={side === "runner" ? "runner" : undefined}
           onMouseEnter={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
           onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
         >
@@ -375,7 +385,7 @@ export function PlayerAvatar({
             </>
           )}
         </div>
-        <ScoreLine view={view} side={side} ids={player.scoreArea} placement={placement} />
+        <ScoreLine view={view} side={side} ids={player.scoreArea.filter((id) => !inFlight.cardIds.includes(id))} placement={placement} />
       </div>
       {/* Rendered here, not beside the badge: React bubbles a tip's pointer events to where it's rendered, and the portrait's hover shows the identity large. */}
       {creditsTipped.tip}

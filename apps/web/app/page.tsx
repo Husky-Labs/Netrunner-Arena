@@ -24,6 +24,7 @@ import { PileViewer } from "../components/PileViewer";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PromptBar } from "../components/PromptBar";
 import { RunResult } from "../components/RunResult";
+import { ScoreMoment } from "../components/ScoreMoment";
 import { RunScene } from "../components/RunScene";
 import { useRunZoom } from "../lib/useRunZoom";
 import { TableMenu } from "../components/TableMenu";
@@ -331,6 +332,7 @@ export default function Page() {
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
       <RunResult view={humanView} />
+      <ScoreMoment />
       {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
       <HoverZoom view={humanView} place={menuOpen ? "left" : "center"} hiddenCardId={menuOpen ? selectedCardId : null} />
 
