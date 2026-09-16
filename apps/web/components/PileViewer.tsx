@@ -124,7 +124,7 @@ export function PileViewer({ view, pile, zoomEdge }: { view: PlayerView; pile: D
         )}
       </CardGridOverlay>
       <div className="pointer-events-none fixed inset-0 z-[76]">
-        <HoverZoom view={view} edge={zoomEdge} />
+        <HoverZoom view={view} place={zoomEdge} />
       </div>
     </>
   );

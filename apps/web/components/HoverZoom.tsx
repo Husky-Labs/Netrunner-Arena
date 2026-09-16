@@ -7,17 +7,35 @@ import { useEffect } from "react";
 import { cardKey } from "../lib/cardKey";
 import { breakerStrength } from "../lib/labels";
 import { useGameStore } from "../lib/store";
+import { useElementSize } from "../lib/useElementSize";
 import { CardKeyPanel } from "./CardKeyPanel";
 import { CardView } from "./CardView";
 
+/** Where on the screen the zoom shows. */
+export type Place = "center" | "left" | "right";
+
+const ANCHOR: Record<Place, string> = {
+  center: "left-1/2 -translate-x-1/2",
+  left: "left-3",
+  right: "right-3",
+};
+
+/** How far above the middle of the window the centered card sits, when it fits. */
+const RAISE = 150;
+/** The gap it keeps from the top of the window when it doesn't. */
+const GUTTER = 12;
+
 /**
  * Arena-style card inspection: whatever face-up card is under the pointer
- * (or has keyboard focus) shows large and upright at one edge of the screen,
- * with its key (`CardKeyPanel`) on the side toward the table. It matters most
- * for sideways ice and the smaller board cards, which are hard to read in
- * place. Purely visual (`pointer-events-none`): acting on a card is still a
- * click, through `ActionMenu`. `edge` is the side of the screen it shows on.
- * `hiddenCardId` is a card
+ * (or has keyboard focus) shows large and upright, with its key
+ * (`CardKeyPanel`) beside it. It matters most for sideways ice and the
+ * smaller board cards, which are hard to read in place. Purely visual
+ * (`pointer-events-none`): acting on a card is still a click, through
+ * `ActionMenu`. `place` is where on the screen it shows: "center" over the
+ * table, where the eye already is, sitting above the middle so it leaves the
+ * hand and the midline clear; or pinned to the "left"/"right" edge for
+ * overlays that fill the middle themselves (`PileViewer`), with the key on
+ * the side toward the table. `hiddenCardId` is a card
  * already shown large elsewhere (the one whose menu is open), so it isn't
  * shown twice. The key can be turned off (`showCardKey`: the ⚙ menu, or K),
  * which leaves the card on its own.
@@ -25,7 +43,7 @@ import { CardView } from "./CardView";
  * While a card is shown, ? opens the glossary at its type, unless something
  * focused has already used the key (a tip's own ?) or it's typed into a field.
  */
-export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerView; edge: "left" | "right"; hiddenCardId?: InstanceId | null }) {
+export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerView; place: Place; hiddenCardId?: InstanceId | null }) {
   const hoveredCardId = useGameStore((s) => s.hoveredCardId);
   const showCardKey = useGameStore((s) => s.showCardKey);
   const reduceMotion = useReducedMotion();
@@ -33,7 +51,15 @@ export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerVie
   const shown = card && card.code !== null ? card : null;
   const key = shown ? cardKey(getCard(shown.code as CardCode), breakerStrength(view, shown.id)) : null;
   const typeEntryId = key?.typeEntryId ?? null;
-  const slide = edge === "left" ? -12 : 12;
+  const slide = place === "center" ? 0 : place === "left" ? -12 : 12;
+
+  // Raising the card means it could run off the top, since a wordy card's key
+  // is taller than the card itself, so the shift is clamped by what's on
+  // screen. Measured rather than reckoned from the card's width: the key sets
+  // the height whenever it's the taller of the two, and the last measurement
+  // stands while the card fades out, so it doesn't jump as it goes.
+  const [zoomRef, zoom] = useElementSize<HTMLDivElement>();
+  const top = place === "center" ? `max(${zoom.height / 2 + GUTTER}px, calc(50% - ${RAISE}px))` : undefined;
 
   useEffect(() => {
     if (!typeEntryId) return;
@@ -50,16 +76,17 @@ export function HoverZoom({ view, edge, hiddenCardId = null }: { view: PlayerVie
   }, [typeEntryId]);
 
   return (
-    <div className={`pointer-events-none fixed top-1/2 z-[45] -translate-y-1/2 ${edge === "left" ? "left-3" : "right-3"}`}>
+    <div className={`pointer-events-none fixed top-1/2 z-[45] -translate-y-1/2 ${ANCHOR[place]}`} style={{ top }}>
       <AnimatePresence>
         {shown && key && (
           <motion.div
             key="zoom"
-            initial={{ opacity: 0, x: reduceMotion ? 0 : slide }}
-            animate={{ opacity: 1, x: 0 }}
+            ref={zoomRef}
+            initial={{ opacity: 0, x: reduceMotion ? 0 : slide, scale: reduceMotion || place !== "center" ? 1 : 0.97 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.12 }}
-            className={`flex items-center gap-2 ${edge === "left" ? "flex-row" : "flex-row-reverse"}`}
+            className={`flex items-center gap-2 ${place === "right" ? "flex-row-reverse" : "flex-row"}`}
           >
             <div className="flex-shrink-0 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
               <CardView key={shown.id} card={shown} size="zoom" zoomable={false} />

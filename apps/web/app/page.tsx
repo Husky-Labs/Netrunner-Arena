@@ -298,7 +298,8 @@ export default function Page() {
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
       <RunResult view={humanView} />
-      <HoverZoom view={humanView} edge="left" hiddenCardId={menuOpen ? selectedCardId : null} />
+      {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
+      <HoverZoom view={humanView} place={menuOpen ? "left" : "center"} hiddenCardId={menuOpen ? selectedCardId : null} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <GlossaryDrawer open={glossary.open} entryId={glossary.entryId} openId={glossary.opens} onClose={closeGlossary} />
