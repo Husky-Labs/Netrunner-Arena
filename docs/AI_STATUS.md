@@ -8,7 +8,7 @@
 - No cheating: `test/noCheat.test.ts` changes the other side's hidden zones and checks the chosen action stays the same. One case covers the Corp's search: it also changes the game's RNG and checks the search's answer.
 - The Corp's search never plays on the real `GameState`. It plays on a belief state built from `view(state, "corp")`, with the Runner's grip, stack and set-aside cards replaced by a stand-in and a fixed RNG.
 - Speed: over 100 Normal games a Corp decision takes 0.86 ms on average, 5.3 ms at p99 and 11.7 ms at most (spec §9.1 targets under 300 ms). Each decision has a 2-second cap, falling back to the best action scored so far, and the bot's RNG is seeded separately from the game's.
-- Easy Corp is the Normal Corp without the search or rezzing ice on approach, and on 40% of its action-phase decisions it takes the next-best action (`EASY_CORP_MISTAKE_RATE`). Easy Runner uses a simpler evaluator (`evaluateSimple`: agenda points and credits). Hard differs from Normal only by dropping the Corp's unprotected-agenda gate, which with the search makes no measurable difference.
+- Easy Corp is the Normal Corp without the search or rezzing ice on approach, and on 40% of its action-phase decisions it takes the next-best action (`EASY_CORP_MISTAKE_RATE`). Easy Runner uses a simpler evaluator (`evaluateSimple`: agenda points, credits, and grip cards up to `EASY_RUNNER_GRIP_WANTED` = 2). Hard differs from Normal only by dropping the Corp's unprotected-agenda gate, which with the search makes no measurable difference.
 
 ## Baseline
 
@@ -30,7 +30,7 @@ Game `i` of a sim uses seed `seed + i`, so `--seed 2` shares 199 of its 200 game
 
 Spec §13's M6 exit test asks, over 500 games, for games under 40 turns and neither side above ~70% at Normal. `pnpm sim --games 500 --seed 1` gives 25.9 turns, Corp 41.4% / Runner 58.6%, 0 crashes and 0 illegal actions, in 68 s: met.
 
-Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 37.0% (seed 1) and 42.0% (seed 1001), 20–24 turns; vs Normal Runner, 17.0% and 24.0% (after issue #49). `test/easyCorp.test.ts` checks it has ice installed after its third turn in at least 18 of 20 games. Hard vs Hard (50 games, seed 1): Corp 50.0%, 23.8 turns.
+Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 31.0% (seed 1) and 38.0% (seed 1001), 16.6–17.1 turns (after issue #61); vs Normal Runner, 17.0% and 24.0% (after issue #49). `test/easyCorp.test.ts` checks it has ice installed after its third turn in at least 18 of 20 games. Hard vs Hard (50 games, seed 1): Corp 50.0%, 23.8 turns.
 
 Until issue #54 the sim played 40-card round-robin fills of the card pool. The numbers under "Already tried and measured" and "Where the Corp loses" come from those decks, so compare them with each other, not with the baseline above.
 
@@ -40,12 +40,13 @@ Until issue #54 the sim played 40-card round-robin fills of the card pool. The n
 
 **Runner** (`policy/runner.ts`):
 
-- Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`).
+- Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`), unless that damage is 0.
+- With an empty grip and cards in its stack, it draws before it runs: a trap on access flatlines it too.
 - Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
 - Never installs a unique card while a copy is installed (`activeUniqueCopy`); it would only trash the first.
 - `runValue` scores starting a run: the agendas a breach would likely find (judged from the Runner's view) times the chance of getting past the ice, less a cost for bouncing. A server already run this turn is discounted. The chance is 0 past rezzed ice that surely ends the run: no installed breaker fits, it can't be broken with clicks, and a subroutine ends the run outright or on a condition the Runner meets (Whitespace at 6 credits or less). A run's payoff lies beyond 1-ply; without this term the Runner never ran.
 - `midRunBonus` during a run: keeping the run alive is worth most of what it's after, a strength boost counts only while a fitting breaker is still too weak, and breaks prefer subroutines that end the run (`brokenSubroutineWeight`).
-- Playing an economy event (Sure Gamble, Creative Commission) isn't charged the grip card it uses (`economyPlayBonus`, Normal and Hard). Otherwise a card's worth of grip outweighed the credits and the bot clicked for one credit while broke.
+- Playing an economy event (Sure Gamble, Creative Commission) isn't charged the grip card it uses (`economyPlayBonus`; on Easy only from a grip of `EASY_RUNNER_GRIP_WANTED` cards or fewer, the ones its evaluator counts). Otherwise a card's worth of grip outweighed the credits and the bot clicked for one credit while broke.
 - Discards to hand size keep an icebreaker for a kind of ice the rig can't break, then economy, and discard anything else first (`keepPriority`).
 - Installing a program that doesn't fit: tries each way of trashing programs to make room and trashes the one the evaluator minds least (`completeInstall`). Such an install is scored as finished that way.
 
@@ -80,6 +81,7 @@ Don't retry these blind. Sims are 200 games, Normal vs Normal, unless noted.
 
 - **Issue #48** (Easy Corp clicked for credits every turn: `evaluateSimple` sees no value in ice): Easy vs Easy Corp 0% → 66% (50 games, seed 1) with the full evaluator alone, 46% vs a Normal Runner. The share of next-best picks barely matters against a Normal Runner (100 games, seed 1001): 0.25 → 31%, 0.4 → 26%, 0.6 → 32%; the search is what separates Normal (61% on that seed).
 - **Issue #49** (Runner drawing past hand size), 120 games on standard decks (seed 1), per game: before, 23.3 draws, 20.9 of them at or over hand size, and 22.5 cards discarded to hand size (7.5 economy, 3.4 icebreakers). The grip cap alone: 3.9 draws, 0.04 discards; Corp 74.2% → 62.5% (starter decks, 100 games: seed 1 51% → 39%, seed 1001 61% → 60%). It still took a credit over a playable economy event while at 3 credits or less 2.0 times a game; `economyPlayBonus` brought that to 0.5 (0 on starter decks), Corp 63.3% / 41% / 50%. Also measured and dropped: grip cards past the third worth 1 instead of 5 (Corp 61.7% / 51% / 57%, twice the installs); a bonus per credit up to 4–6 (Corp 44–50% on seed 1); banning click-credit and click-draw while an economy event is playable at 3 credits or less (no gain). About half of Runner turns still start at 2 credits or less.
+- **Issue #61** (Easy Runner never drew with an empty grip, and the run gate blocked every run at 0 cards), Easy vs Easy, starter decks, 100 games: Runner turns starting with an empty grip 463 → 10 (seed 1) and 521 → 10 (seed 1001), with a draw in 8 → 10 and 10 → 10 of them. Corp 37% → 31% and 42% → 38%, 20.3 → 16.6 and 23.7 → 17.1 turns. Grip value alone (with 0 damage allowed through the gate) left 13 such turns, 4 without a draw: the Runner ran an unrezzed remote first and was flatlined on access, hence the draw-first gate. Easy Corp vs Normal Runner and Normal vs Normal (50 games, seed 1) are unchanged.
 - **Issue #40** (Corp clicking for credits over better plays), starter decks, seed 1, 100-game traces: clicks for credits 16.1 → 9.3 a game, clicks to draw 0 → 1.9, asset rezzes 0 → 1.1, advancement on assets 9.0 → 1.4, ice installed with nothing to rez it 1.8 → 1.3; clicks for credits while Predictive Planogram or Hedge Fund could be played went to 0. Over 200 games, Corp 41.0% → 54.0% on seed 1 (30.9 → 28.3 turns), 38.0% → 64.5% on seed 1001, and 67.5% → 73.0% on standard decks (34.8 → 31.4 turns). Hard vs Hard (50 games): 46% → 60%.
 
 ## Where the Corp loses

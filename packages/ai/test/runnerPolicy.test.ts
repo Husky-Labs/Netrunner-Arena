@@ -2,7 +2,7 @@ import { asCardCode, getCard } from "@netrunner/data";
 import { allocateInstanceId, apply, legalActions, maxHandSize, moveCard, newCardInstance, seedRng, view, type GameState, type InstanceId } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { chooseGameAction } from "../src/index.js";
-import { evaluate } from "../src/eval.js";
+import { EASY_RUNNER_GRIP_WANTED, evaluate, evaluateSimple } from "../src/eval.js";
 import { runValue } from "../src/policy/runner.js";
 import { baselineGame, decidingSide } from "./helpers/testGame.js";
 
@@ -92,6 +92,15 @@ describe("Runner policy: running into ice it can't get past (issue #49)", () => 
     const choice = chooseGameAction(state, "runner", legalActions(state, "runner"), "normal", seedRng(5));
     expect(choice.action).toEqual({ type: "play", cardId: placed.cardId });
   });
+
+  it("Easy plays Creative Commission from a grip it values every card of when broke (issue #61)", () => {
+    const placed = putInGrip(nothingWorthRunning(), "30020");
+    const grip = [placed.state.runner.grip[0]!, placed.cardId];
+    expect(grip).toHaveLength(EASY_RUNNER_GRIP_WANTED);
+    const state: GameState = { ...placed.state, runner: { ...placed.state.runner, credits: 2, grip } };
+    const choice = chooseGameAction(state, "runner", legalActions(state, "runner"), "easy", seedRng(5));
+    expect(choice.action).toEqual({ type: "play", cardId: placed.cardId });
+  });
 });
 
 describe("Runner policy: hand size (issue #49)", () => {
@@ -126,6 +135,39 @@ describe("Runner policy: hand size (issue #49)", () => {
       const choice = chooseGameAction(discarding, "runner", legalActions(discarding, "runner"), "hard", seedRng(seed));
       expect(choice.action).toEqual({ type: "resolve-prompt", optionId: grip.ids[5] });
     }
+  });
+});
+
+describe("Runner policy: an empty grip (issue #61)", () => {
+  /** An open table with nothing in the Runner's grip. */
+  function emptyGrip(): GameState {
+    const state = openTableRunnerTurn();
+    return { ...state, runner: { ...state.runner, grip: [] } };
+  }
+
+  it("draws before it runs or takes a credit, on every difficulty", () => {
+    const state = emptyGrip();
+    for (const difficulty of ["easy", "normal", "hard"] as const) {
+      for (let seed = 1; seed <= 5; seed++) {
+        const choice = chooseGameAction(state, "runner", legalActions(state, "runner"), difficulty, seedRng(seed));
+        expect(choice.action.type).toBe("click-draw");
+      }
+    }
+  });
+
+  it("runs a server with no known damage once there's nothing left to draw", () => {
+    const state = emptyGrip();
+    const noStack: GameState = { ...state, runner: { ...state.runner, stack: [] } };
+    const choice = chooseGameAction(noStack, "runner", legalActions(noStack, "runner"), "easy", seedRng(5));
+    expect(choice.action.type).toBe("run");
+  });
+
+  it("Easy values its first few grip cards and no more", () => {
+    const state = emptyGrip();
+    const score = (count: number) => evaluateSimple(view({ ...state, runner: { ...state.runner, grip: state.runner.stack.slice(0, count) } }, "runner"), "runner");
+    expect(score(1)).toBeGreaterThan(score(0));
+    expect(score(EASY_RUNNER_GRIP_WANTED)).toBeGreaterThan(score(EASY_RUNNER_GRIP_WANTED - 1));
+    expect(score(EASY_RUNNER_GRIP_WANTED + 1)).toBe(score(EASY_RUNNER_GRIP_WANTED));
   });
 });
 
