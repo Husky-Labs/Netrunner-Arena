@@ -191,7 +191,7 @@ describe("runs on a server with no ice", () => {
 
     store().requestAction({ type: "run", serverId: server });
     expect(store().gameState!.run?.phase).not.toBe("movement");
-    // The server may hold nothing to access (an empty Archives), so check for the breach rather than an access.
-    expect(store().log.some((entry) => entry.event.kind === "breach-begins")).toBe(true);
+    // Breaching, not accessing: what's there to access depends on how the bot Corp's opening went at this seed.
+    expect(store().log.some((entry) => entry.event.kind === "breach-begins" && entry.event.serverId === server)).toBe(true);
   });
 });
