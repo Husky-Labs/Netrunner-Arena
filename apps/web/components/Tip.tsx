@@ -5,6 +5,9 @@ import { createPortal } from "react-dom";
 import type { ControlTip } from "../lib/controlTips";
 import type { GlossaryId } from "../lib/glossary";
 import { useGameStore } from "../lib/store";
+import { placeTip, type TipPlacement } from "../lib/tipPlacement";
+
+export type { TipPlacement };
 
 /** Hover this long before a tip opens, so it stays out of the way of fast play. Keyboard focus opens it at once. */
 const OPEN_DELAY_MS = 400;
@@ -12,14 +15,10 @@ const OPEN_DELAY_MS = 400;
 const REOPEN_WINDOW_MS = 300;
 /** Leaving the element closes the tip after this long, so the pointer can cross onto the tip. */
 const CLOSE_GRACE_MS = 120;
-const GAP_PX = 6;
-const EDGE_PX = 8;
 
 /** One tip is open at a time; opening another closes this one. */
 let closeOpenTip: (() => void) | null = null;
 let lastClosedAt = 0;
-
-export type TipPlacement = "top" | "bottom" | "left" | "right";
 
 export interface TipAnchorProps {
   ref: (element: HTMLElement | null) => void;
@@ -32,16 +31,15 @@ export interface TipAnchorProps {
   "aria-describedby": string;
 }
 
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(min, value), max);
-
 /**
  * A tooltip for one element: spread `anchor` onto it and render `tip`
  * anywhere outside it (it portals to the body, but React still bubbles its
  * events up to where it's rendered). It opens after a short hover or on
  * keyboard focus, on the `placement` side of the element (flipping if there's
- * no room), and closes on leave, blur, a press or Escape. The text is always
- * in the DOM, hidden while closed, so `aria-describedby` reads it to screen
- * readers without changing the element's name. Touch doesn't open it.
+ * no room, and keeping clear of a card shown large: `placeTip`), and closes
+ * on leave, blur, a press or Escape. The text is always in the DOM, hidden
+ * while closed, so `aria-describedby` reads it to screen readers without
+ * changing the element's name. Touch doesn't open it.
  *
  * With `learnMore`, ? opens the glossary at that entry while the tip is open
  * or its element has focus. An `interactive` tip can be hovered, and ends in
@@ -61,6 +59,7 @@ export function useTip(
   const [open, setOpen] = useState(false);
   const [openedBy, setOpenedBy] = useState<"pointer" | "focus">("pointer");
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const hoveredCardId = useGameStore((s) => s.hoveredCardId);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -129,33 +128,22 @@ export function useTip(
     };
   }, [open, close, learnMore, openGlossary]);
 
-  // Measure once it's rendered (invisibly), then place it beside the element, inside the window.
+  // Measure once it's rendered (invisibly), then place it beside the element,
+  // inside the window and clear of the card shown large, if any. Placed again
+  // when that card changes, since the zoom can open after the tip.
   useLayoutEffect(() => {
     if (!open || !anchorRef.current || !tipRef.current) return;
-    const a = anchorRef.current.getBoundingClientRect();
-    const t = tipRef.current.getBoundingClientRect();
-    let left: number;
-    let top: number;
-    if (placement === "top" || placement === "bottom") {
-      const above = a.top - GAP_PX - t.height;
-      const below = a.bottom + GAP_PX;
-      const fitsAbove = above >= EDGE_PX;
-      const fitsBelow = below + t.height <= window.innerHeight - EDGE_PX;
-      top = placement === "top" ? (fitsAbove || !fitsBelow ? above : below) : fitsBelow || !fitsAbove ? below : above;
-      left = a.left + a.width / 2 - t.width / 2;
-    } else {
-      const before = a.left - GAP_PX - t.width;
-      const after = a.right + GAP_PX;
-      const fitsBefore = before >= EDGE_PX;
-      const fitsAfter = after + t.width <= window.innerWidth - EDGE_PX;
-      left = placement === "left" ? (fitsBefore || !fitsAfter ? before : after) : fitsAfter || !fitsBefore ? after : before;
-      top = a.top + a.height / 2 - t.height / 2;
-    }
-    setPosition({
-      left: clamp(left, EDGE_PX, window.innerWidth - EDGE_PX - t.width),
-      top: clamp(top, EDGE_PX, window.innerHeight - EDGE_PX - t.height),
-    });
-  }, [open, openedBy, placement, text]);
+    const zoom = hoveredCardId ? document.querySelector(`[data-hover-zoom="${CSS.escape(hoveredCardId)}"]`) : null;
+    setPosition(
+      placeTip(
+        anchorRef.current.getBoundingClientRect(),
+        tipRef.current.getBoundingClientRect(),
+        { width: window.innerWidth, height: window.innerHeight },
+        placement,
+        zoom?.getBoundingClientRect() ?? null
+      )
+    );
+  }, [open, openedBy, placement, text, hoveredCardId]);
 
   const anchor: TipAnchorProps = {
     ref: (element) => {
