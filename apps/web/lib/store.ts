@@ -647,6 +647,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
       viewAfter: humanView,
       humanSide,
       attackedServer: prev?.run?.attackedServer ?? step.state.run?.attackedServer ?? null,
+      promptSource: step.state.pendingPrompt?.source ?? null,
     })
   );
 }
@@ -734,6 +735,7 @@ function commitHumanResult(
       viewAfter: view(result.state, humanSide),
       humanSide,
       attackedServer: gameState.run?.attackedServer ?? result.state.run?.attackedServer ?? null,
+      promptSource: result.state.pendingPrompt?.source ?? null,
     })
   );
 

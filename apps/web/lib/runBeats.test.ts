@@ -64,6 +64,7 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith(),
       humanSide: "runner",
       attackedServer: null,
+      promptSource: null,
     });
     expect(beats).toEqual([
       { kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] },
@@ -78,18 +79,26 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith(),
       humanSide: "corp",
       attackedServer: null,
+      promptSource: null,
     });
     expect(beats[0]).toMatchObject({ byHuman: false, cards: [{ cardId: A, outcome: { kind: "stolen", agendaPoints: 2 } }] });
     expect(beats[1]).toMatchObject({ kind: "result", byHuman: false, stoleAgenda: true });
   });
 
-  it("leaves out the card the human is deciding whether to trash, which AccessPanel shows", () => {
+  // #113: accessing a card in R&D or HQ, the Runner's own view names the
+  // prompt's card by its slot (`rd-0`), so only the state's own source id
+  // matches the beat and keeps the card out of the result while AccessPanel
+  // is asking about it.
+  it("leaves out the card the human is deciding whether to trash, matched by the state's id and not the view's slot", () => {
     const beats = runBeatsFromEvents({
       events: [...runOnRd, { kind: "accessed", cardId: A, code: "30075" }, { kind: "accessed", cardId: B, code: "30055" }],
       action: runAction,
-      viewAfter: viewWith({ pendingPrompt: { player: "runner", kind: "access-trash-decision", options: [], min: 1, max: 1, source: B } }),
+      viewAfter: viewWith({
+        pendingPrompt: { player: "runner", kind: "access-trash-decision", options: [], min: 1, max: 1, source: "rd-0" as InstanceId },
+      }),
       humanSide: "runner",
       attackedServer: null,
+      promptSource: B,
     });
     expect(beats).toEqual([{ kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: A, code: "30075", outcome: { kind: "left" } }] }]);
   });
@@ -101,6 +110,7 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith({ pendingPrompt: { player: "runner", kind: "access-trash-decision", options: [], min: 1, max: 1, source: B } }),
       humanSide: "corp",
       attackedServer: null,
+      promptSource: B,
     });
     expect(beats).toEqual([{ kind: "access", serverId: "rd", byHuman: false, cards: [{ cardId: B, code: "30055", outcome: { kind: "deciding" } }] }]);
   });
@@ -112,6 +122,7 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith({ cards: { [B]: { code: "30055" as CardCode } } as unknown as PlayerView["cards"] }),
       humanSide: "runner",
       attackedServer: RD,
+      promptSource: null,
     });
     expect(beats[0]).toEqual({ kind: "access", serverId: "rd", byHuman: true, cards: [{ cardId: B, code: "30055", outcome: { kind: "trashed" } }] });
     expect(beats[1]).toMatchObject({ kind: "result", outcome: "successful" });
@@ -128,6 +139,7 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith(),
       humanSide: "runner",
       attackedServer: "archives" as ServerId,
+      promptSource: null,
     });
     expect(beats).toEqual([
       { kind: "result", serverId: "archives", byHuman: true, outcome: "failed", accessCount: 0, stoleAgenda: false, endedBy: ICE },
@@ -141,6 +153,7 @@ describe("runBeatsFromEvents", () => {
       viewAfter: viewWith(),
       humanSide: "runner",
       attackedServer: RD,
+      promptSource: null,
     });
     expect(beats).toEqual([
       { kind: "result", serverId: "rd", byHuman: true, outcome: "jacked-out", accessCount: 0, stoleAgenda: false, endedBy: null },
@@ -149,7 +162,9 @@ describe("runBeatsFromEvents", () => {
 
   it("produces nothing for events outside a run", () => {
     const events: GameEvent[] = [{ kind: "click-credit", side: "runner" }, { kind: "trashed", side: "corp", cardId: A, by: "runner" }];
-    expect(runBeatsFromEvents({ events, action: null, viewAfter: viewWith(), humanSide: "runner", attackedServer: null })).toEqual([]);
+    expect(
+      runBeatsFromEvents({ events, action: null, viewAfter: viewWith(), humanSide: "runner", attackedServer: null, promptSource: null })
+    ).toEqual([]);
   });
 });
 
