@@ -1,5 +1,6 @@
 import { apply, serialize, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadSavedGame, type SaveStorage } from "./savedGame";
 import { canRewind, startsIcelessRun, useGameStore } from "./store";
 
 const store = () => useGameStore.getState();
@@ -151,6 +152,66 @@ describe("rewindToTurnStart", () => {
     expect(store().phase).toBe("playing");
     expect(store().gameState!.turn.activePlayer).toBe("runner");
     expect(store().legalHumanActions().length).toBeGreaterThan(0);
+  });
+});
+
+describe("saved game", () => {
+  let storage: SaveStorage;
+  beforeEach(() => {
+    const values = new Map<string, string>();
+    storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value), removeItem: (key) => void values.delete(key) };
+    vi.stubGlobal("window", { localStorage: storage });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("resumes a game left mid-turn exactly where it was", () => {
+    startGame("runner", 4004);
+    store().requestAction({ type: "click-credit" });
+    const before = { state: snapshot(), log: store().log, turnStart: store().turnStartSnapshot };
+
+    const saved = loadSavedGame(storage)!;
+    expect(saved).toMatchObject({ humanSide: "runner", difficulty: "easy", seed: 4004, turnNumber: store().gameState!.turn.turnNumber });
+    store().goHome();
+    expect(loadSavedGame(storage)).toBeNull();
+
+    expect(store().resumeGame(saved)).toBe(true);
+    expect(store().phase).toBe("playing");
+    expect(snapshot()).toBe(before.state);
+    expect(store().log).toEqual(before.log);
+    expect(store().turnStartSnapshot).toBe(before.turnStart);
+  });
+
+  it("plays the AI's reply the same way after resuming during it", () => {
+    startGame("corp", 8008);
+    endHumanTurn();
+    store().skipAiPlayback();
+    const uninterrupted = snapshot();
+
+    startGame("corp", 8008);
+    endHumanTurn();
+    vi.advanceTimersByTime(700);
+    const saved = loadSavedGame(storage)!;
+    store().goHome();
+    store().resumeGame(saved);
+    store().skipAiPlayback();
+
+    expect(snapshot()).toBe(uninterrupted);
+  });
+
+  it("is thrown away once the game is over", () => {
+    playRunnerToGameOver(2901);
+    expect(store().phase).toBe("gameover");
+    expect(loadSavedGame(storage)).toBeNull();
+  });
+
+  it("won't resume a save the engine can't read", () => {
+    startGame("runner", 4004);
+    const saved = loadSavedGame(storage)!;
+    store().goHome();
+    expect(store().resumeGame({ ...saved, state: JSON.stringify({ version: -1 }) })).toBe(false);
+    expect(store().phase).toBe("home");
   });
 });
 

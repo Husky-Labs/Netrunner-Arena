@@ -17,7 +17,6 @@ import {
   type GameState,
   type InstanceId,
   type PlayerView,
-  type RngState,
   type ServerId,
   type Side,
 } from "@netrunner/engine";
@@ -28,6 +27,7 @@ import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
 import type { GlossaryId } from "./glossary";
 import type { DiscardPile } from "./piles";
 import { loadShowCardKey, saveShowCardKey } from "./preferences";
+import { clearSavedGame, SAVE_VERSION, saveGame, saveGameSetup, type BotRngs, type SavedGame } from "./savedGame";
 import {
   holdRunBeatTimer,
   releaseRunBeatTimer,
@@ -47,11 +47,6 @@ export interface LogEntry {
   side: Side;
   /** Wall-clock milliseconds from the start of the game to when this event was logged. A rewind keeps the entries before it and their times. */
   elapsedMs: number;
-}
-
-interface BotRngs {
-  corp: RngState;
-  runner: RngState;
 }
 
 /** One AI action, already resolved — the action taken, the state right after it, the events it produced, and the bots' RNGs after it. Revealed one at a time instead of all at once, so the opponent's turn is watchable rather than a single jump-cut (spec/UX: "no animation"). */
@@ -143,6 +138,8 @@ interface GameStore {
   startGame(humanSide: Side, difficulty: Difficulty, seed: number, identities?: IdentityChoice): void;
   /** Starts the game just played over again: same side, difficulty, seed and identities. */
   rematch(): void;
+  /** Picks a saved game (lib/savedGame.ts) back up where it was left, and plays out the AI's reply if it was the AI's move. False, and the save is thrown away, when it can't be read. */
+  resumeGame(saved: SavedGame): boolean;
   requestAction(action: Action): void;
   confirmPendingRun(): void;
   cancelPendingRun(): void;
@@ -437,6 +434,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       runBeats: [],
     });
     pendingEncounterCommit = null;
+    saveGameSetup({ side: humanSide, difficulty, identities });
+    saveProgress(get, botRngs);
 
     const { steps, botRngs: nextRngs } = computeAiSteps(initial, humanSide, difficulty, botRngs);
     set({ botRngs: nextRngs, pendingAiSteps: steps });
@@ -446,6 +445,52 @@ export const useGameStore = create<GameStore>((set, get) => ({
   rematch() {
     const { humanSide, difficulty, seed, identities } = get();
     get().startGame(humanSide, difficulty, seed, identities);
+  },
+
+  resumeGame(saved) {
+    let restored: GameState;
+    try {
+      restored = deserialize(saved.state);
+    } catch {
+      clearSavedGame();
+      return false;
+    }
+    clearPlaybackTimer();
+    clearRunBeatTimer();
+    pendingEncounterCommit = null;
+    set({
+      phase: restored.winner !== null ? "gameover" : "playing",
+      humanSide: saved.humanSide,
+      difficulty: saved.difficulty,
+      seed: saved.seed,
+      identities: saved.identities,
+      gameState: restored,
+      log: saved.log,
+      gameStartedAt: Date.now() - saved.elapsedMs,
+      selectedCardId: null,
+      discardPicks: [],
+      hoveredCardId: null,
+      openPile: null,
+      glossary: { open: false, entryId: null, opens: 0 },
+      runConfirm: null,
+      warnedLethalThisGame: saved.warnedLethalThisGame,
+      botRngs: saved.botRngs,
+      turnStartSnapshot: saved.turnStartSnapshot,
+      turnStartBotRngs: saved.turnStartBotRngs,
+      logLengthAtSnapshot: saved.logLengthAtSnapshot,
+      pendingAiSteps: [],
+      highlightedCardIds: [],
+      currentStepLabel: null,
+      aiReveal: null,
+      resolvingIceId: null,
+      pendingSubroutineReveals: [],
+      revealedSubroutineIndices: [],
+      runBeats: [],
+    });
+    const { steps, botRngs } = computeAiSteps(restored, saved.humanSide, saved.difficulty, saved.botRngs);
+    set({ botRngs, pendingAiSteps: steps });
+    scheduleNextAiStep(set, get);
+    return true;
   },
 
   requestAction(action) {
@@ -532,6 +577,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       revealedSubroutineIndices: [],
       runBeats: [],
     });
+    saveProgress(get, turnStartBotRngs);
     // Before the human's first turn the snapshot is the start of the game,
     // which the AI may be the one to play from.
     const { steps, botRngs } = computeAiSteps(restored, humanSide, difficulty, turnStartBotRngs);
@@ -543,6 +589,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearPlaybackTimer();
     clearRunBeatTimer();
     pendingEncounterCommit = null;
+    clearSavedGame();
     set({
       phase: "home",
       gameState: null,
@@ -677,6 +724,36 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 }));
 
+/**
+ * Saves the game on screen, whose bots' RNGs are `botRngs`, so a reload can
+ * resume it (lib/savedGame.ts); a finished game has nothing to resume. Called
+ * before the AI's reply is computed, so the save never holds moves the human
+ * hasn't seen.
+ */
+function saveProgress(get: () => GameStore, botRngs: BotRngs): void {
+  const s = get();
+  if (!s.gameState || s.gameState.winner !== null) {
+    clearSavedGame();
+    return;
+  }
+  saveGame({
+    version: SAVE_VERSION,
+    humanSide: s.humanSide,
+    difficulty: s.difficulty,
+    seed: s.seed,
+    identities: s.identities,
+    turnNumber: s.gameState.turn.turnNumber,
+    state: serialize(s.gameState),
+    botRngs,
+    log: s.log,
+    elapsedMs: Date.now() - s.gameStartedAt,
+    warnedLethalThisGame: s.warnedLethalThisGame,
+    turnStartSnapshot: s.turnStartSnapshot,
+    turnStartBotRngs: s.turnStartBotRngs,
+    logLengthAtSnapshot: s.logLengthAtSnapshot,
+  });
+}
+
 /** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot when the step begins one of the human's turns. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
   const { gameState: prev, log, gameStartedAt, humanSide, aiReveal } = get();
@@ -702,6 +779,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     currentStepLabel: label,
     aiReveal: revealed && cardId !== null ? { cardId, label, seq: ++aiRevealSeq } : aiReveal,
   });
+  if (step.state.winner !== null) clearSavedGame();
   enqueueRunBeats(
     set,
     get,
@@ -790,6 +868,7 @@ function commitHumanResult(
     phase: result.state.winner !== null ? "gameover" : "playing",
     ...turnStartPin(gameState, result.state, humanSide, botRngs, newLog.length),
   });
+  saveProgress(get, botRngs);
   // Acting moves on from the human's own accessed cards, which otherwise wait for them.
   const waiting = get().runBeats[0];
   if (waiting && runBeatDurationMs(waiting) === null) showNextRunBeat(set, get);

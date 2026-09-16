@@ -95,6 +95,14 @@ export default function Page() {
   useEffect(() => {
     if (!gameOver) setReviewingTable(false);
   }, [gameOver]);
+  // The game is saved as it goes (lib/savedGame.ts), but ask before a reload or a closed tab takes you out of it.
+  const playing = phase === "playing";
+  useEffect(() => {
+    if (!playing) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [playing]);
   // The table zooms into the attacked server while the run scene is up.
   useRunZoom(!gameOver && humanView?.run != null, humanView?.run?.attackedServer ?? null);
 
