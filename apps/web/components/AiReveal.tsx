@@ -9,7 +9,7 @@ import { CardView } from "./CardView";
 const REVEAL_MS = 1500;
 
 /**
- * When the AI plays, installs face up, rezzes, scores or uses a card, that
+ * When the AI plays, installs face up, rezzes or uses a card, that
  * card appears large in the middle of the table for a moment before
  * settling back to its place on the board — like Arena showing the card an
  * opponent casts. The store decides what counts (`aiReveal`, set per

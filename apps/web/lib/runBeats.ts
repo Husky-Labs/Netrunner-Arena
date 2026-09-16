@@ -1,6 +1,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, Counters, GameEvent, InstanceId, PlayerView, RedactedCard, ServerId, Side } from "@netrunner/engine";
 import { listLabel, serverLabel } from "./labels";
+import { SCORE_MOMENT_MS } from "./scoreMoment";
 
 /** What became of one card the Runner accessed. */
 export type AccessOutcome =
@@ -91,7 +92,9 @@ export function accessedCardFace(view: Pick<PlayerView, "cards">, card: Accessed
 
 /**
  * One on-screen moment of a run's outcome, shown by `RunResult`: the cards
- * accessed in one go, or the run's final result.
+ * accessed in one go, or the run's final result. Agenda points landing in a
+ * score area share the queue, shown by `ScoreMoment`: the Corp scoring, or
+ * the Runner stealing, right after the card it stole.
  */
 export type RunBeat =
   | {
@@ -111,6 +114,17 @@ export type RunBeat =
       stoleAgenda: boolean;
       /** The ice whose subroutine ended a failed run, when that's what ended it. */
       endedBy: InstanceId | null;
+    }
+  | {
+      kind: "score";
+      /** Who the points go to: the Corp scoring, or the Runner stealing. */
+      side: Side;
+      byHuman: boolean;
+      cardId: InstanceId;
+      code: CardCode | null;
+      points: number;
+      /** That side's agenda points once these land. */
+      total: number;
     };
 
 interface BeatInput {
@@ -134,9 +148,10 @@ interface BeatInput {
 }
 
 /**
- * The run-outcome moments in one batch of events. Card identities come from
- * the `accessed` events themselves, not the view: by now an accessed R&D or
- * HQ card is hidden from the Runner again.
+ * The run-outcome moments in one batch of events, and the agenda points
+ * scored or stolen in it. Card identities come from the `accessed` events
+ * themselves, not the view: by now an accessed R&D or HQ card is hidden from
+ * the Runner again. A steal's points follow the access they came from.
  *
  * A card awaiting the human's own trash decision is left out, since
  * `AccessPanel` is already showing it. When that decision resolves, the
@@ -147,14 +162,26 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
   const beats: RunBeat[] = [];
   let serverId = attackedServer;
   let group: AccessedCard[] = [];
+  let steals: RunBeat[] = [];
   let lastSubroutineIce: InstanceId | null = null;
   let endedBy: InstanceId | null = null;
 
   const inGroup = (id: unknown) => group.find((card) => card.cardId === id);
   const flush = () => {
     if (group.length > 0 && serverId !== null) beats.push({ kind: "access", serverId, byHuman: humanSide === "runner", cards: group });
+    beats.push(...steals);
     group = [];
+    steals = [];
   };
+  const score = (side: Side, cardId: InstanceId, code: CardCode | null, points: unknown): RunBeat => ({
+    kind: "score",
+    side,
+    byHuman: side === humanSide,
+    cardId,
+    code,
+    points: typeof points === "number" ? points : 0,
+    total: 0,
+  });
 
   for (const event of events) {
     switch (event.kind) {
@@ -188,6 +215,13 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
       case "stolen": {
         const card = inGroup(event.cardId);
         if (card) card.outcome = { kind: "stolen", agendaPoints: typeof event.agendaPoints === "number" ? event.agendaPoints : 0 };
+        const cardId = event.cardId as InstanceId;
+        steals.push(score("runner", cardId, card?.code ?? viewAfter.cards[cardId]?.code ?? null, event.agendaPoints));
+        break;
+      }
+      case "scored": {
+        const cardId = event.cardId as InstanceId;
+        beats.push(score("corp", cardId, viewAfter.cards[cardId]?.code ?? null, event.agendaPoints));
         break;
       }
       case "steal-prevented": {
@@ -234,7 +268,26 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
     }
   }
   flush();
+  // Each score's running total, counted back from the totals after the batch.
+  const total = { corp: viewAfter.corp.agendaPoints, runner: viewAfter.runner.agendaPoints };
+  for (let i = beats.length - 1; i >= 0; i--) {
+    const beat = beats[i]!;
+    if (beat.kind !== "score") continue;
+    beat.total = total[beat.side];
+    total[beat.side] -= beat.points;
+  }
   return beats;
+}
+
+/**
+ * Agenda points on their way to `side`'s readout, and the agendas they come
+ * from: queued scores that haven't reached it yet. The readout leaves them
+ * out until `ScoreMoment` lands them (`landedId`), so the number ticks up as
+ * they arrive rather than before.
+ */
+export function scoresInFlight(beats: readonly (RunBeat & { id: number })[], side: Side, landedId: number | null): { points: number; cardIds: InstanceId[] } {
+  const flying = beats.filter((beat): beat is Extract<RunBeat, { kind: "score" }> & { id: number } => beat.kind === "score" && beat.side === side && beat.id !== landedId);
+  return { points: flying.reduce((sum, beat) => sum + beat.points, 0), cardIds: flying.map((beat) => beat.cardId) };
 }
 
 /**
@@ -244,6 +297,7 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
  */
 export function runBeatDurationMs(beat: RunBeat): number | null {
   if (beat.kind === "result") return 1600;
+  if (beat.kind === "score") return SCORE_MOMENT_MS;
   if (beat.byHuman) return null;
   return Math.min(1500 + 500 * (beat.cards.length - 1), 3500);
 }
