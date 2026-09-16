@@ -23,6 +23,8 @@ import {
   winReason,
   turnControlsHeading,
   turnPillText,
+  turnRecapText,
+  TURN_RECAP_MAX_LINES,
 } from "./labels";
 
 describe("History timestamps", () => {
@@ -840,5 +842,72 @@ describe("installing a program over full memory", () => {
 
   it("gives each program its memory on the buttons that choose one to trash", () => {
     expect(describeAction(memoryView(4), { type: "resolve-prompt", optionId: CLEAVER })).toBe("Cleaver (1 MU)");
+  });
+});
+
+describe("turn recap", () => {
+  const PING = "c-ping" as InstanceId;
+  const ROOT = "c-root" as InstanceId;
+  const CLEAVER = "c-cleaver" as InstanceId;
+  const card = (id: InstanceId, code: string | null, zone: object) => ({ id, code, zone, hostedOn: null });
+  const runnerView = {
+    viewer: "runner",
+    corp: { credits: 7 },
+    runner: { credits: 3 },
+    cards: Object.fromEntries(
+      [
+        card(PING, "30055", { kind: "server-ice", serverId: "hq" }),
+        card(ROOT, null, { kind: "server-root", serverId: "remote-0" }),
+        card(CLEAVER, "30006", { kind: "heap" }),
+      ].map((c) => [c.id, c])
+    ),
+  } as unknown as PlayerView;
+
+  it("lists the Corp's moves, counts a repeat, and totals its credits and draws", () => {
+    const events: GameEvent[] = [
+      { kind: "corp-drew", cardId: "c-drawn" },
+      { kind: "clicked-credit", side: "corp" },
+      { kind: "installed", side: "corp", cardId: ROOT, serverId: "remote-0" },
+      { kind: "advanced", cardId: ROOT, previousAdvancementCount: 0 },
+      { kind: "paid-credits", side: "corp", amount: 1 },
+      { kind: "advanced", cardId: ROOT, previousAdvancementCount: 1 },
+      { kind: "paid-credits", side: "corp", amount: 1 },
+      { kind: "rezzed", cardId: PING },
+      { kind: "gained-credits", side: "corp", amount: 3 },
+      { kind: "corp-drew", cardId: "c-drawn-2" },
+    ];
+    const recap = turnRecapText(runnerView, "corp", events, 5);
+    expect(recap.lines).toEqual([
+      "The Corp installed a card in Remote 1.",
+      "The Corp advanced a card in Remote 1 (×2).",
+      "The Corp rezzed Ping.",
+      "The Corp went from 5 credits to 7.",
+      "The Corp drew 2 cards.",
+    ]);
+    expect(recap.more).toBe(0);
+    expect(recap.cardIds).toEqual([ROOT, PING]);
+  });
+
+  it("leaves out what the other side did in the turn, and a run's inner steps", () => {
+    const corpView = { ...runnerView, viewer: "corp" } as PlayerView;
+    const events: GameEvent[] = [
+      { kind: "run-initiated", serverId: "hq" },
+      { kind: "approached", iceId: PING },
+      { kind: "trashed", side: "runner", cardId: CLEAVER, by: "corp" },
+      { kind: "run-complete", successful: false, serverId: "hq", accessCount: 0 },
+      { kind: "clicked-credit", side: "corp" },
+    ];
+    expect(turnRecapText(corpView, "runner", events, 3).lines).toEqual(["The run on HQ was unsuccessful."]);
+  });
+
+  it("keeps the totals when there are more moves than fit, and counts the rest", () => {
+    const events: GameEvent[] = [
+      ...Array.from({ length: 8 }, (_, i): GameEvent => ({ kind: "run-complete", successful: false, serverId: `remote-${i}`, accessCount: 0 })),
+      { kind: "clicked-credit", side: "runner" },
+    ];
+    const recap = turnRecapText(runnerView, "runner", events, 0);
+    expect(recap.lines).toHaveLength(TURN_RECAP_MAX_LINES);
+    expect(recap.lines.at(-1)).toBe("You went from 0 credits to 3.");
+    expect(recap.more).toBe(8 - (TURN_RECAP_MAX_LINES - 1));
   });
 });

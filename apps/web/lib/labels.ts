@@ -878,6 +878,71 @@ export function describeEvent(view: PlayerView, event: GameEvent): string | null
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}${about ? `: ${eventCardName(view, about, event.code)}` : ""}.`;
 }
 
+/** What a turn recap lists a line for, in `describeEvent`'s words. Credits and draws are totalled instead, and a run's inner steps are left to its result. */
+const RECAP_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "played",
+  "installed",
+  "rezzed",
+  "derezzed",
+  "advanced",
+  "scored",
+  "purged",
+  "used-ability",
+  "trashed",
+  "run-complete",
+  "stolen",
+  "damage",
+  "flatlined",
+  "tagged",
+  "tag-removed",
+  "discarded",
+]);
+
+/** The most lines a turn recap shows; the rest are counted, and History has them all. */
+export const TURN_RECAP_MAX_LINES = 6;
+
+export interface TurnRecapText {
+  lines: string[];
+  /** Lines left out past `TURN_RECAP_MAX_LINES`. */
+  more: number;
+  /** The cards those lines are about, to highlight on the table. */
+  cardIds: InstanceId[];
+}
+
+/**
+ * What `side` did over one of its turns, from that turn's events, for the
+ * recap shown when the turn ends: its installs, rezzes, advances, scores,
+ * runs and the like as `describeEvent` words them, with a repeat counted
+ * ("… (×2)"), then its credits against `creditsBefore`, what it had as the
+ * turn began, and the cards it drew. Events the other side did (a rez during
+ * the Runner's run) are left out.
+ */
+export function turnRecapText(view: PlayerView, side: Side, events: readonly GameEvent[], creditsBefore: number): TurnRecapText {
+  const counts = new Map<string, number>();
+  const cardIds = new Set<InstanceId>();
+  let drew = 0;
+  for (const event of events) {
+    const actor = typeof event.by === "string" ? event.by : typeof event.side === "string" && event.kind !== "trashed" ? event.side : side;
+    if (event.kind === (side === "corp" ? "corp-drew" : "runner-drew")) drew += 1;
+    if (actor !== side || !RECAP_EVENT_KINDS.has(event.kind)) continue;
+    const line = describeEvent(view, event);
+    if (line === null) continue;
+    counts.set(line, (counts.get(line) ?? 0) + 1);
+    for (const id of eventCardIds(event)) if (view.cards[id]) cardIds.add(id);
+  }
+  const moves = [...counts].map(([line, count]) => (count > 1 ? `${line.replace(/\.$/, "")} (×${count}).` : line));
+  // The totals always show; the moves get what room is left.
+  const totals: string[] = [];
+  // Totalled from the pools rather than events: not every payment has an event.
+  const credits = side === "corp" ? view.corp.credits : view.runner.credits;
+  if (credits !== creditsBefore) {
+    totals.push(`${who(view, side)} went from ${plural(creditsBefore, "credit")} to ${credits}.`);
+  }
+  if (drew > 0) totals.push(`${who(view, side)} drew ${plural(drew, "card")}.`);
+  const room = TURN_RECAP_MAX_LINES - totals.length;
+  return { lines: [...moves.slice(0, room), ...totals], more: Math.max(0, moves.length - room), cardIds: [...cardIds] };
+}
+
 function agendaPointsLabel(points: number): string {
   return `${points} agenda point${points === 1 ? "" : "s"}`;
 }

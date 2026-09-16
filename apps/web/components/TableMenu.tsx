@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { AI_SPEEDS, type AiSpeed } from "../lib/aiPacing";
 
 const roundButton =
   "focus-ring flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/70 text-base text-[#9aa3b8] backdrop-blur-sm hover:border-accent hover:text-accent";
@@ -9,10 +10,10 @@ const roundButton =
 /**
  * The only chrome on the table: small round buttons in the top-right corner.
  * ? opens the glossary and History the log, directly, since they're reached
- * for often; the ⚙ menu holds who you're playing, the "Show card key" switch
- * and the rare Rewind and Quit. The menu closes on Escape, on an outside
- * click, or after picking an item; the switch leaves it open, so you see it
- * change. K flips the switch anywhere on the table, except while typing in a
+ * for often; the ⚙ menu holds who you're playing, the "Show card key" switch,
+ * how fast the AI's moves play out, and the rare Rewind and Quit. The menu
+ * closes on Escape, on an outside click, or after picking an item; the switch
+ * and the speed buttons leave it open, so you see them change. K flips the switch anywhere on the table, except while typing in a
  * field or with a modifier held.
  *
  * Rewind throws away everything since your turn began, so it asks first, and
@@ -25,6 +26,8 @@ export function TableMenu({
   onGlossary,
   showCardKey,
   onToggleCardKey,
+  aiSpeed,
+  onAiSpeed,
   onHistory,
   onRewind,
   onQuit,
@@ -33,6 +36,8 @@ export function TableMenu({
   onGlossary: () => void;
   showCardKey: boolean;
   onToggleCardKey: () => void;
+  aiSpeed: AiSpeed;
+  onAiSpeed: (speed: AiSpeed) => void;
   onHistory: () => void;
   onRewind: (() => void) | null;
   onQuit: () => void;
@@ -135,6 +140,22 @@ export function TableMenu({
                   K
                 </kbd>
               </button>
+              <div role="group" aria-label="AI speed" className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-[#e7e9ee]">
+                <span aria-hidden>AI speed</span>
+                <span className="flex overflow-hidden rounded border border-line">
+                  {AI_SPEEDS.map((speed) => (
+                    <button
+                      key={speed}
+                      type="button"
+                      aria-pressed={aiSpeed === speed}
+                      className={`focus-ring px-2 py-0.5 text-[11px] capitalize ${aiSpeed === speed ? "bg-accent font-semibold text-ink" : "text-[#9aa3b8] hover:bg-ink"}`}
+                      onClick={() => onAiSpeed(speed)}
+                    >
+                      {speed}
+                    </button>
+                  ))}
+                </span>
+              </div>
               {rewindOffered && item("Rewind to start of your turn…", () => setConfirmingRewind(true))}
               {item("Quit to home", onQuit)}
             </div>

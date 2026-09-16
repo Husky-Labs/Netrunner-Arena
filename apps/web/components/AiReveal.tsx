@@ -6,15 +6,13 @@ import { useEffect, useState } from "react";
 import { useGameStore } from "../lib/store";
 import { CardView } from "./CardView";
 
-const REVEAL_MS = 1500;
-
 /**
- * When the AI plays, installs face up, rezzes, scores or uses a card, that
- * card appears large in the middle of the table for a moment before
- * settling back to its place on the board — like Arena showing the card an
- * opponent casts. The store decides what counts (`aiReveal`, set per
- * revealed AI step); this component only times the display. Text-only moves
- * (a credit, a draw) still arrive as toasts.
+ * Each of the AI's moves, captioned in the middle of the table for as long as
+ * it holds the screen ("Corp · Install a card in Remote 1 · 2 clicks left").
+ * When the move plays, installs face up, rezzes, scores or uses a card, that
+ * card appears large above the caption — like Arena showing the card an
+ * opponent casts. The store decides what each move shows and for how long
+ * (`aiReveal`); this component only times the display.
  */
 export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSide: Side }) {
   const reveal = useGameStore((s) => s.aiReveal);
@@ -29,18 +27,19 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
       return;
     }
     setShownSeq(reveal.seq);
-    const timer = setTimeout(() => setShownSeq((seq) => (seq === reveal.seq ? null : seq)), REVEAL_MS);
+    const timer = setTimeout(() => setShownSeq((seq) => (seq === reveal.seq ? null : seq)), reveal.holdMs);
     return () => clearTimeout(timer);
   }, [reveal]);
 
-  // Not during a run: the run scene already shows the ice the AI rezzes, and
-  // a big card in the middle would cover it just as the Runner decides.
-  const card = reveal && shownSeq === reveal.seq && !runResultShowing && view.run === null ? view.cards[reveal.cardId] : undefined;
+  // Not during a run: the run scene already shows what the AI does there, and
+  // a caption in the middle would cover the ice just as the Runner decides.
+  const showing = reveal !== null && shownSeq === reveal.seq && !runResultShowing && view.run === null;
+  const card = showing && reveal.cardId !== null ? view.cards[reveal.cardId] : undefined;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[35] flex items-center justify-center">
       <AnimatePresence>
-        {reveal && card?.code && (
+        {showing && (
           <motion.div
             key={reveal.seq}
             initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.8, y: reduceMotion ? 0 : 16 }}
@@ -49,14 +48,17 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
             transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
             className="absolute flex flex-col items-center gap-2"
           >
-            <div className="rounded-lg shadow-[0_16px_50px_rgba(0,0,0,0.8)]">
-              <CardView card={card} size="stage" zoomable={false} />
-            </div>
-            <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-xs text-[#e7e9ee]">
+            {card?.code && (
+              <div className="rounded-lg shadow-[0_16px_50px_rgba(0,0,0,0.8)]">
+                <CardView card={card} size="stage" zoomable={false} />
+              </div>
+            )}
+            <span className="rounded-full border border-line bg-panel/95 px-4 py-1.5 text-sm text-[#e7e9ee] shadow-lg">
               <span className={`font-semibold ${opponentSide === "corp" ? "text-corp-red" : "text-runner-blue"}`}>
                 {opponentSide === "corp" ? "Corp" : "Runner"}
               </span>{" "}
               · {reveal.label}
+              {reveal.detail && <span className="text-[#9aa3b8]"> · {reveal.detail}</span>}
             </span>
           </motion.div>
         )}

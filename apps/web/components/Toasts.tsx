@@ -17,11 +17,12 @@ interface Toast {
 let nextToastId = 0;
 
 /**
- * Stacking, auto-dismissing notifications for the opponent's actions —
- * replaces the "Recent" log list that used to sit permanently in the right
- * column (the full history is still available via the History button/
- * drawer). Only entries the opponent actually performed produce a toast;
- * your own actions are already visible from the click that caused them.
+ * Stacking, auto-dismissing notifications for the opponent's actions, drawn
+ * only during a run (`toastPlacement`); the rest of the time they're only
+ * announced to screen readers, since `AiReveal` captions each move and
+ * `TurnRecap` sums up the turn. The full history is in the History drawer.
+ * Only entries the opponent actually performed produce a toast; your own
+ * actions are already visible from the click that caused them.
  *
  * Attribution reads the individual `GameEvent`'s own `side` field when it
  * has one — same field `describeEvent` uses for the "— Corp"/"— Runner"
@@ -88,21 +89,23 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
   }, []);
 
   return (
-    // Right side of the table, just below the midline, over the column the
-    // own half keeps clear for the piles and turn controls — never over the
-    // opponent's half, where the attacked server sits during a run. A run
-    // scene puts its own panel exactly there, so toasts move aside for it
-    // (`toastPlacement`). A polite live region, so a screen reader reads out
-    // each toast as it arrives, after whatever it's saying.
-    <div role="log" aria-live="polite" aria-label="Opponent's actions" className={`pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}`}>
+    // Drawn during a run only (`toastPlacement`), visually hidden otherwise.
+    // Either way a polite live region, so a screen reader reads out each
+    // toast as it arrives, after whatever it's saying.
+    <div
+      role="log"
+      aria-live="polite"
+      aria-label="Opponent's actions"
+      className={placement ? `pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}` : "sr-only"}
+    >
       <AnimatePresence>
         {/* Only the newest few (`toastPlacement`): a busy AI turn produces a
             burst of events, and an unbounded stack grows over the piles and
             turn controls, or into the run scene's tunnel. */}
-        {toasts.slice(-placement.maxVisible).map((toast) => (
+        {toasts.slice(-(placement?.maxVisible ?? 3)).map((toast) => (
           <motion.div
             key={toast.id}
-            initial={{ opacity: 0, x: reduceMotion ? 0 : placement.slideFrom }}
+            initial={{ opacity: 0, x: reduceMotion || !placement ? 0 : placement.slideFrom }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}

@@ -23,10 +23,11 @@ import {
 import { create } from "zustand";
 import { actionCardId, discardPicks, toggleDiscardPick } from "./actionMatch";
 import { DEFAULT_IDENTITIES, defaultGameSetup, type IdentityChoice } from "./deck";
-import { aiPlaybackLabel, describeAction, eventCardIds } from "./labels";
+import { aiLeadMs, aiStepHoldMs, type AiSpeed } from "./aiPacing";
+import { aiPlaybackLabel, describeAction, eventCardIds, turnRecapText } from "./labels";
 import type { GlossaryId } from "./glossary";
 import type { DiscardPile } from "./piles";
-import { loadShowCardKey, saveShowCardKey } from "./preferences";
+import { loadAiSpeed, loadShowCardKey, saveAiSpeed, saveShowCardKey } from "./preferences";
 import { clearSavedGame, SAVE_VERSION, saveGame, saveGameSetup, type BotRngs, type SavedGame } from "./savedGame";
 import {
   holdRunBeatTimer,
@@ -57,10 +58,29 @@ interface AiStep {
   botRngs: BotRngs;
 }
 
-/** A card the opponent just put into play, shown large for a moment by `AiReveal`. `seq` tells two reveals of the same card in a row apart. */
+/** The AI's move on screen, captioned mid-table by `AiReveal`, with the card it put into play shown large when there is one. `seq` tells two reveals of the same move in a row apart. */
 export interface AiReveal {
-  cardId: InstanceId;
+  cardId: InstanceId | null;
   label: string;
+  /** How many clicks the AI has left, when the move spent one. */
+  detail: string | null;
+  /** How long the move holds the screen before the AI's next one. */
+  holdMs: number;
+  seq: number;
+}
+
+/** The "Corp's turn" banner as the AI's turn begins. */
+export interface TurnBanner {
+  side: Side;
+  holdMs: number;
+  seq: number;
+}
+
+/** What the AI did over its turn, shown once the turn is over until the human dismisses it or acts. */
+export interface TurnRecap {
+  side: Side;
+  lines: string[];
+  more: number;
   seq: number;
 }
 
@@ -123,8 +143,14 @@ interface GameStore {
   highlightedCardIds: InstanceId[];
   /** Human-readable description of the most recently revealed AI step (e.g. "Rez Ice Wall") — what the opponent is currently doing, spelled out instead of left to the log. */
   currentStepLabel: string | null;
-  /** The most recent AI step that played, installed, rezzed, scored or used a card the human can see. */
+  /** The AI step on screen. */
   aiReveal: AiReveal | null;
+  /** The banner as the AI's turn begins, while it's up. */
+  turnBanner: TurnBanner | null;
+  /** The recap of the AI's last turn, until dismissed. */
+  turnRecap: TurnRecap | null;
+  /** How fast the AI's moves play out: set in the ⚙ menu, remembered in this browser (lib/preferences.ts). */
+  aiSpeed: AiSpeed;
   /** Which ice's subroutines are currently being revealed one at a time (spec §10.3: "resolution is animated one at a time with a short, skippable delay") — null the rest of the time. */
   resolvingIceId: InstanceId | null;
   /** Subroutine indices (on `resolvingIceId`) still waiting to be shown as resolved. */
@@ -153,6 +179,9 @@ interface GameStore {
   openGlossary(entryId: GlossaryId | null): void;
   closeGlossary(): void;
   toggleCardKey(): void;
+  setAiSpeed(speed: AiSpeed): void;
+  /** Takes down the recap of the AI's turn, and the highlights on the cards it names. */
+  dismissTurnRecap(): void;
   setTargetPreview(id: InstanceId | null, trashes?: boolean): void;
   rewindToTurnStart(): void;
   goHome(): void;
@@ -226,8 +255,54 @@ let runBeatSeq = 0;
 /** AI actions worth a card reveal — each puts a specific card in front of the player. Installs only reveal when the card lands face up (a Runner install), since a face-down Corp install has nothing to show. */
 const REVEALED_ACTION_TYPES: ReadonlySet<Action["type"]> = new Set(["play", "click-install", "rez", "score", "use-ability"]);
 
-/** Long enough to actually read the per-step "Corp: Rez Ice Wall"-style label before it's replaced, short enough that a busy turn (several installs, a run, a few subroutines) doesn't feel sluggish. A step right after the run's camera moved waits for the move to finish instead, when that's longer. */
-const AI_STEP_DELAY_MS = 700;
+/** How long to wait before revealing the AI's next step: the hold of the step on screen (`lib/aiPacing.ts`), or a lead-in after anything else changed the table. A step right after the run's camera moved waits for the move to finish instead, when that's longer. */
+let nextAiWaitMs = 0;
+
+let turnBannerSeq = 0;
+
+let turnRecapSeq = 0;
+
+/** Every event of the AI's turn so far, and its credits as the turn began, for its recap; null outside the AI's turns. */
+let aiTurnEvents: GameEvent[] | null = null;
+let aiTurnStartCredits = 0;
+
+/** Clears the turn tracking, and any wait on the run camera, for a game started, resumed or rewound to `state`. `aiTurnUnderway`: the AI's turn is already going, so its recap covers what's left of it. */
+function resetTurnTracking(aiTurnUnderway: boolean, state: GameState): void {
+  aiTurnEvents = aiTurnUnderway ? [] : null;
+  aiTurnStartCredits = state[state.turn.activePlayer].credits;
+  // A camera move from the table left behind holds nothing up.
+  cameraSettlesAt = 0;
+}
+
+/**
+ * Follows the AI's turns through events as they reach the screen: a turn of
+ * the AI's beginning puts up its banner and starts collecting; the human's
+ * turn beginning ends the collection in a recap. `after` is the state the
+ * events led to. Returns whether a banner went up.
+ */
+function trackTurns(set: (partial: Partial<GameStore>) => void, get: () => GameStore, events: readonly GameEvent[], after: GameState): boolean {
+  const { humanSide, aiSpeed } = get();
+  const aiSide: Side = humanSide === "corp" ? "runner" : "corp";
+  let bannerUp = false;
+  for (const event of events) {
+    if (event.kind === "turn-begins" && event.side === aiSide) {
+      aiTurnEvents = [];
+      // Turn-start credits (Smartware Distributor's) come after the event, in a later state; close enough for a recap.
+      aiTurnStartCredits = after[aiSide].credits;
+      bannerUp = true;
+      set({ turnBanner: { side: aiSide, holdMs: aiLeadMs(true, aiSpeed), seq: ++turnBannerSeq }, turnRecap: null });
+    } else if (event.kind === "turn-begins" && event.side === humanSide && aiTurnEvents !== null) {
+      const text = turnRecapText(view(after, humanSide), aiSide, aiTurnEvents, aiTurnStartCredits);
+      aiTurnEvents = null;
+      if (after.winner === null && text.lines.length > 0) {
+        set({ turnRecap: { side: aiSide, lines: text.lines, more: text.more, seq: ++turnRecapSeq }, highlightedCardIds: text.cardIds });
+      }
+    } else {
+      aiTurnEvents?.push(event);
+    }
+  }
+  return bannerUp;
+}
 
 /** The pause after a camera move settles before the AI's next step, so the new gate is seen standing still. */
 const CAMERA_SETTLE_PAUSE_MS = 150;
@@ -392,6 +467,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   highlightedCardIds: [],
   currentStepLabel: null,
   aiReveal: null,
+  turnBanner: null,
+  turnRecap: null,
+  aiSpeed: loadAiSpeed(),
   resolvingIceId: null,
   pendingSubroutineReveals: [],
   revealedSubroutineIndices: [],
@@ -428,12 +506,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       highlightedCardIds: [],
       currentStepLabel: null,
       aiReveal: null,
+      turnBanner: null,
+      turnRecap: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
       runBeats: [],
     });
     pendingEncounterCommit = null;
+    resetTurnTracking(false, initial);
+    nextAiWaitMs = aiLeadMs(false, get().aiSpeed);
     saveGameSetup({ side: humanSide, difficulty, identities });
     saveProgress(get, botRngs);
 
@@ -482,11 +564,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       highlightedCardIds: [],
       currentStepLabel: null,
       aiReveal: null,
+      turnBanner: null,
+      turnRecap: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
       runBeats: [],
     });
+    resetTurnTracking(restored.turn.activePlayer !== saved.humanSide, restored);
+    nextAiWaitMs = aiLeadMs(false, get().aiSpeed);
     const { steps, botRngs } = computeAiSteps(restored, saved.humanSide, saved.difficulty, saved.botRngs);
     set({ botRngs, pendingAiSteps: steps });
     scheduleNextAiStep(set, get);
@@ -545,6 +631,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ showCardKey });
   },
 
+  setAiSpeed(speed) {
+    saveAiSpeed(speed);
+    set({ aiSpeed: speed });
+  },
+
+  dismissTurnRecap() {
+    if (get().turnRecap === null) return;
+    set({ turnRecap: null, highlightedCardIds: [] });
+  },
+
   setOpenPile(pile) {
     set({ openPile: pile });
   },
@@ -572,11 +668,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       highlightedCardIds: [],
       currentStepLabel: null,
       aiReveal: null,
+      turnBanner: null,
+      turnRecap: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
       runBeats: [],
     });
+    resetTurnTracking(restored.turn.activePlayer !== humanSide, restored);
+    nextAiWaitMs = aiLeadMs(false, get().aiSpeed);
     saveProgress(get, turnStartBotRngs);
     // Before the human's first turn the snapshot is the start of the game,
     // which the AI may be the one to play from.
@@ -589,6 +689,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearPlaybackTimer();
     clearRunBeatTimer();
     pendingEncounterCommit = null;
+    aiTurnEvents = null;
+    cameraSettlesAt = 0;
     clearSavedGame();
     set({
       phase: "home",
@@ -604,6 +706,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       highlightedCardIds: [],
       currentStepLabel: null,
       aiReveal: null,
+      turnBanner: null,
+      turnRecap: null,
       resolvingIceId: null,
       pendingSubroutineReveals: [],
       revealedSubroutineIndices: [],
@@ -619,7 +723,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       revealAiStep(set, get, step);
     }
     clearRunBeatTimer();
-    set({ pendingAiSteps: [], currentStepLabel: null, aiReveal: null, runBeats: [] });
+    set({ pendingAiSteps: [], currentStepLabel: null, aiReveal: null, turnBanner: null, runBeats: [] });
   },
 
   continueEncounter() {
@@ -754,9 +858,9 @@ function saveProgress(get: () => GameStore, botRngs: BotRngs): void {
   });
 }
 
-/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot when the step begins one of the human's turns. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward — and, when the step put a visible card into play, `aiReveal` so that card gets its moment on screen. A step with nothing to reveal leaves the previous reveal alone; `AiReveal` times its own display out. A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so its toast says what the AI picked. */
+/** Applies one already-computed AI step to visible state — advances gameState/log/phase and (re)pins turnStartSnapshot when the step begins one of the human's turns. Also sets `currentStepLabel` to a human-readable description of the action itself (reusing the same `describeAction` used for the human's own action buttons), so the opponent's turn reads as "Rez Ice Wall", "Install Cleaver", etc. instead of only showing up in the log afterward, and `aiReveal`, which captions the move mid-table with the clicks the AI has left and, when the step put a visible card into play, shows that card large. The step's hold (`lib/aiPacing.ts`) becomes the wait before the next one. A step that begins or ends the AI's turn puts up its banner or recap (`trackTurns`). A step that accesses cards or ends a run queues its outcome for `RunResult`. An answered choice is logged as its own entry, so History says what the AI picked. */
 function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore, step: AiStep): void {
-  const { gameState: prev, log, gameStartedAt, humanSide, aiReveal } = get();
+  const { gameState: prev, log, gameStartedAt, humanSide, aiSpeed } = get();
   const choice = prev ? aiChoiceEvent(prev, step.action) : null;
   const elapsedMs = Date.now() - gameStartedAt;
   const newLog = [
@@ -770,6 +874,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
   const label = describeAction(step.action.type === "resolve-prompt" && prev ? view(prev, humanSide) : humanView, step.action);
   const cardId = REVEALED_ACTION_TYPES.has(step.action.type) ? actionCardId(step.action) : null;
   const revealed = cardId !== null && humanView.cards[cardId]?.code != null;
+  let holdMs = aiStepHoldMs(step.action, { revealed, inRun: prev?.run != null || step.state.run !== null }, aiSpeed);
   set({
     gameState: step.state,
     log: newLog,
@@ -777,8 +882,10 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
     ...(prev ? turnStartPin(prev, step.state, humanSide, step.botRngs, newLog.length) : {}),
     highlightedCardIds: step.events.flatMap(eventCardIds),
     currentStepLabel: label,
-    aiReveal: revealed && cardId !== null ? { cardId, label, seq: ++aiRevealSeq } : aiReveal,
+    aiReveal: { cardId: revealed ? cardId : null, label, detail: prev ? clicksLeftDetail(prev, step.state) : null, holdMs, seq: ++aiRevealSeq },
   });
+  if (trackTurns(set, get, step.events, step.state)) holdMs = Math.max(holdMs, aiLeadMs(true, aiSpeed));
+  nextAiWaitMs = holdMs;
   if (step.state.winner !== null) clearSavedGame();
   enqueueRunBeats(
     set,
@@ -794,7 +901,7 @@ function revealAiStep(set: (partial: Partial<GameStore>) => void, get: () => Gam
   );
 }
 
-/** Reveals `pendingAiSteps` one at a time, paced by AI_STEP_DELAY_MS, so the opponent's turn is watchable instead of a single jump-cut. Skips the pacing entirely under prefers-reduced-motion. Waits while a run outcome is on screen; `showNextRunBeat` picks it back up. */
+/** Reveals `pendingAiSteps` one at a time, each after `nextAiWaitMs`, so the opponent's turn is watchable instead of a single jump-cut. Waits while a run outcome is on screen; `showNextRunBeat` picks it back up. */
 function scheduleNextAiStep(set: (partial: Partial<GameStore>) => void, get: () => GameStore): void {
   clearPlaybackTimer();
   if (get().runBeats.length > 0) return;
@@ -807,12 +914,18 @@ function scheduleNextAiStep(set: (partial: Partial<GameStore>) => void, get: () 
     scheduleNextAiStep(set, get);
   };
 
-  if (prefersReducedMotion()) {
-    reveal();
-  } else {
-    const untilCameraSettles = cameraSettlesAt + CAMERA_SETTLE_PAUSE_MS - Date.now();
-    playbackTimerId = setTimeout(reveal, Math.max(AI_STEP_DELAY_MS, untilCameraSettles));
-  }
+  // Kept under prefers-reduced-motion: `AiReveal` and the rest drop their motion, but a move needs time on screen to be seen at all.
+  const untilCameraSettles = cameraSettlesAt + CAMERA_SETTLE_PAUSE_MS - Date.now();
+  playbackTimerId = setTimeout(reveal, Math.max(nextAiWaitMs, untilCameraSettles));
+}
+
+/** "2 clicks left" when the AI's move from `before` to `after` spent a click of its turn; "last click" when it spent the last, whether or not that ended the turn. */
+function clicksLeftDetail(before: GameState, after: GameState): string | null {
+  const side = before.turn.activePlayer;
+  if (decidingSide(before) !== side || before[side].clicks === 0) return null;
+  const left = after.turn.activePlayer === side ? after[side].clicks : 0;
+  if (left >= before[side].clicks) return null;
+  return left === 0 ? "last click" : `${left} click${left === 1 ? "" : "s"} left`;
 }
 
 /** The ice instance currently being approached/encountered, read directly off a `GameState` (not a redacted `PlayerView` — the caller already has the true state at hand). Mirrors `EncounterView`'s identical helper over a `PlayerView`. */
@@ -865,9 +978,12 @@ function commitHumanResult(
     highlightedCardIds: [],
     currentStepLabel: null,
     aiReveal: null,
+    turnBanner: null,
+    turnRecap: null,
     phase: result.state.winner !== null ? "gameover" : "playing",
     ...turnStartPin(gameState, result.state, humanSide, botRngs, newLog.length),
   });
+  nextAiWaitMs = aiLeadMs(trackTurns(set, get, result.events, result.state), get().aiSpeed);
   saveProgress(get, botRngs);
   // Acting moves on from the human's own accessed cards, which otherwise wait for them.
   const waiting = get().runBeats[0];
@@ -988,5 +1104,9 @@ function showNextRunBeat(set: (partial: Partial<GameStore>) => void, get: () => 
   if (rest.length > 0) scheduleRunBeatAdvance(set, get);
   // Only when the AI actually has steps waiting: scheduling clears the shared
   // playback timer, which could be pacing the human's own subroutine reveal.
-  else if (pendingAiSteps.length > 0) scheduleNextAiStep(set, get);
+  else if (pendingAiSteps.length > 0) {
+    // The outcome already had its time on screen.
+    nextAiWaitMs = aiLeadMs(false, get().aiSpeed);
+    scheduleNextAiStep(set, get);
+  }
 }

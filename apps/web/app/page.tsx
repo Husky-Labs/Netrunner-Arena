@@ -28,7 +28,9 @@ import { RunScene } from "../components/RunScene";
 import { useRunZoom } from "../lib/useRunZoom";
 import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
+import { TurnBanner } from "../components/TurnBanner";
 import { TurnControls } from "../components/TurnControls";
+import { TurnRecap } from "../components/TurnRecap";
 
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -77,6 +79,8 @@ export default function Page() {
   const closeGlossary = useGameStore((s) => s.closeGlossary);
   const showCardKey = useGameStore((s) => s.showCardKey);
   const toggleCardKey = useGameStore((s) => s.toggleCardKey);
+  const aiSpeed = useGameStore((s) => s.aiSpeed);
+  const setAiSpeed = useGameStore((s) => s.setAiSpeed);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -229,6 +233,8 @@ export default function Page() {
             onGlossary={() => openGlossary(null)}
             showCardKey={showCardKey}
             onToggleCardKey={toggleCardKey}
+            aiSpeed={aiSpeed}
+            onAiSpeed={setAiSpeed}
             onHistory={() => setHistoryOpen(true)}
             onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
@@ -330,6 +336,8 @@ export default function Page() {
 
       <Toasts view={humanView} log={log} humanSide={humanSide} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
+      {!gameOver && <TurnBanner />}
+      {!gameOver && <TurnRecap />}
       <RunResult view={humanView} />
       {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
       <HoverZoom view={humanView} place={menuOpen ? "left" : "center"} hiddenCardId={menuOpen ? selectedCardId : null} />
