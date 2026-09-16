@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Score Animation Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { --ink:#0b0e14; --panel:#141924; --line:#2a3240; --text:#e7e9ee; --accent:#e0a72e; --c: 255,59,56; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--ink); color:var(--text); font-family: ui-sans-serif, system-ui, sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; }
+
+  #plus { position:fixed; left:50%; top:45%; transform:translate(-50%,-50%); opacity:0; font-weight:900; font-size:clamp(64px,12vw,140px);
+    letter-spacing:-0.04em; pointer-events:none; white-space:nowrap; color:rgb(var(--c));
+    text-shadow: 0 0 24px rgba(var(--c),.8), 0 0 60px rgba(var(--c),.5); }
+  #big { position:relative; text-align:center; }
+  #sub { display:block; text-align:center; font-size:0.16em; letter-spacing:0.3em; font-weight:700; margin-top:-0.4em; opacity:.85; }
+
+  /* Glitch: offset colour-split copies, sliced, over scanlines */
+  #plus.glitching #big::before, #plus.glitching #big::after { content:attr(data-text); position:absolute; inset:0; mix-blend-mode:screen; text-shadow:none; }
+  #plus.glitching #big::before { color:#ff2a6d; transform:translateX(var(--g1x,0)); clip-path:inset(var(--g1t,0) 0 var(--g1b,0) 0); }
+  #plus.glitching #big::after { color:#05d9e8; transform:translateX(var(--g2x,0)); clip-path:inset(var(--g2t,0) 0 var(--g2b,0) 0); }
+  #plus.glitching::after { content:""; position:absolute; inset:-10px; background:repeating-linear-gradient(0deg, rgba(0,0,0,.4) 0 2px, transparent 2px 4px); -webkit-mask-image:radial-gradient(closest-side, #000 60%, transparent); mask-image:radial-gradient(closest-side, #000 60%, transparent); }
+
+  /* Hologram: text drawn in scanlines */
+  #plus.holo #big, #plus.holo #sub { color:transparent; -webkit-background-clip:text; background-clip:text;
+    background-image:repeating-linear-gradient(0deg, rgba(var(--c),1) 0 3px, rgba(var(--c),.25) 3px 5px); }
+  #plus.holo { text-shadow:none; filter:drop-shadow(0 0 12px rgba(var(--c),.7)); }
+
+  #controls { position:fixed; left:16px; right:16px; bottom:16px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .group { display:flex; flex-wrap:wrap; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; }
+  button { background:transparent; color:var(--text); border:0; border-radius:6px; padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
+  button[aria-pressed="true"] { background:var(--line); }
+  button.go { background:var(--accent); color:#111; font-weight:700; }
+  #tile { position:fixed; left:16px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:12px; }
+  #tile b { display:block; font-size:20px; }
+  #caption { position:fixed; top:16px; right:16px; max-width:min(360px, calc(100vw - 160px)); font-size:12px; color:#9aa3b8; text-align:right; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="plus"><div id="big" data-text="+2">+2</div><span id="sub">AGENDA POINTS</span></div>
+<div id="tile">Agenda<b id="pts">3/7</b></div>
+<div id="caption"></div>
+<div id="controls">
+  <div class="group" data-key="effect">
+    <button data-v="sparks" aria-pressed="true">Sparks</button>
+    <button data-v="electrons">Electrons</button>
+    <button data-v="both">Both</button>
+    <button data-v="glitchTraces">Glitch + traces</button>
+    <button data-v="decryptArc">Decrypt + arc</button>
+    <button data-v="decryptGlitchTraces">Decrypt + glitch + traces</button>
+    <button data-v="bySide">By side</button>
+  </div>
+  <div class="group" data-key="side">
+    <button data-v="corp" aria-pressed="true">Corp scores</button>
+    <button data-v="runner">Runner steals</button>
+  </div>
+  <div class="group" data-key="mood">
+    <button data-v="you" aria-pressed="true">You</button>
+    <button data-v="opponent">Opponent</button>
+  </div>
+  <div class="group"><button class="go" id="replay">Replay</button></div>
+</div>
+<script>
+const CAPTIONS = {
+  sparks: "Sparks: a burst of arcing streaks, then the +2 flies to the Agenda tile.",
+  electrons: "Electrons: orbiting charges with trails, flung off before the +2 flies to the tile.",
+  both: "Sparks and electrons together.",
+  glitchTraces: "Glitch-in, then circuit traces route from the +2 to the Agenda tile and pulse into it.",
+  decryptArc: "The +2 decrypts from scrambled glyphs with electrons orbiting, then a lightning arc strikes the tile.",
+  decryptGlitchTraces: "The +2 glitches in while decrypting from scrambled glyphs, then circuit traces carry it to the Agenda tile.",
+  bySide: "Corp: hologram card, hex-grid ripple, circuit traces. Runner: glitch + decrypt, sparks, lightning arc.",
+};
+const GLYPHS = "01<>/\\#$%&*+=ABCDEF0123456789アイウエオカキクケコサシスセソ";
+
+const opts = { effect: "sparks", side: "corp", mood: "you" };
+document.querySelectorAll(".group[data-key]").forEach(g => g.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  opts[g.dataset.key] = b.dataset.v; play();
+}));
+document.getElementById("replay").onclick = play;
+
+const c = document.getElementById("c"), ctx = c.getContext("2d");
+const plus = document.getElementById("plus"), big = document.getElementById("big"), sub = document.getElementById("sub");
+const pts = document.getElementById("pts"), tile = document.getElementById("tile"), controls = document.getElementById("controls");
+let W, H;
+function resize() { const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight; c.width = W*dpr; c.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+addEventListener("resize", resize); resize();
+
+let RGB = [255,59,56], K = 1;
+const rgba = (a) => `rgba(${RGB[0]},${RGB[1]},${RGB[2]},${a})`;
+const center = () => ({ x: W/2, y: H*0.45 });
+const tileCenter = () => { const r = tile.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2, r }; };
+
+// ---- scheduling -------------------------------------------------------
+let timers = [], fx = [], particles = [], t0 = 0, raf = 0, glitchUntil = 0, decrypt = null;
+const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+function makeFx(start, dur, draw) { fx.push({ start: performance.now() + start, dur, draw }); }
+function setText(b, s) { big.textContent = b; big.dataset.text = b; sub.textContent = s; }
+
+// ---- the +2 ------------------------------------------------------------
+const BASE = "translate(-50%,-50%) scale(1)";
+function popIn() {
+  plus.animate([
+    { transform:"translate(-50%,-50%) scale(0.2)", opacity:0 },
+    { transform:"translate(-50%,-50%) scale(1.25)", opacity:1, offset:.6 },
+    { transform:BASE, opacity:1 },
+  ], { duration: 450, easing:"cubic-bezier(.3,.7,.3,1)", fill:"forwards" });
+}
+function appear(dur = 0) { plus.animate([{ transform:BASE, opacity:0 }, { transform:BASE, opacity:1 }], { duration: dur, fill:"forwards" }); }
+function fadeOut(dur) { plus.animate([{ opacity:1 }, { opacity:0 }], { duration: dur, fill:"forwards" }); }
+function flyToTile(dur) {
+  const t = tileCenter(), o = center();
+  plus.animate([
+    { transform:BASE, opacity:1 },
+    { transform:`translate(calc(-50% + ${t.x-o.x}px), calc(-50% + ${t.y-o.y}px)) scale(0.15)`, opacity:0 },
+  ], { duration: dur, easing:"cubic-bezier(.5,0,.8,.4)", fill:"forwards" });
+}
+function glitch(dur) { glitchUntil = performance.now() + dur; }
+function startDecrypt(dur) { decrypt = { start: performance.now(), dur, last: 0 }; }
+
+// ---- the Agenda tile --------------------------------------------------
+function surge(sparkCount = 24) {
+  pts.textContent = "5/7";
+  tile.animate([
+    { boxShadow:`0 0 0 0 ${rgba(.9)}`, transform:"scale(1)", borderColor:rgba(1) },
+    { boxShadow:`0 0 18px 6px ${rgba(.5)}`, transform:"scale(1.15)", borderColor:rgba(1), offset:.3 },
+    { boxShadow:`0 0 0 0 ${rgba(0)}`, transform:"scale(1)" },
+  ], { duration: 700 });
+  const t = tileCenter();
+  spawnSparks(t.x, t.y, Math.round(sparkCount*K), 4);
+}
+
+// ---- particles ---------------------------------------------------------
+function spawnSparks(cx, cy, n, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*Math.PI*2, v = speed*(0.35+Math.random());
+    particles.push({ kind:"spark", x:cx, y:cy, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 2,
+      life:0, max:40+Math.random()*40, hot:Math.random()<0.35, w:1+Math.random()*1.5 });
+  }
+}
+function spawnElectrons(cx, cy, n) {
+  for (let i = 0; i < n; i++) {
+    particles.push({ kind:"electron", cx, cy, rx:90+Math.random()*80, ry:22+Math.random()*18,
+      tilt:(i/n)*Math.PI + Math.random()*0.3, phase:Math.random()*Math.PI*2, spin:(0.12+Math.random()*0.06)*(Math.random()<.5?-1:1),
+      life:0, max:95, trail:[], flung:false });
+  }
+}
+
+// ---- circuit traces ----------------------------------------------------
+function chamfer(p, r) {
+  const out = [p[0]];
+  for (let i = 1; i < p.length-1; i++) {
+    const [ax,ay] = p[i-1], [bx,by] = p[i], [cx2,cy2] = p[i+1];
+    const l1 = Math.hypot(bx-ax, by-ay), l2 = Math.hypot(cx2-bx, cy2-by);
+    if (!l1 || !l2) { out.push(p[i]); continue; }
+    const rr = Math.min(r, l1/2, l2/2);
+    out.push([bx-(bx-ax)/l1*rr, by-(by-ay)/l1*rr], [bx+(cx2-bx)/l2*rr, by+(cy2-by)/l2*rr]);
+  }
+  out.push(p.at(-1));
+  const cum = [0];
+  for (let i = 1; i < out.length; i++) cum.push(cum[i-1] + Math.hypot(out[i][0]-out[i-1][0], out[i][1]-out[i-1][1]));
+  return { pts: out, cum };
+}
+function pointAt({ pts: p, cum }, d) {
+  for (let i = 1; i < p.length; i++) if (d <= cum[i]) {
+    const u = (d - cum[i-1]) / ((cum[i]-cum[i-1]) || 1);
+    return [p[i-1][0] + (p[i][0]-p[i-1][0])*u, p[i-1][1] + (p[i][1]-p[i-1][1])*u];
+  }
+  return p.at(-1);
+}
+function strokeRange(path, d0, d1) {
+  ctx.beginPath(); ctx.moveTo(...pointAt(path, d0));
+  for (let i = 1; i < path.pts.length; i++) if (path.cum[i] > d0 && path.cum[i] < d1) ctx.lineTo(...path.pts[i]);
+  ctx.lineTo(...pointAt(path, d1)); ctx.stroke();
+}
+function traces(start, drawDur, holdDur, n) {
+  const o = center(), t = tileCenter();
+  const tx = t.r.right + 3, sign = t.y > o.y ? 1 : -1;
+  const paths = [];
+  for (let i = 0; i < n; i++) {
+    const lane = i - (n-1)/2;
+    const sx = o.x + lane*28, sy = o.y + sign*95, ey = t.y + lane*7;
+    const y1 = sy + sign*Math.abs(ey - sy)*(0.2 + Math.random()*0.4);
+    const x2 = tx + (sx - tx)*(0.3 + Math.random()*0.35);
+    paths.push(chamfer([[sx,sy],[sx,y1],[x2,y1],[x2,ey],[tx,ey]], 18));
+  }
+  const total = drawDur + holdDur + 350;
+  makeFx(start, total, (p) => {
+    const ms = p*total;
+    const fade = ms > drawDur + holdDur ? 1 - (ms - drawDur - holdDur)/350 : 1;
+    paths.forEach((path, j) => {
+      const L = path.cum.at(-1), delay = j*70;
+      const dp = Math.min(1, Math.max(0, (ms - delay)/drawDur)), d = dp*L;
+      if (d <= 0) return;
+      ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.lineJoin = "round";
+      ctx.strokeStyle = rgba((0.4*K + 0.1)*fade); strokeRange(path, 0, d);
+      ctx.fillStyle = rgba(0.9*fade); ctx.fillRect(path.pts[0][0]-3, path.pts[0][1]-3, 6, 6);
+      ctx.shadowBlur = 14; ctx.shadowColor = rgba(1);
+      if (dp < 1) {
+        ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,255,255,${fade})`; strokeRange(path, Math.max(0, d-45), d);
+      } else {
+        const pm = ms - delay - drawDur;
+        for (let q = 0; q < 2; q++) {
+          const pd = ((pm/520) + q*0.5) % 1 * L;
+          ctx.lineWidth = 3; ctx.strokeStyle = rgba(fade); strokeRange(path, Math.max(0, pd-55), pd);
+        }
+        const [ex, ey] = path.pts.at(-1);
+        ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI*2); ctx.fillStyle = rgba(fade); ctx.fill();
+      }
+    });
+  });
+}
+
+// ---- lightning arc ------------------------------------------------------
+function boltPts(x1, y1, x2, y2, disp, depth) {
+  let p = [[x1,y1],[x2,y2]];
+  for (let k = 0; k < depth; k++, disp *= 0.55) {
+    const next = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      const [ax,ay] = p[i-1], [bx,by] = p[i], len = Math.hypot(bx-ax, by-ay) || 1;
+      const off = (Math.random() - .5)*disp;
+      next.push([(ax+bx)/2 - (by-ay)/len*off, (ay+by)/2 + (bx-ax)/len*off], p[i]);
+    }
+    p = next;
+  }
+  return p;
+}
+function polyline(p) { ctx.beginPath(); ctx.moveTo(...p[0]); for (const q of p.slice(1)) ctx.lineTo(...q); ctx.stroke(); }
+function arc(start, dur) {
+  let bolt = null, last = 0;
+  makeFx(start, dur, (p, now) => {
+    const o = center(), t = tileCenter();
+    if (!bolt || now - last > 55) {
+      last = now;
+      const len = Math.hypot(t.x-o.x, t.y-o.y);
+      const main = boltPts(o.x, o.y + 40, t.x, t.y, len*0.3, 7);
+      const branches = [0,1,2].map(() => {
+        const [bx, by] = main[Math.floor(main.length*(0.15 + Math.random()*0.7))];
+        const ang = Math.random()*Math.PI*2, bl = 30 + Math.random()*90;
+        return boltPts(bx, by, bx + Math.cos(ang)*bl, by + Math.sin(ang)*bl, bl*0.5, 4);
+      });
+      bolt = { main, branches };
+    }
+    const flick = (0.5 + Math.random()*0.5) * (p > 0.7 ? (1-p)/0.3 : 1) * (Math.random() < 0.1 ? 0.2 : 1);
+    ctx.lineJoin = "round"; ctx.shadowBlur = 18; ctx.shadowColor = rgba(1);
+    ctx.lineWidth = 5; ctx.strokeStyle = rgba(0.45*flick); polyline(bolt.main);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(255,255,255,${flick})`; polyline(bolt.main);
+    ctx.lineWidth = 1; ctx.strokeStyle = rgba(0.7*flick); bolt.branches.forEach(polyline);
+  });
+}
+
+// ---- hex-grid ripple ----------------------------------------------------
+function hexRipple(start, dur) {
+  makeFx(start, dur, (p) => {
+    const o = center(), s = 24, hx = s*1.5, hy = Math.sqrt(3)*s;
+    const R = p*Math.hypot(W, H)*0.75, band = 90;
+    ctx.lineWidth = 1; ctx.shadowBlur = 0;
+    for (let col = -1; col*hx < W + s; col++) for (let row = -1; row*hy < H + hy; row++) {
+      const x = col*hx, y = row*hy + (col & 1 ? hy/2 : 0);
+      const a = (1 - Math.abs(Math.hypot(x-o.x, y-o.y) - R)/band) * (1-p) * 0.75 * K;
+      if (a <= 0.02) continue;
+      ctx.strokeStyle = rgba(a); ctx.beginPath();
+      for (let v = 0; v < 6; v++) { const ang = Math.PI/3*v; ctx[v ? "lineTo" : "moveTo"](x + Math.cos(ang)*(s-2), y + Math.sin(ang)*(s-2)); }
+      ctx.closePath(); ctx.stroke();
+    }
+  });
+}
+
+// ---- hologram card ------------------------------------------------------
+function holoCard(start, dur) {
+  makeFx(start, dur, (p, now) => {
+    const ms = p*dur, o = center(), w = 260, h = 360;
+    const wob = Math.sin(now/90)*1.5 + (Math.random() < 0.04 ? (Math.random()-.5)*12 : 0);
+    const x = o.x - w/2 + wob, y = o.y - h/2 + 20;
+    const fade = ms > dur - 400 ? (dur - ms)/400 : 1, build = Math.min(1, ms/500);
+    ctx.shadowBlur = 0;
+    if (build > 0.4) {
+      const fa = (build - 0.4)/0.6 * fade;
+      ctx.fillStyle = rgba(0.06*fa); ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = rgba(0.1*fa); ctx.lineWidth = 1; ctx.beginPath();
+      for (let yy = y; yy < y + h; yy += 4) { ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); }
+      ctx.stroke();
+      const sy = y + ((ms/900) % 1)*h, g = ctx.createLinearGradient(0, sy-40, 0, sy);
+      g.addColorStop(0, rgba(0)); g.addColorStop(1, rgba(0.35*fa));
+      ctx.fillStyle = g; ctx.fillRect(x, Math.max(y, sy-40), w, Math.min(40, sy-y));
+      ctx.font = "600 11px ui-monospace, monospace"; ctx.fillStyle = rgba(0.9*fa);
+      ctx.fillText("AGENDA // SCORED", x + 14, y + 22);
+      ctx.fillText("AUTH OK  0x2F7A", x + 14, y + h - 14);
+    }
+    const e = Math.max(0, (build - 0.3)/0.7), lw = 24 + (w/2 - 24)*e, lh = 24 + (h/2 - 24)*e;
+    ctx.strokeStyle = rgba(Math.min(1, build/0.3)*0.95*fade); ctx.lineWidth = 1.5; ctx.shadowBlur = 10; ctx.shadowColor = rgba(1);
+    ctx.beginPath();
+    for (const [cx2, cy2, dx, dy] of [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]) {
+      ctx.moveTo(cx2 + dx*lw, cy2); ctx.lineTo(cx2, cy2); ctx.lineTo(cx2, cy2 + dy*lh);
+    }
+    ctx.stroke();
+  });
+}
+
+// ---- timelines ---------------------------------------------------------
+function play() {
+  timers.forEach(clearTimeout); timers = []; fx = []; particles = []; decrypt = null; glitchUntil = 0;
+  cancelAnimationFrame(raf);
+  plus.getAnimations().forEach(a => a.cancel());
+  plus.className = ""; setText("+2", "AGENDA POINTS");
+  resize(); t0 = performance.now();
+
+  const opp = opts.mood === "opponent", corp = opts.side === "corp";
+  K = opp ? 0.5 : 1;
+  RGB = corp ? [255,59,56] : [0,209,255];
+  plus.style.setProperty("--c", RGB.join(","));
+  // Your panel is at the bottom of the table, the opponent's at the top.
+  if (opp) { tile.style.top = "16px"; tile.style.bottom = "auto"; }
+  else { tile.style.top = "auto"; tile.style.bottom = `${controls.offsetHeight + 32}px`; }
+  pts.textContent = "3/7";
+  document.getElementById("caption").textContent = CAPTIONS[opts.effect];
+  const o = center();
+
+  switch (opts.effect) {
+    case "sparks": case "electrons": case "both":
+      popIn();
+      at(250, () => {
+        if (opts.effect !== "electrons") spawnSparks(o.x, o.y, Math.round(110*K), opp ? 6 : 9);
+        if (opts.effect !== "sparks") spawnElectrons(o.x, o.y, opp ? 4 : 7);
+      });
+      if (!opp && opts.effect !== "electrons") at(520, () => spawnSparks(o.x, o.y, 50, 6));
+      at(1370, () => flyToTile(500));
+      at(1850, () => surge());
+      break;
+
+    case "glitchTraces":
+      appear(); glitch(550);
+      at(650, () => traces(0, 600, 750, 3));
+      at(1250, () => surge(14));
+      at(1950, () => glitch(200));
+      at(2150, () => fadeOut(120));
+      break;
+
+    case "decryptGlitchTraces":
+      appear(); glitch(650); startDecrypt(800);
+      at(900, () => traces(0, 600, 750, 3));
+      at(1500, () => surge(14));
+      at(2200, () => glitch(200));
+      at(2400, () => fadeOut(120));
+      break;
+
+    case "decryptArc":
+      appear(150); startDecrypt(800);
+      spawnElectrons(o.x, o.y, opp ? 3 : 6);
+      at(1150, () => arc(0, 450));
+      at(1180, () => surge(30));
+      at(1650, () => fadeOut(300));
+      break;
+
+    case "bySide":
+      if (corp) {
+        plus.className = "holo";
+        holoCard(0, 2300);
+        at(200, () => appear(300));
+        at(250, () => hexRipple(0, 1400));
+        at(800, () => traces(0, 500, 650, 3));
+        at(1300, () => surge(12));
+        at(1900, () => fadeOut(400));
+      } else {
+        appear(); glitch(500); startDecrypt(700);
+        at(350, () => spawnSparks(o.x, o.y, Math.round(90*K), opp ? 6 : 8));
+        at(1000, () => arc(0, 420));
+        at(1030, () => surge(26));
+        at(1600, () => glitch(180));
+        at(1780, () => fadeOut(120));
+      }
+      break;
+  }
+  raf = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  ctx.globalCompositeOperation = "source-over";
+  ctx.clearRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "lighter";
+
+  // glitch jitter
+  if (now < glitchUntil) {
+    const r = Math.random, set = (k, v) => plus.style.setProperty(k, v);
+    plus.classList.add("glitching");
+    for (const g of ["g1", "g2"]) {
+      const top = r()*70;
+      set(`--${g}x`, `${(r()-.5)*26}px`); set(`--${g}t`, `${top}%`); set(`--${g}b`, `${Math.max(0, 100 - top - 10 - r()*40)}%`);
+    }
+    big.style.transform = `translateX(${(r()-.5)*10}px) skewX(${(r()-.5)*18}deg)`;
+    big.style.opacity = r() < 0.12 ? 0.15 : 1;
+  } else if (plus.classList.contains("glitching")) {
+    plus.classList.remove("glitching"); big.style.transform = ""; big.style.opacity = "";
+  }
+
+  // decrypt scramble
+  if (decrypt) {
+    const e = (now - decrypt.start)/decrypt.dur;
+    if (e >= 1) { setText("+2", "AGENDA POINTS"); decrypt = null; }
+    else if (now - decrypt.last > 45) {
+      decrypt.last = now;
+      const scr = (s, from, to) => [...s].map((ch, i) => {
+        const done = from + (to - from)*(i / Math.max(1, s.length - 1));
+        return ch === " " || e >= done ? ch : GLYPHS[Math.floor(Math.random()*GLYPHS.length)];
+      }).join("");
+      setText(scr("+2", 0.45, 0.65), scr("AGENDA POINTS", 0.1, 1));
+    }
+  }
+
+  fx = fx.filter(f => now - f.start <= f.dur);
+  for (const f of fx) { const p = (now - f.start)/f.dur; if (p >= 0) f.draw(p, now); }
+
+  const opp = opts.mood === "opponent";
+  particles = particles.filter(p => p.life < p.max);
+  for (const p of particles) {
+    p.life++;
+    const k = 1 - p.life/p.max;
+    if (p.kind === "spark") {
+      p.vx *= 0.95; p.vy = p.vy*0.95 + (opp ? 0.35 : 0.18);
+      p.x += p.vx; p.y += p.vy;
+      if (Math.random() < 0.08) continue; // flicker, like an arc
+      ctx.strokeStyle = p.hot ? `rgba(255,255,255,${k})` : rgba(k); ctx.lineWidth = p.w; ctx.lineCap = "round";
+      ctx.shadowBlur = 8; ctx.shadowColor = rgba(1);
+      ctx.beginPath(); ctx.moveTo(p.x - p.vx*2.2, p.y - p.vy*2.2); ctx.lineTo(p.x, p.y); ctx.stroke();
+    } else {
+      p.phase += p.spin;
+      if (p.life < 70) {
+        const grow = Math.min(1, p.life/12);
+        const ex = Math.cos(p.phase)*p.rx*grow, ey = Math.sin(p.phase)*p.ry*grow;
+        p.x = p.cx + ex*Math.cos(p.tilt) - ey*Math.sin(p.tilt);
+        p.y = p.cy + ex*Math.sin(p.tilt) + ey*Math.cos(p.tilt);
+      } else {
+        if (!p.flung) { p.flung = true; const [lx, ly] = p.trail.at(-2) || [p.x, p.y]; p.vx = (p.x-lx)*1.6; p.vy = (p.y-ly)*1.6; }
+        p.x += p.vx; p.y += p.vy;
+      }
+      p.trail.push([p.x, p.y]); if (p.trail.length > 14) p.trail.shift();
+      const fade = p.life < 70 ? 1 : k*3.2;
+      ctx.shadowBlur = 0;
+      for (let i = 1; i < p.trail.length; i++) {
+        ctx.strokeStyle = rgba((i/p.trail.length)*0.7*fade); ctx.lineWidth = 2*(i/p.trail.length);
+        ctx.beginPath(); ctx.moveTo(...p.trail[i-1]); ctx.lineTo(...p.trail[i]); ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, fade)})`;
+      ctx.shadowBlur = 14; ctx.shadowColor = rgba(1);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.shadowBlur = 0;
+  if (particles.length || fx.length || decrypt || now < glitchUntil || now - t0 < 3000) raf = requestAnimationFrame(tick);
+}
+setTimeout(play, 300);
+</script>
+</body>
+</html>

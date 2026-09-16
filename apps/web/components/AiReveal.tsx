@@ -9,10 +9,10 @@ import { CardView } from "./CardView";
 /**
  * Each of the AI's moves, captioned in the middle of the table for as long as
  * it holds the screen ("Corp · Install a card in Remote 1 · 2 clicks left").
- * When the move plays, installs face up, rezzes, scores or uses a card, that
- * card appears large above the caption — like Arena showing the card an
- * opponent casts. The store decides what each move shows and for how long
- * (`aiReveal`); this component only times the display.
+ * When the move plays, installs face up, rezzes or uses a card, that card
+ * appears large above the caption — like Arena showing the card an opponent
+ * casts. A score gets `ScoreMoment` instead. The store decides what each move
+ * shows and for how long (`aiReveal`); this component only times the display.
  */
 export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSide: Side }) {
   const reveal = useGameStore((s) => s.aiReveal);

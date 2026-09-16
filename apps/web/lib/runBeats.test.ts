@@ -14,6 +14,7 @@ import {
   runBeatTimerDueInMs,
   damageOnAccess,
   runResultText,
+  scoresInFlight,
   startRunBeatTimer,
   type AccessedCard,
   type RunBeat,
@@ -24,8 +25,14 @@ const B = "c-b" as InstanceId;
 const ICE = "c-ice" as InstanceId;
 const RD = "rd" as ServerId;
 
-function viewWith(partial: Partial<PlayerView> = {}): PlayerView {
-  return { cards: {}, pendingPrompt: null, ...partial } as unknown as PlayerView;
+function viewWith(partial: Partial<PlayerView> = {}, points = { corp: 0, runner: 0 }): PlayerView {
+  return {
+    cards: {},
+    pendingPrompt: null,
+    corp: { agendaPoints: points.corp },
+    runner: { agendaPoints: points.runner },
+    ...partial,
+  } as unknown as PlayerView;
 }
 
 const runOnRd: GameEvent[] = [
@@ -74,17 +81,37 @@ describe("runBeatsFromEvents", () => {
     ]);
   });
 
-  it("marks a stolen agenda with its points", () => {
+  it("marks a stolen agenda with its points, which land in the Runner's score area before the result", () => {
     const beats = runBeatsFromEvents({
       events: [...runOnRd, { kind: "accessed", cardId: A, code: "30001" }, { kind: "stolen", cardId: A, agendaPoints: 2 }, complete({ stoleAgenda: true })],
       action: runAction,
-      viewAfter: viewWith(),
+      viewAfter: viewWith({}, { corp: 1, runner: 5 }),
       humanSide: "corp",
       attackedServer: null,
       promptSource: null,
     });
     expect(beats[0]).toMatchObject({ byHuman: false, cards: [{ cardId: A, outcome: { kind: "stolen", agendaPoints: 2 } }] });
-    expect(beats[1]).toMatchObject({ kind: "result", byHuman: false, stoleAgenda: true });
+    expect(beats[1]).toEqual({ kind: "score", side: "runner", byHuman: false, cardId: A, code: "30001", points: 2, total: 5 });
+    expect(beats[2]).toMatchObject({ kind: "result", byHuman: false, stoleAgenda: true });
+  });
+
+  it("lands an agenda the Corp scores, with each score's running total", () => {
+    const view = viewWith({ cards: { [A]: { code: "30001" }, [B]: { code: "30002" } } as unknown as PlayerView["cards"] }, { corp: 6, runner: 0 });
+    const beats = runBeatsFromEvents({
+      events: [
+        { kind: "scored", cardId: A, agendaPoints: 2, serverId: "remote-1" },
+        { kind: "scored", cardId: B, agendaPoints: 3, serverId: "remote-2" },
+      ],
+      action: null,
+      viewAfter: view,
+      humanSide: "corp",
+      attackedServer: null,
+      promptSource: null,
+    });
+    expect(beats).toEqual([
+      { kind: "score", side: "corp", byHuman: true, cardId: A, code: "30001", points: 2, total: 3 },
+      { kind: "score", side: "corp", byHuman: true, cardId: B, code: "30002", points: 3, total: 6 },
+    ]);
   });
 
   // #113: accessing a card in R&D or HQ, the Runner's own view names the
@@ -226,6 +253,12 @@ describe("runBeatDurationMs", () => {
     expect(runBeatDurationMs(access(false, 9))).toBe(3500);
   });
 
+  it("gives a score its whole moment, whoever scored", () => {
+    const score: RunBeat = { kind: "score", side: "corp", byHuman: true, cardId: A, code: null, points: 2, total: 2 };
+    expect(runBeatDurationMs(score)).toBe(2400);
+    expect(runBeatDurationMs({ ...score, side: "runner", byHuman: false })).toBe(2400);
+  });
+
   it("times out every result banner", () => {
     const result: RunBeat = { kind: "result", serverId: RD, byHuman: true, outcome: "successful", accessCount: 1, stoleAgenda: false, endedBy: null };
     expect(runBeatDurationMs(result)).toBe(1600);
@@ -339,5 +372,21 @@ describe("asideCardLayout", () => {
     expect(asideCardLayout(3)).toEqual({ columns: 2, cardWidthRem: 5.5 });
     expect(asideCardLayout(6)).toEqual({ columns: 2, cardWidthRem: 4.5 });
     expect(asideCardLayout(9)).toEqual({ columns: 3, cardWidthRem: 4 });
+  });
+});
+
+describe("scoresInFlight", () => {
+  const score = (id: number, side: "corp" | "runner", cardId: InstanceId, points: number) =>
+    ({ id, kind: "score", side, byHuman: false, cardId, code: null, points, total: points }) as RunBeat & { id: number };
+  const access = { id: 1, kind: "access", serverId: RD, byHuman: true, cards: [] } as RunBeat & { id: number };
+
+  it("counts the side's queued scores, waiting behind the card they were stolen with", () => {
+    expect(scoresInFlight([access, score(2, "runner", A, 2), score(3, "corp", B, 3)], "runner", null)).toEqual({ points: 2, cardIds: [A] });
+    expect(scoresInFlight([access, score(2, "runner", A, 2), score(3, "corp", B, 3)], "corp", null)).toEqual({ points: 3, cardIds: [B] });
+  });
+
+  it("stops counting a score once it has landed", () => {
+    expect(scoresInFlight([score(2, "runner", A, 2), score(3, "runner", B, 1)], "runner", 2)).toEqual({ points: 1, cardIds: [B] });
+    expect(scoresInFlight([], "runner", 2)).toEqual({ points: 0, cardIds: [] });
   });
 });
