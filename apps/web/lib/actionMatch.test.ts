@@ -1,6 +1,6 @@
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
-import { cardPickerOptions, discardPicks, offTablePromptCardIds, promptChoosesFromPile, toggleDiscardPick } from "./actionMatch";
+import { cardPickerOptions, handPickPrompt, handPicks, offTablePromptCardIds, promptChoosesFromPile, toggleHandPick } from "./actionMatch";
 
 /** A `choose-card` prompt over `count` cards sitting in R&D — not drawn on the table, so none are individually clickable. */
 function rdSearchView(count: number, optional = true): PlayerView {
@@ -111,23 +111,56 @@ describe("promptChoosesFromPile", () => {
   });
 });
 
-describe("discard picks", () => {
+describe("hand picks", () => {
   const a = "c-a" as InstanceId;
   const b = "c-b" as InstanceId;
   const c = "c-c" as InstanceId;
 
   it("picks, unpicks, and replaces the oldest pick once enough are picked", () => {
-    expect(toggleDiscardPick([], a, 2)).toEqual([a]);
-    expect(toggleDiscardPick([a, b], a, 2)).toEqual([b]);
-    expect(toggleDiscardPick([a, b], c, 2)).toEqual([b, c]);
-    expect(toggleDiscardPick([a], b, 1)).toEqual([b]);
+    expect(toggleHandPick([], a, 2)).toEqual([a]);
+    expect(toggleHandPick([a, b], a, 2)).toEqual([b]);
+    expect(toggleHandPick([a, b], c, 2)).toEqual([b, c]);
+    expect(toggleHandPick([a], b, 1)).toEqual([b]);
   });
+
+  const inGrip = (ids: InstanceId[]) => Object.fromEntries(ids.map((id) => [id, { id, code: "1", zone: { kind: "grip" } }]));
 
   it("keeps only picks the discard prompt still offers, up to what it owes", () => {
     const discard = (options: InstanceId[], max: number) =>
-      ({ viewer: "runner", cards: {}, pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options, min: 1, max, source: null } }) as unknown as PlayerView;
-    expect(discardPicks(discard([a, b], 2), [a, c, b])).toEqual([a, b]);
-    expect(discardPicks(discard([a, b, c], 1), [c, a])).toEqual([c]);
-    expect(discardPicks(rdSearchView(3), [a])).toEqual([]);
+      ({ viewer: "runner", cards: inGrip([a, b, c]), pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options, min: 1, max, source: null } }) as unknown as PlayerView;
+    expect(handPicks(discard([a, b], 2), [a, c, b])).toEqual([a, b]);
+    expect(handPicks(discard([a, b, c], 1), [c, a])).toEqual([c]);
+    expect(handPickPrompt(discard([a, b], 2))).toMatchObject({ kind: "discard", limit: 2, exact: true });
+    expect(handPicks(rdSearchView(3), [a])).toEqual([]);
+    expect(handPickPrompt(rdSearchView(3))).toBeNull();
+  });
+
+  /** Longevity Serum's "trash any number of cards from HQ", with `extra` options that aren't in HQ. */
+  const serumView = (extra: { id: string; zone: string }[] = []) => {
+    const cards = Object.fromEntries([
+      ...[a, b].map((id) => [id, { id, code: "1", zone: { kind: "hq" } }]),
+      ...extra.map(({ id, zone }) => [id, { id, code: "2", zone: { kind: zone } }]),
+    ]);
+    const options = [...[a, b, ...extra.map((e) => e.id)].map((id) => ({ id, label: "Card", effect: {} })), { id: "done", label: "Done", effect: {} }];
+    return {
+      viewer: "corp",
+      cards,
+      pendingPrompt: { player: "corp", kind: "choose-card", options, min: 1, max: 1, source: null, cardAction: "trash", picksLeft: 99 },
+    } as unknown as PlayerView;
+  };
+
+  it("lets a choice from HQ pick up to as many hand cards as it may still ask for", () => {
+    expect(handPickPrompt(serumView())).toEqual({ kind: "choose", cards: new Set([a, b]), limit: 2, exact: false, cardAction: "trash", finishesOnCommit: true });
+    expect(handPicks(serumView(), [b, c, a])).toEqual([b, a]);
+  });
+
+  it("doesn't finish a choice on commit while it offers cards outside the hand", () => {
+    const pick = handPickPrompt(serumView([{ id: "c-arc", zone: "archives" }]))!;
+    expect([...pick.cards]).toEqual([a, b]);
+    expect(pick.finishesOnCommit).toBe(false);
+  });
+
+  it("has no hand picks for the opponent's prompt", () => {
+    expect(handPickPrompt({ ...serumView(), viewer: "runner" } as PlayerView)).toBeNull();
   });
 });

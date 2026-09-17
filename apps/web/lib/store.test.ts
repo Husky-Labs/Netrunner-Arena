@@ -1,4 +1,4 @@
-import { apply, serialize, type Side } from "@netrunner/engine";
+import { apply, resolveEffect, serialize, type Effect, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiLeadMs } from "./aiPacing";
 import { loadSavedGame, type SaveStorage } from "./savedGame";
@@ -365,5 +365,42 @@ describe("AI turn playback", () => {
 
     store().requestAction({ type: "click-credit" });
     expect(store().turnRecap).toBeNull();
+  });
+});
+
+describe("picking hand cards for a prompt", () => {
+  /** The human Corp's first turn, with Longevity Serum's "trash any number of cards from HQ" up (or Sprint's "shuffle 2", `count` 2). */
+  function chooseFromHq(count: number, optional: boolean): void {
+    startGame("corp", 8008);
+    const effect: Effect = { kind: "chooseCards", side: "corp", pool: { zone: "hq" }, action: { kind: "trash" }, count, optional, text: "Trash cards from HQ" };
+    useGameStore.setState({ gameState: resolveEffect(store().gameState!, effect).state });
+  }
+
+  it("only picks a card until the picks are committed, then answers the prompt with each and finishes it", () => {
+    chooseFromHq(99, true);
+    const before = snapshot();
+    const [a, b, c] = store().gameState!.corp.hq;
+    store().toggleHandPick(a!);
+    store().toggleHandPick(b!);
+    store().toggleHandPick(c!);
+    store().toggleHandPick(c!); // put back
+    expect(snapshot()).toBe(before);
+    expect(store().pickedHandCards).toEqual([a, b]);
+
+    store().commitHandPicks();
+    const state = store().gameState!;
+    expect(state.corp.archivesFaceDown).toEqual(expect.arrayContaining([a, b]));
+    expect(state.corp.hq).toContain(c);
+    expect(state.pendingPrompt).toBeNull();
+    expect(store().pickedHandCards).toEqual([]);
+  });
+
+  it("leaves a prompt that must ask again up after committing fewer picks than it takes", () => {
+    chooseFromHq(2, false);
+    const [a] = store().gameState!.corp.hq;
+    store().toggleHandPick(a!);
+    store().commitHandPicks();
+    expect(store().gameState!.corp.archivesFaceDown).toContain(a);
+    expect(store().gameState!.pendingPrompt?.kind).toBe("choose-card");
   });
 });

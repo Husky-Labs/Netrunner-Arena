@@ -14,7 +14,7 @@ import {
   installMenuDetail,
   matchupLabel,
   mulliganPromptText,
-  discardPromptText,
+  handPickText,
   promptOptionLabels,
   installTrashes,
   targetCaption,
@@ -395,16 +395,26 @@ describe("mulligan labels", () => {
   });
 
   it("counts a discard to hand size's picks toward what it owes", () => {
-    expect(discardPromptText(3, 1)).toEqual({
+    const discard = { kind: "discard", limit: 3, exact: true, cardAction: null } as const;
+    expect(handPickText(discard, 1)).toEqual({
       heading: "Discard 3 cards: you're over your maximum hand size.",
       hint: "Click cards in your hand to pick them (1 of 3 picked).",
       button: "Pick 2 more",
     });
-    expect(discardPromptText(1, 1)).toEqual({
+    expect(handPickText({ ...discard, limit: 1 }, 1)).toEqual({
       heading: "Discard 1 card: you're over your maximum hand size.",
       hint: "Click a picked card to put it back.",
       button: "Discard 1 card",
     });
+    expect(handPickText({ ...discard, kind: "carnivore", limit: 2 }, 2)).toMatchObject({ heading: "Carnivore: trash 2 cards from your grip.", button: "Trash 2 cards" });
+  });
+
+  it("names a choice from HQ by what happens to the picked cards", () => {
+    const serum = { kind: "choose", limit: 5, exact: false, cardAction: "trash" } as const;
+    expect(handPickText(serum, 0)).toEqual({ heading: null, hint: "Click cards in your hand to pick them.", button: "Pick a card" });
+    expect(handPickText(serum, 2)).toEqual({ heading: null, hint: "Click cards in your hand to pick them (2 picked).", button: "Trash 2 cards" });
+    expect(handPickText({ ...serum, limit: 2, cardAction: "moveToRD" }, 2)).toMatchObject({ hint: "Click a picked card to put it back.", button: "Shuffle 2 cards into R&D" });
+    expect(handPickText({ ...serum, limit: 1, cardAction: "install" }, 1).button).toBe("Choose 1 card");
   });
 
   it("logs whether each player took a mulligan", () => {

@@ -3,8 +3,8 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, Prompt, PlayerView } from "@netrunner/engine";
 import type { CSSProperties } from "react";
-import { cardPickerOptions, discardPicks, offTablePromptCardIds, promptCardIds } from "../lib/actionMatch";
-import { describeAction, describeEvent, discardPromptText, mulliganPromptText, promptOptionLabels } from "../lib/labels";
+import { cardPickerOptions, handPickPrompt, handPicks, offTablePromptCardIds, promptCardIds, type HandPickPrompt } from "../lib/actionMatch";
+import { describeAction, describeEvent, handPickText, mulliganPromptText, promptOptionLabels } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardPicker } from "./CardPicker";
 import { CardView } from "./CardView";
@@ -48,7 +48,8 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
   const prompt = view.pendingPrompt;
   if (!prompt || actions.length === 0) return null;
   if (prompt.kind === "mulligan") return <MulliganPanel view={view} actions={actions} />;
-  if (prompt.kind === "discard-to-hand-size") return <DiscardBar view={view} />;
+  const handPick = handPickPrompt(view);
+  if (handPick && handPick.kind !== "choose") return <HandPickBar view={view} pick={handPick} />;
 
   const sourceCard = prompt.source ? view.cards[prompt.source] : null;
   const sourceTitle = sourceCard?.code ? getCard(sourceCard.code as CardCode).title : null;
@@ -60,8 +61,9 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
 
   const offTable = offTablePromptCardIds(view);
   const cardActions = actions.filter((action) => action.optionId !== null && offTable.has(action.optionId as InstanceId));
-  const buttonActions = actions.filter((action) => !cardActions.includes(action));
-  const hint = clickable ? "Click a highlighted card, or choose below." : cardActions.length > 0 ? "Hover a card to read it, click to choose it." : null;
+  // Hand cards are picked in the hand and committed by `HandPickControls`, not offered again as buttons.
+  const buttonActions = actions.filter((action) => !cardActions.includes(action) && !handPick?.cards.has(action.optionId as InstanceId));
+  const hint = handPick ? null : clickable ? "Click a highlighted card, or choose below." : cardActions.length > 0 ? "Hover a card to read it, click to choose it." : null;
   const names = promptOptionLabels(view, actions);
   const nameOf = (action: PromptAction) => names[actions.indexOf(action)];
 
@@ -73,6 +75,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
             <span className="text-sm font-semibold text-accent">{heading}</span>
             {hint && <span className="text-[11px] text-[#9aa3b8]">{hint}</span>}
           </div>
+          {handPick && <HandPickControls view={view} pick={handPick} />}
           {buttonActions.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {buttonActions.map((action, i) => {
@@ -108,66 +111,79 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
 }
 
 /**
- * A discard to hand size (CR §5.5.4c) asks for every card it owes at once:
- * clicking hand cards picks them (they rise, ringed), and nothing leaves the
- * hand until the Discard button. The bar stays small, naming the picks, so it
- * doesn't cover the piles beside the hand.
+ * A discard to hand size (CR §5.5.4c) or Carnivore's grip cost asks for
+ * every card it owes at once: clicking hand cards picks them (they rise,
+ * ringed), and nothing leaves the hand until the button. The bar stays small,
+ * naming the picks, so it doesn't cover the piles beside the hand.
  */
-function DiscardBar({ view }: { view: PlayerView }) {
-  const storedPicks = useGameStore((s) => s.discardPicks);
-  const owed = view.pendingPrompt!.max;
-  const picks = discardPicks(view, storedPicks);
-  const { heading, hint, button } = discardPromptText(owed, picks.length);
-  const ready = picks.length === owed;
+function HandPickBar({ view, pick }: { view: PlayerView; pick: HandPickPrompt }) {
+  const picked = handPicks(view, useGameStore((s) => s.pickedHandCards)).length;
+  const { heading } = handPickText(pick, picked);
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+      <div className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm font-semibold text-accent">{heading}</span>
+          <HandPickControls view={view} pick={pick} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The hint, the commit button, and a chip per picked hand card (clicking a
+ * chip puts that card back) for a prompt that picks from the hand (issue #92).
+ */
+function HandPickControls({ view, pick }: { view: PlayerView; pick: HandPickPrompt }) {
+  const picks = handPicks(view, useGameStore((s) => s.pickedHandCards));
+  const { hint, button } = handPickText(pick, picks.length);
+  const ready = picks.length > 0 && (!pick.exact || picks.length === pick.limit);
   const titles = picks.map((id) => {
     const code = view.cards[id]?.code;
     return code ? getCard(code as CardCode).title : "Card";
   });
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
-      <div className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold text-accent">{heading}</span>
-            <span className="text-[11px] text-[#9aa3b8]" aria-live="polite">
-              {hint}
-            </span>
-          </div>
-          <button
-            type="button"
-            disabled={!ready}
-            className="focus-ring rounded bg-accent px-3 py-1 text-xs font-semibold text-ink hover:bg-accent/85 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[#9aa3b8] disabled:ring-1 disabled:ring-line"
-            onClick={() => {
-              const store = useGameStore.getState();
-              store.setHoveredCard(null);
-              store.discardPicked();
-            }}
-          >
-            {button}
-          </button>
-        </div>
-        {picks.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {picks.map((id, i) => {
-              const title = titles[i]!;
-              const total = titles.filter((t) => t === title).length;
-              const nth = titles.slice(0, i + 1).filter((t) => t === title).length;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className="focus-ring rounded-full border border-line bg-ink px-2 py-0.5 text-[11px] hover:border-accent"
-                  aria-label={total > 1 ? `Put back ${title} (${nth} of ${total})` : `Put back ${title}`}
-                  onClick={() => useGameStore.getState().togglePickToDiscard(id)}
-                >
-                  {title} <span aria-hidden>×</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[11px] text-[#9aa3b8]" aria-live="polite">
+          {hint}
+        </span>
+        <button
+          type="button"
+          disabled={!ready}
+          className="focus-ring rounded bg-accent px-3 py-1 text-xs font-semibold text-ink hover:bg-accent/85 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[#9aa3b8] disabled:ring-1 disabled:ring-line"
+          onClick={() => {
+            const store = useGameStore.getState();
+            store.setHoveredCard(null);
+            store.commitHandPicks();
+          }}
+        >
+          {button}
+        </button>
       </div>
+      {picks.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {picks.map((id, i) => {
+            const title = titles[i]!;
+            const total = titles.filter((t) => t === title).length;
+            const nth = titles.slice(0, i + 1).filter((t) => t === title).length;
+            return (
+              <button
+                key={id}
+                type="button"
+                className="focus-ring rounded-full border border-line bg-ink px-2 py-0.5 text-[11px] hover:border-accent"
+                aria-label={total > 1 ? `Put back ${title} (${nth} of ${total})` : `Put back ${title}`}
+                onClick={() => useGameStore.getState().toggleHandPick(id)}
+              >
+                {title} <span aria-hidden>×</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
