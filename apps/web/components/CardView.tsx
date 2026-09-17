@@ -20,7 +20,7 @@ import { CardText } from "./CardText";
  * - zoom: the hover preview, `--zoom-w`
  * - large: fixed-width overlays (access)
  */
-export type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
+type CardSize = "board" | "hand" | "stage" | "menu" | "zoom" | "large";
 
 const SIZES: Record<CardSize, { width: string; fixedAspect: boolean }> = {
   // All draw the large image: a board card on a sparse table is wider than the medium one, and twice that on a 2x screen.

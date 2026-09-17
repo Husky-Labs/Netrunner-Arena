@@ -59,7 +59,7 @@ interface AiStep {
 }
 
 /** The AI's move on screen, captioned mid-table by `AiReveal`, with the card it put into play shown large when there is one. `seq` tells two reveals of the same move in a row apart. */
-export interface AiReveal {
+interface AiReveal {
   cardId: InstanceId | null;
   label: string;
   /** How many clicks the AI has left, when the move spent one. */
@@ -70,14 +70,14 @@ export interface AiReveal {
 }
 
 /** The "Corp's turn" banner as the AI's turn begins. */
-export interface TurnBanner {
+interface TurnBanner {
   side: Side;
   holdMs: number;
   seq: number;
 }
 
 /** What the AI did over its turn, shown once the turn is over until the human dismisses it or acts. */
-export interface TurnRecap {
+interface TurnRecap {
   side: Side;
   lines: string[];
   more: number;
@@ -85,7 +85,7 @@ export interface TurnRecap {
 }
 
 /** A run-outcome beat waiting its turn on screen. `id` tells two identical beats in a row apart. */
-export type QueuedRunBeat = RunBeat & { id: number };
+type QueuedRunBeat = RunBeat & { id: number };
 
 export type UiPhase = "home" | "playing" | "gameover";
 

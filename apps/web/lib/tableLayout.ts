@@ -20,7 +20,7 @@ export const BOARD_CARD_MAX = 200;
 export const HAND_LIFT_GAP = 12;
 export const HAND_HOVER_SCALE = 1.04;
 /** The hand fan's outermost cards tilt this many degrees, less for a small hand (`handFanShape`). */
-export const HAND_MAX_ROTATE = 8;
+const HAND_MAX_ROTATE = 8;
 
 /**
  * How far apart the hand fan's cards sit (`overlap`, left edge to left edge)
@@ -69,7 +69,7 @@ export interface ReadoutMetrics {
 }
 
 /** A window this tall gets the readout the design called for: a 120px portrait, 26px credits, 22px stat numbers, 11px labels. */
-export const READOUT_DESIGN_HEIGHT = 941;
+const READOUT_DESIGN_HEIGHT = 941;
 const TITLE_LEADING = 1.25;
 
 /** Mirrors `PlayerAvatar`'s classes, which read these sizes back through `readoutCssVars`. */

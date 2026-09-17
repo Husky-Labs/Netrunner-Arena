@@ -22,7 +22,7 @@ import { allocateInstanceId, type InstanceId } from "./ids.js";
  */
 
 /** A hand, a deck, or facedown Archives. */
-export function isHiddenPile(zone: ZoneRef): boolean {
+function isHiddenPile(zone: ZoneRef): boolean {
   switch (zone.kind) {
     case "hq":
     case "rd":

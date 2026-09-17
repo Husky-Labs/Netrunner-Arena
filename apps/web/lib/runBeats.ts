@@ -30,7 +30,7 @@ export interface AccessedCard {
 }
 
 /** A `damage` event as an `AccessDamage`. The trashed cards are in the Runner's heap by now, face up for both players. */
-export function accessDamage(event: GameEvent, view: Pick<PlayerView, "cards">): AccessDamage {
+function accessDamage(event: GameEvent, view: Pick<PlayerView, "cards">): AccessDamage {
   const ids = Array.isArray(event.cardIds) ? (event.cardIds as InstanceId[]) : [];
   return {
     amount: typeof event.amount === "number" ? event.amount : 0,

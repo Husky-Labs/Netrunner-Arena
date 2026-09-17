@@ -3,6 +3,13 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+// Every package is used only through its entry point (package.json
+// "exports"), never by reaching into another package's files.
+const PACKAGE_BOUNDARY = {
+  group: ["@netrunner/*/*", "**/packages/*/src/**", "**/apps/web/**"],
+  message: "Import another package through its entry point (e.g. \"@netrunner/engine\"), not its files.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -25,6 +32,17 @@ export default tseslint.config(
     rules: {
       // `const { dropped, ...kept } = obj` is how a field gets left out of a copy.
       "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
+      "no-restricted-imports": ["error", { patterns: [PACKAGE_BOUNDARY] }],
+    },
+  },
+  // Type-aware checks on the shipped code: a `switch` over a union (an
+  // `Action`, an `Effect`, a prompt kind) must handle every member, so adding
+  // a member points at each place that needs a case.
+  {
+    files: ["packages/*/src/**/*.ts", "apps/web/{app,components,lib}/**/*.{ts,tsx}"],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      "@typescript-eslint/switch-exhaustiveness-check": ["error", { considerDefaultExhaustiveForUnions: true }],
     },
   },
   // apps/web: React/Next in the browser — needs DOM globals and JSX parsing,
@@ -48,6 +66,7 @@ export default tseslint.config(
         "error",
         {
           patterns: [
+            PACKAGE_BOUNDARY,
             {
               group: ["@netrunner/ai", "@netrunner/ai/*", "@netrunner/web", "@netrunner/web/*"],
               message: "packages/engine must not depend on ai or web (spec §3.3).",
@@ -69,6 +88,7 @@ export default tseslint.config(
         "error",
         {
           patterns: [
+            PACKAGE_BOUNDARY,
             {
               group: ["@netrunner/web", "@netrunner/web/*"],
               message: "packages/ai must not depend on web (spec §3.3).",

@@ -12,7 +12,7 @@ import { GLOSSARY, type GlossaryEntry, type GlossaryId } from "./glossary";
  * strength: nothing hidden.
  */
 
-export interface KeyRow {
+interface KeyRow {
   label: string;
   value: string;
   /** A card-text symbol drawn with the value, e.g. "[mu]". */
@@ -21,7 +21,7 @@ export interface KeyRow {
   text: string;
 }
 
-export interface KeyChip {
+interface KeyChip {
   entryId: GlossaryId;
   name: string;
   text: string;

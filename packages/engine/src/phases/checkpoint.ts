@@ -93,7 +93,7 @@ function newestCopy(copies: readonly InstanceId[], events: readonly GameEvent[])
  * applied once at install, so trashing it takes that memory back off; the
  * memory its own card used is freed by leaving the rig.
  */
-export function trashSupersededCards(state: GameState, events: readonly GameEvent[]): { state: GameState; events: GameEvent[] } {
+function trashSupersededCards(state: GameState, events: readonly GameEvent[]): { state: GameState; events: GameEvent[] } {
   const copiesByTitle = new Map<string, InstanceId[]>();
   for (const id of activeIds(state)) {
     const def = getCard(state.cards[id]!.code);

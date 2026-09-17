@@ -21,7 +21,8 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 
 - `pnpm test` — all vitest tests. Target while working: `pnpm test packages/engine/test/cards/30039.test.ts`.
 - `pnpm typecheck` — engine, tests and web.
-- `pnpm run lint`
+- `pnpm run lint` — also blocks importing another package's files (use its entry point) and non-exhaustive `switch`es over unions.
+- `pnpm knip` — unused files, exports and dependencies; delete or un-export what it flags.
 - `pnpm sim:check` — 200 bot-vs-bot games on seed 1, as CI runs; must report 0 crashes, illegal actions and stalls. It prints the seed of any failing game. Compare AI changes against the baseline in `docs/AI_STATUS.md`; `pnpm sim --games N --seed S` for other runs.
 - `pnpm --filter @netrunner/web run e2e` — Playwright smoke test (port 4300). Run for UI changes.
 - Dev server: the preview launch config `web` (`.claude/launch.json`), not Bash.
@@ -31,9 +32,9 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 - First, rename the session to the issue's title, not its number: call `mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"` and e.g. "Zoom the table into the attacked server", not "#116". The app titles sessions from your first message, so without this call the number sticks.
 - One issue per branch and PR; put `Closes #N` in the PR body.
 - Read the files the issue names first; don't survey the whole repo.
-- Use targeted tests while iterating, then run test, typecheck, lint and sim once before opening the PR.
-- Only open the browser for issues that change the UI, and prefer `read_page` over screenshots.
-- Docs describe the current state, not history. Only edit one when something it says becomes false, or when you add a simplification or limitation. The story of a change goes in the PR description. Keep them short:
+- Use targeted tests while iterating, then run test, typecheck, lint, knip and `sim:check` once before opening the PR.
+- Only open the browser for issues that change the UI, and prefer `read_page` over screenshots. The `playtest` skill has the techniques for inspecting a live game.
+- Docs describe the current state, not history. Only edit one when something it says becomes false, or when you add a simplification or limitation. The story of a change goes in the PR description. Name the behaviour and the file that owns it, not exact sizes, delays or other constants (those live in code and tests). Keep them short:
   - `docs/CARD_STATUS.md` — one row per card: what's simplified or non-obvious
   - `docs/RULES_QUESTIONS.md` — where the engine differs from the rules; delete an entry once it's fixed
   - `docs/UI_STATUS.md` — what the app does now and what isn't built

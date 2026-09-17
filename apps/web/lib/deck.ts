@@ -5,8 +5,8 @@ import type { GameSetup } from "@netrunner/engine";
  * The System Gateway tutorial identities (no ability), which play the
  * starter decks — the default first game (spec §8).
  */
-export const CORP_IDENTITY = asCardCode("30077");
-export const RUNNER_IDENTITY = asCardCode("30076");
+const CORP_IDENTITY = asCardCode("30077");
+const RUNNER_IDENTITY = asCardCode("30076");
 
 /** Which identity each side plays. */
 export interface IdentityChoice {

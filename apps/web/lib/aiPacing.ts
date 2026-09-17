@@ -21,7 +21,7 @@ const CLICK_HOLD_MS = 1500;
 /** Everything else, inside a run included: the run scene paces itself on the camera. */
 const MINOR_HOLD_MS = 800;
 /** The "Corp's turn" banner, before the AI's first move of its turn. */
-export const TURN_BANNER_MS = 1500;
+const TURN_BANNER_MS = 1500;
 /** Before the AI's first move in reply to the player's, when no banner is up. */
 const LEAD_MS = 600;
 

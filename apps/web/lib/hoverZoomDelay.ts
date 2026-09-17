@@ -1,7 +1,7 @@
 /** Hover a card this long before `HoverZoom` shows it large, so sweeping the pointer across the table doesn't flash cards up. */
 export const ZOOM_OPEN_DELAY_MS = 600;
 /** Moving onto another card within this long of a zoom closing shows the next one at once. */
-export const ZOOM_REOPEN_WINDOW_MS = 300;
+const ZOOM_REOPEN_WINDOW_MS = 300;
 
 /**
  * How long to wait before the zoom follows the hovered card (0: at once).

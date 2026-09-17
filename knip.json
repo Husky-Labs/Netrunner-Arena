@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {},
+    "packages/data": {},
+    "packages/engine": {},
+    "packages/ai": {},
+    "apps/web": {}
+  },
+  "ignore": [
+    "apps/web/public/prototypes/**"
+  ]
+}

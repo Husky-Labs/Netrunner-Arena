@@ -237,7 +237,7 @@ function replyBonus(state: GameState, candidates: readonly Action[], difficulty:
  * action on. Easy is Normal without the search or rezzing ice on approach,
  * and with these mistakes, so it still builds a board (issue #48).
  */
-export const EASY_CORP_MISTAKE_RATE = 0.4;
+const EASY_CORP_MISTAKE_RATE = 0.4;
 
 export function chooseCorpAction(state: GameState, actions: readonly Action[], difficulty: Difficulty, botRng: RngState): { action: Action; botRng: RngState } {
   const mulligan = mulliganAction(state, "corp", actions);

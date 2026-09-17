@@ -7,7 +7,7 @@ import { z } from "zod";
  * schema drift upstream is caught at ingest time instead of producing a
  * quietly-broken card.
  */
-export const TypeCodeSchema = z.enum([
+const TypeCodeSchema = z.enum([
   "identity",
   "event",
   "hardware",
@@ -21,10 +21,10 @@ export const TypeCodeSchema = z.enum([
 ]);
 export type TypeCode = z.infer<typeof TypeCodeSchema>;
 
-export const SideCodeSchema = z.enum(["corp", "runner"]);
+const SideCodeSchema = z.enum(["corp", "runner"]);
 export type SideCode = z.infer<typeof SideCodeSchema>;
 
-export const FactionCodeSchema = z.enum([
+const FactionCodeSchema = z.enum([
   "anarch",
   "criminal",
   "shaper",
@@ -40,7 +40,7 @@ export const FactionCodeSchema = z.enum([
 ]);
 export type FactionCode = z.infer<typeof FactionCodeSchema>;
 
-export const RawCardSchema = z
+const RawCardSchema = z
   .object({
     code: z.string().regex(/^\d{5}$/),
     title: z.string(),
@@ -74,7 +74,7 @@ export type RawCard = z.infer<typeof RawCardSchema>;
 
 export const RawCardListSchema = z.array(RawCardSchema);
 
-export const RawPackSchema = z
+const RawPackSchema = z
   .object({
     code: z.string(),
     name: z.string(),
@@ -87,7 +87,7 @@ export const RawPackSchema = z
   .strict();
 export const RawPackListSchema = z.array(RawPackSchema);
 
-export const RawCycleSchema = z
+const RawCycleSchema = z
   .object({
     code: z.string(),
     name: z.string(),

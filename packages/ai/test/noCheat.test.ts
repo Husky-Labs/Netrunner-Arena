@@ -1,10 +1,12 @@
-import type { CardCode } from "@netrunner/data";
+import { STANDARD_DECKS, TUTORIAL_DECKS, deckCodes, type CardCode, type DeckDef } from "@netrunner/data";
 import {
   allocateInstanceId,
   apply,
+  isHiddenFrom,
   legalActions,
   moveCard,
   newCardInstance,
+  newGame,
   seedRng,
   view,
   type GameState,
@@ -42,7 +44,58 @@ function replaceZoneContents(state: GameState, ids: readonly InstanceId[], repla
   return { state: { ...state, cards, nextInstanceSeq: seq }, newIds };
 }
 
+/**
+ * Gives the cards `viewer` can't see on the other side (HQ and R&D, or the
+ * grip and stack) each other's codes, in reverse order. Ids stay put, so the
+ * run, prompts and the view's slot names still line up. A card being accessed
+ * is visible to the Runner, so it's left alone.
+ */
+function reshuffleHiddenCards(state: GameState, viewer: Side): GameState {
+  const pile = viewer === "runner" ? [...state.corp.hq, ...state.corp.rd] : [...state.runner.grip, ...state.runner.stack];
+  const hidden = pile.filter((id) => id !== state.pendingPrompt?.source && isHiddenFrom(state.cards[id]!, viewer));
+  const codes = hidden.map((id) => state.cards[id]!.code).reverse();
+  const cards = { ...state.cards };
+  hidden.forEach((id, i) => {
+    cards[id] = { ...cards[id]!, code: codes[i]! };
+  });
+  return { ...state, cards };
+}
+
 describe("no-cheat invariance (spec §9.1/§9.3): the bot's chosen action must not depend on hidden information", () => {
+  it("across whole bot games, no decision of either side changes when the other side's hidden cards do", () => {
+    const pairs: [DeckDef, DeckDef][] = [
+      [TUTORIAL_DECKS.find((d) => d.side === "corp")!, TUTORIAL_DECKS.find((d) => d.side === "runner")!],
+      [STANDARD_DECKS.filter((d) => d.side === "corp")[0]!, STANDARD_DECKS.filter((d) => d.side === "runner")[0]!],
+      [STANDARD_DECKS.filter((d) => d.side === "corp")[1]!, STANDARD_DECKS.filter((d) => d.side === "runner")[1]!],
+    ];
+    // Some games end in a couple of turns, so play until enough decisions have been checked.
+    let checked = 0;
+    for (let g = 0; g < 12 && checked < 600; g++) {
+      const [corpDeck, runnerDeck] = pairs[g % pairs.length]!;
+      let state = newGame({
+        seed: 300 + g,
+        corp: { identityCode: corpDeck.identity, deckCodes: deckCodes(corpDeck) },
+        runner: { identityCode: runnerDeck.identity, deckCodes: deckCodes(runnerDeck) },
+      });
+      let botRng = { corp: seedRng(1), runner: seedRng(2) };
+      for (let i = 0; i < 2000 && state.winner === null; i++) {
+        const side = decidingSide(state);
+        const actions = legalActions(state, side);
+        const choice = chooseGameAction(state, side, actions, "normal", botRng[side]);
+        if (actions.length > 1) {
+          const reshuffled = reshuffleHiddenCards(state, side);
+          const context = `seed ${300 + g}, decision ${i}, ${side}`;
+          expect(legalActions(reshuffled, side), context).toEqual(actions);
+          expect(chooseGameAction(reshuffled, side, actions, "normal", botRng[side]).action, context).toEqual(choice.action);
+          checked++;
+        }
+        botRng = { ...botRng, [side]: choice.botRng };
+        state = apply(state, choice.action).state;
+      }
+    }
+    expect(checked).toBeGreaterThan(500);
+  }, 60_000);
+
   it("Corp's decision is unchanged when the Runner's grip and stack are swapped for different cards", () => {
     const state = baselineGame();
     const side = decidingSide(state);

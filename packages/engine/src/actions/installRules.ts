@@ -14,7 +14,7 @@ import type { GameEvent, InstallDestination, RuleViolation } from "./types.js";
 type RunnerInstallableType = "program" | "hardware" | "resource";
 
 /** The first active Runner card (rig or identity) offering an unused `providesInstallDiscount` applicable to `typeCode`, if any. */
-export function findRunnerInstallDiscountProvider(state: GameState, typeCode: string): InstanceId | null {
+function findRunnerInstallDiscountProvider(state: GameState, typeCode: string): InstanceId | null {
   const candidates = [state.runner.identity, ...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
   for (const id of candidates) {
     const card = state.cards[id];
