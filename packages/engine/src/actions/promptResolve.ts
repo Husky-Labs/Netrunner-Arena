@@ -2,14 +2,12 @@ import type { Effect } from "../effects/types.js";
 import { resolveEffect, type EffectContext } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
+import { isEffectPrompt } from "../state/prompt.js";
 import { moveCard } from "../state/zones.js";
 import { resolveAccessOrder, resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
 import { resolveMulligan } from "../phases/mulligan.js";
 import { resumeSubroutines } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
-
-/** Prompts whose options are `{ id, label, effect }`: answering one resolves that option's effect. */
-const EFFECT_PROMPT_KINDS = new Set(["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"]);
 
 /**
  * Resolves the pending prompt:
@@ -17,7 +15,7 @@ const EFFECT_PROMPT_KINDS = new Set(["effect-choice", "effect-choice-subroutine"
  *   the phase machine (`advance`) re-issues the prompt if more discards are
  *   still needed, since hand size vs. max hand size is recomputed each time
  *   rather than tracked as a counter.
- * - "access-trash-decision" (CR §7.2.2, M4) — pay-to-trash during a breach.
+ * - "access-trash-decision" (CR §7.2.2) — pay-to-trash during a breach.
  * - "carnivore-grip-cost" — one grip card toward Carnivore's cost.
  * - "mulligan" (CR §1.6.6) — keep the opening hand or redraw it.
  * - "access-order" (CR §7.3.4) — the next card a breach accesses.
@@ -69,19 +67,21 @@ export function applyResolvePrompt(
     return resolveAccessOrder(state, optionId);
   }
 
-  if (EFFECT_PROMPT_KINDS.has(prompt.kind)) {
+  if (isEffectPrompt(prompt)) {
     const options = prompt.options as readonly { id: string; effect: Effect }[];
     const chosen = options.find((o) => o.id === optionId);
     if (!chosen) return { state, events: [], error: { message: "Must choose one of the offered options" } };
 
     const fromSubroutine = prompt.kind.endsWith("-subroutine");
-    const context: EffectContext = {
+    const context: EffectContext = prompt.resume?.context ?? {
       ...(prompt.source ? { selfId: prompt.source } : {}),
       // A prompt this option raises in turn is still part of the subroutine.
       ...(fromSubroutine ? { midSubroutineResolution: true } : {}),
     };
+    const then = prompt.resume?.then;
+    const effect: Effect = then ? { kind: "sequence", effects: [chosen.effect, then] } : chosen.effect;
     let next: GameState = { ...state, pendingPrompt: null };
-    const result = resolveEffect(next, chosen.effect, context);
+    const result = resolveEffect(next, effect, context);
     next = result.state;
     const events = [...result.events];
 

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc -b && tsc -p tsconfig.tests.json && tsc --noEmit -p apps/web",
-    "sim": "pnpm --filter @netrunner/ai run sim"
+    "sim": "pnpm --filter @netrunner/ai run sim",
+    "sim:check": "pnpm --filter @netrunner/ai run sim --games 200 --seed 1"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

@@ -1,10 +1,9 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import type { Action, InstanceId, PlayerView, Side } from "@netrunner/engine";
+import { AGENDA_POINTS_TO_WIN, type Action, type InstanceId, type PlayerView, type Side } from "@netrunner/engine";
 import type { CSSProperties, ReactNode } from "react";
 import {
-  AGENDA_POINTS_TO_WIN,
   BASE_CLICKS,
   agendaTip,
   badPublicityTip,

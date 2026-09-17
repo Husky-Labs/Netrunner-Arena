@@ -4,7 +4,7 @@ import type { CardScript } from "./types.js";
 /**
  * Cleaver (Icebreaker - Fracter). Printed text: "Interface -> 1 credit:
  * Break up to 2 barrier subroutines. 2 credits: +1 strength."
- * Fully scripted — both abilities are within M4's icebreaker model.
+ * Fully scripted.
  */
 const cleaver: CardScript = {
   code: asCardCode("30006"),

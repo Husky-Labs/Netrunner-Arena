@@ -106,9 +106,7 @@ export interface TriggeredAbility {
 
 /**
  * One file per card, registered by code (spec §7.1). Fields are added as
- * real card text needs them — this is the subset M4/M5 have needed so far,
- * not the full final shape (statics and paid activated abilities beyond
- * icebreakers aren't modeled yet; add them the same incremental way).
+ * real card text needs them, not speculatively; add new ones the same way.
  */
 export interface CardScript {
   code: CardCode;
@@ -149,7 +147,7 @@ export interface CardScript {
    * card's *own* install cost). Runner-side only; nothing in this pool
    * needs the Corp-side equivalent yet. Consumed once per turn — tracked
    * via a flag on this card's own instance, cleared at every turn-begin
-   * alongside every other "once per turn" flag (state/turn.ts).
+   * alongside every other "once per turn" flag (phases/turn.ts).
    */
   providesInstallDiscount?: { cardTypes?: readonly ("program" | "hardware" | "resource")[]; amount: number };
 }

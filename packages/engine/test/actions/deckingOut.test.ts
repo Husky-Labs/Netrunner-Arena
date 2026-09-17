@@ -6,12 +6,12 @@ import { findZoneInvariantViolations } from "../../src/state/invariants.js";
 import { testSetup } from "../helpers/testGame.js";
 
 /**
- * M3 exit test (spec §13): two bots that only click for credits and draw
+ * Two bots that only click for credits and draw
  * play until the Corp decks out (CR §1.7.2c) — zero illegal actions, because
  * every move comes straight from `legalActions`, and invariants hold
  * throughout. Runs 20 independent seeded games to rule out a seed-specific fluke.
  */
-describe("M3 exit test: click-only bots play to a decking-out win", () => {
+describe("click-only bots play to a decking-out win", () => {
   function pickAction(state: ReturnType<typeof newGame>, side: "corp" | "runner") {
     const actions = legalActions(state, side);
     // Prefer draw (exhausts R&D fastest) so the game terminates quickly; both

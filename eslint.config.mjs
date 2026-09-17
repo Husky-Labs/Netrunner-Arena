@@ -21,6 +21,12 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    rules: {
+      // `const { dropped, ...kept } = obj` is how a field gets left out of a copy.
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
+    },
+  },
   // apps/web: React/Next in the browser — needs DOM globals and JSX parsing,
   // and TS's own unused-vars checking already covers what no-undef would.
   {

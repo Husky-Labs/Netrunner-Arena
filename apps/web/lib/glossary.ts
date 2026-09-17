@@ -1,5 +1,5 @@
 import { getCard, type CardCode } from "@netrunner/data";
-import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, type InstanceId, type PlayerView, type Side } from "@netrunner/engine";
+import { AGENDA_POINTS_TO_WIN, CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, type InstanceId, type PlayerView, type Side } from "@netrunner/engine";
 
 /**
  * Plain-English explanations of the game's terms: the glossary drawer's
@@ -11,7 +11,6 @@ import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, type InstanceId, type Pla
  */
 
 export const BASE_CLICKS: Record<Side, number> = { corp: CORP_CLICKS_PER_TURN, runner: RUNNER_CLICKS_PER_TURN };
-export const AGENDA_POINTS_TO_WIN = 7;
 
 export const GLOSSARY_GROUPS = ["Stats and winning", "Card types", "Subtypes", "Keywords and symbols", "Runs", "Places"] as const;
 export type GlossaryGroup = (typeof GLOSSARY_GROUPS)[number];

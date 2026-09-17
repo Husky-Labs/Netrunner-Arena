@@ -23,9 +23,9 @@ export interface RunState {
   brokenSubroutines: Record<InstanceId, number[]>;
   /** Icebreaker instance id -> temporary +strength for the CURRENT encounter only (CR §9.5.7b: pump abilities imply "for the remainder of the current encounter"). Cleared on every encounter-ice entry. */
   strengthBoosts: Record<InstanceId, number>;
-  /** Stack of access-count modifiers evaluated at breach time (spec §6.5) — always 0 until M5 scripts cards like Docklands Pass. */
+  /** Extra cards to access at breach time (spec §6.5), set by a run event's `accessBonus`. Docklands Pass is handled separately in phases/breach.ts. */
   accessCountModifier: number;
-  /** Sum of active rez-cost modifiers for this run (spec §6.4) — always 0 until M5. */
+  /** Added to the rez cost of each piece of ice during this run (spec §6.4) — e.g. Tread Lightly's +3. */
   rezCostModifier: number;
   /** CR §11.4.1b "fills their bad publicity fund" — tracked but not yet spendable; see docs/RULES_QUESTIONS.md. */
   badPublicityFund: number;

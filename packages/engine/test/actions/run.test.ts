@@ -37,7 +37,7 @@ describe("runs against an empty server (CR §11.4, no ice)", () => {
   });
 });
 
-describe("two-ice scenario (M4 exit test): break one, ended by the other", () => {
+describe("two-ice scenario: break one, ended by the other", () => {
   it("breaks the outer Barrier, then is ended by the unbroken inner Barrier's ETR subroutine", () => {
     // Palisade (innermost) installed first, Ping installed second -> outermost.
     const { state: setup, iceIds, breakerId, remoteId } = buildIceScenario(["30072", "30055"], "30006");

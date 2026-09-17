@@ -1,3 +1,5 @@
+import type { EffectContext } from "../effects/conditions.js";
+import type { Effect } from "../effects/types.js";
 import type { InstanceId } from "./ids.js";
 import type { Side } from "./side.js";
 
@@ -29,4 +31,20 @@ export interface Prompt {
   cardAction?: string;
   /** For a "choose-card" prompt raised by `chooseCards`: how many more cards it may still ask for, this one included. Absent when a condition ends the choosing instead. */
   picksLeft?: number;
+  /**
+   * Only on an effect prompt (`isEffectPrompt`): how resolution carries on
+   * once it's answered. The chosen option's effect resolves with `context`,
+   * the context of the effect that asked (so a trigger's event card and
+   * server survive the question), and then `then`, the steps of any
+   * enclosing `sequence` that came after the step that asked. `view()`
+   * leaves it out.
+   */
+  resume?: { context: EffectContext; then?: Effect };
+}
+
+const EFFECT_PROMPT_KINDS: ReadonlySet<string> = new Set(["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine"]);
+
+/** Whether the prompt's options are `{ id, label, effect }`, so answering one resolves that option's effect. */
+export function isEffectPrompt(prompt: Prompt): boolean {
+  return EFFECT_PROMPT_KINDS.has(prompt.kind);
 }
