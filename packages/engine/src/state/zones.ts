@@ -1,5 +1,5 @@
 import { getCard } from "@netrunner/data";
-import { emptyCounters, ownerOfZone, type CardInstance, type ZoneRef } from "./card.js";
+import { emptyCounters, ownerOfZone, type CardInstance, type TurnFlags, type ZoneRef } from "./card.js";
 import type { GameState } from "./game.js";
 import type { InstanceId } from "./ids.js";
 import { newCentralServer, newRemoteServer, type Server } from "./server.js";
@@ -54,9 +54,7 @@ export function withZoneIds(state: GameState, zone: ZoneRef, ids: InstanceId[]):
     case "rd":
       return { ...state, corp: { ...state.corp, rd: ids } };
     case "archives":
-      return zone.faceup
-        ? { ...state, corp: { ...state.corp, archivesFaceUp: ids } }
-        : { ...state, corp: { ...state.corp, archivesFaceDown: ids } };
+      return zone.faceup ? { ...state, corp: { ...state.corp, archivesFaceUp: ids } } : { ...state, corp: { ...state.corp, archivesFaceDown: ids } };
     case "corp-score":
       return { ...state, corp: { ...state.corp, scoreArea: ids } };
     case "server-ice":
@@ -78,9 +76,7 @@ export function withZoneIds(state: GameState, zone: ZoneRef, ids: InstanceId[]):
     case "rig-resource":
       return { ...state, runner: { ...state.runner, rig: { ...state.runner.rig, resources: ids } } };
     case "set-aside":
-      return zone.side === "corp"
-        ? { ...state, corp: { ...state.corp, setAside: ids } }
-        : { ...state, runner: { ...state.runner, setAside: ids } };
+      return zone.side === "corp" ? { ...state, corp: { ...state.corp, setAside: ids } } : { ...state, runner: { ...state.runner, setAside: ids } };
     case "identity":
       throw new Error("Identities never change zones");
   }
@@ -120,13 +116,27 @@ export function destroyEmptyRemoteIfNeeded(state: GameState, serverId: ServerId)
   if (!serverId.startsWith("remote-")) return state;
   const server = state.corp.servers[serverId];
   if (!server || server.ice.length > 0 || server.root.length > 0) return state;
-  const rest = Object.fromEntries(
-    Object.entries(state.corp.servers).filter(([id]) => id !== serverId)
-  ) as Record<ServerId, Server>;
+  const rest = Object.fromEntries(Object.entries(state.corp.servers).filter(([id]) => id !== serverId)) as Record<ServerId, Server>;
   return { ...state, corp: { ...state.corp, servers: rest } };
 }
 
-const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
+const INSTALLED_ZONE_KINDS: ReadonlySet<ZoneRef["kind"]> = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
+
+/** Whether a card in `zone` is installed: in a server or in the Runner's rig. */
+export function isInstalledZone(zone: ZoneRef): boolean {
+  return INSTALLED_ZONE_KINDS.has(zone.kind);
+}
+
+/** Every installed piece of ice, server by server, each server's innermost first. */
+export function installedIce(state: Pick<GameState, "corp">): InstanceId[] {
+  return Object.values(state.corp.servers).flatMap((s) => s.ice);
+}
+
+/** The Runner's installed cards: programs, then hardware, then resources. */
+export function rigCardIds(state: Pick<GameState, "runner">): InstanceId[] {
+  const rig = state.runner.rig;
+  return [...rig.programs, ...rig.hardware, ...rig.resources];
+}
 
 /**
  * Programs use memory while they're in the rig. Accounting for it here,
@@ -164,7 +174,7 @@ export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): Ga
   const card = state.cards[id];
   if (!card) throw new Error(`Unknown card instance: ${id}`);
   const oldZone = card.zone;
-  const leavingBoard = INSTALLED_ZONE_KINDS.has(oldZone.kind) && !INSTALLED_ZONE_KINDS.has(newZone.kind);
+  const leavingBoard = isInstalledZone(oldZone) && !isInstalledZone(newZone);
   let next = state;
   if (oldZone.kind !== "identity") {
     next = withZoneIds(
@@ -210,14 +220,15 @@ export function moveCard(state: GameState, id: InstanceId, newZone: ZoneRef): Ga
   return next;
 }
 
-export function updateCard(
-  state: GameState,
-  id: InstanceId,
-  update: (card: CardInstance) => CardInstance
-): GameState {
+export function updateCard(state: GameState, id: InstanceId, update: (card: CardInstance) => CardInstance): GameState {
   const card = state.cards[id];
   if (!card) throw new Error(`Unknown card instance: ${id}`);
   return { ...state, cards: { ...state.cards, [id]: update(card) } };
+}
+
+/** Sets some of a card's turn flags, keeping the rest. */
+export function setTurnFlags(state: GameState, id: InstanceId, flags: TurnFlags): GameState {
+  return updateCard(state, id, (card) => ({ ...card, flags: { ...card.flags, ...flags } }));
 }
 
 export { newCentralServer };

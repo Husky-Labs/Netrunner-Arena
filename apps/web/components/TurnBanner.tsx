@@ -30,7 +30,7 @@ export function TurnBanner() {
   const showing = banner !== null && shownSeq === banner.seq;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[36] flex items-center justify-center">
+    <div className="pointer-events-none fixed inset-0 z-turn-banner flex items-center justify-center">
       <AnimatePresence>
         {showing && (
           <motion.div

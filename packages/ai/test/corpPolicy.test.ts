@@ -143,7 +143,9 @@ describe("Corp policy: Send a Message's free rez", () => {
     let state = built.state;
     while (state.turn.activePlayer === "corp") {
       const ids = (state.pendingPrompt?.options ?? []).map((o) => (typeof o === "string" ? o : (o as { id: string }).id));
-      const result = state.pendingPrompt ? apply(state, { type: "resolve-prompt", optionId: ids.includes("done") ? "done" : ids[0]! }) : apply(state, { type: "click-credit" });
+      const result = state.pendingPrompt
+        ? apply(state, { type: "resolve-prompt", optionId: ids.includes("done") ? "done" : ids[0]! })
+        : apply(state, { type: "click-credit" });
       expect(result.error).toBeUndefined();
       state = result.state;
     }
@@ -152,7 +154,8 @@ describe("Corp policy: Send a Message's free rez", () => {
       state = result.state;
       const side = decidingSide(state);
       const actions = legalActions(state, side);
-      const action = side === "runner" ? chooseGameAction(state, side, actions, "normal", seedRng(i)).action : (actions.find((a) => a.type === "no-rez") ?? actions[0]!);
+      const action =
+        side === "runner" ? chooseGameAction(state, side, actions, "normal", seedRng(i)).action : (actions.find((a) => a.type === "no-rez") ?? actions[0]!);
       result = apply(state, action);
     }
     expect(result.error).toBeUndefined();
@@ -250,8 +253,9 @@ describe("Corp policy: clicking for credits over better plays (issue #40)", () =
 
   it("trashes a tagged Runner's resource", () => {
     const state = corpTurn(10);
-    const resourceId = state.runner.grip.find((id) => getCard(state.cards[id]!.code).typeCode === "resource")
-      ?? [...state.runner.stack].find((id) => getCard(state.cards[id]!.code).typeCode === "resource");
+    const resourceId =
+      state.runner.grip.find((id) => getCard(state.cards[id]!.code).typeCode === "resource") ??
+      [...state.runner.stack].find((id) => getCard(state.cards[id]!.code).typeCode === "resource");
     if (!resourceId) throw new Error("no resource in the Runner's deck");
     const installed = moveCard(state, resourceId, { kind: "rig-resource" });
     const tagged: GameState = { ...installed, runner: { ...installed.runner, tags: 1 } };

@@ -13,7 +13,7 @@ import { LogPanel } from "./LogPanel";
  * animation, highlighting), with the full event-by-event history available
  * on demand instead of always competing for screen space. Closes on Escape,
  * Close, or a click beside it. Layered like `GlossaryDrawer`, over the
- * table's controls (z-60) and prompts (z-65).
+ * table's controls and prompts.
  */
 export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; log: LogEntry[]; open: boolean; onClose: () => void }) {
   const reduceMotion = useReducedMotion();
@@ -35,7 +35,7 @@ export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; 
       {open && (
         <>
           <motion.div
-            className="fixed inset-0 z-[72] bg-black/50"
+            className="fixed inset-0 z-drawer-backdrop bg-black/50"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -43,15 +43,15 @@ export function HistoryDrawer({ view, log, open, onClose }: { view: PlayerView; 
             onClick={onClose}
           />
           <motion.div
-            className="fixed inset-y-0 right-0 z-[73] flex w-[360px] flex-col gap-2 border-l border-line bg-panel p-3 shadow-lg"
+            className="fixed inset-y-0 right-0 z-drawer flex w-[360px] flex-col gap-2 border-l border-line bg-panel p-3 shadow-lg"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: reduceMotion ? 0 : 0.25, ease: "easeOut" }}
           >
             <div className="flex flex-shrink-0 items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">History</span>
-              <button type="button" className="focus-ring text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+              <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">History</span>
+              <button type="button" className="focus-ring text-xs text-fg-muted hover:text-accent" onClick={onClose}>
                 Close
               </button>
             </div>

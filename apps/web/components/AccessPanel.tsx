@@ -27,14 +27,20 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Extr
   // The buttons read "Pay 2c to trash" beside the card; their names say which card ("… Nico Campaign").
   const names = promptOptionLabels(view, actions);
   const log = useGameStore((s) => s.log);
-  const damage = prompt?.source ? damageOnAccess(log.map((entry) => entry.event), prompt.source, view) : null;
+  const damage = prompt?.source
+    ? damageOnAccess(
+        log.map((entry) => entry.event),
+        prompt.source,
+        view
+      )
+    : null;
 
   return (
     <AnimatePresence>
       {prompt && card && (
         <motion.div
           key={prompt.source}
-          className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-access-panel flex items-center justify-center bg-black/60 p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -52,7 +58,7 @@ export function AccessPanel({ view, actions }: { view: PlayerView; actions: Extr
             {def && <span className="text-sm font-semibold">{def.title}</span>}
             {damage && <span className="text-xs font-semibold text-corp-red">{accessDamageText(damage)}</span>}
             {trashCost !== null && (
-              <span className="text-xs text-[#c3c9d6]">
+              <span className="text-xs text-fg-soft">
                 Trash cost <span className="font-semibold text-accent">{trashCost}c</span> · you have{" "}
                 <span className="font-semibold">{runnerCreditsLabel(view)}</span>
               </span>

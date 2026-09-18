@@ -22,10 +22,14 @@ describe("30033 Smartware Distributor", () => {
 
     // Cycle to the Corp's turn and back to the Runner's.
     for (let i = 0; i < 50 && !(s.turn.activePlayer === "corp" && !s.pendingPrompt); i++) {
-      s = s.pendingPrompt ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state : apply(s, { type: "click-credit" }).state;
+      s = s.pendingPrompt
+        ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state
+        : apply(s, { type: "click-credit" }).state;
     }
     for (let i = 0; i < 50 && !(s.turn.activePlayer === "runner" && !s.pendingPrompt); i++) {
-      s = s.pendingPrompt ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state : apply(s, { type: "click-credit" }).state;
+      s = s.pendingPrompt
+        ? apply(s, { type: "resolve-prompt", optionId: s.pendingPrompt.options[0] as string }).state
+        : apply(s, { type: "click-credit" }).state;
     }
     expect(s.cards[cardId]!.counters.credit).toBe(2);
     expect(s.runner.rig.resources).toContain(cardId); // still installed even at low/zero counters

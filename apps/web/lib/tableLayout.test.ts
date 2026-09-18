@@ -126,7 +126,11 @@ describe("readoutMetrics", () => {
 
 describe("narrow windows", () => {
   // A 1024 laptop, half of a 1920 screen (roughly), a portrait tablet, a phone.
-  const NARROW = [[1024, 768], [900, 900], [768, 1024]] as const;
+  const NARROW = [
+    [1024, 768],
+    [900, 900],
+    [768, 1024],
+  ] as const;
   const PHONE = [400, 844] as const;
 
   it("estimates a readout no wider than its design's maximum", () => {
@@ -230,7 +234,11 @@ describe("tableMetrics", () => {
   });
 
   it("makes both bands tall enough for their readouts", () => {
-    for (const [w, h] of [[1280, 720], [1672, 941], [2560, 1440]] as const) {
+    for (const [w, h] of [
+      [1280, 720],
+      [1672, 941],
+      [2560, 1440],
+    ] as const) {
       const m = tableMetrics(w, h);
       expect(m.topBandHeight).toBeGreaterThan(m.opponentReadout.height);
       expect(m.bottomBandHeight).toBeGreaterThan(m.readout.height);

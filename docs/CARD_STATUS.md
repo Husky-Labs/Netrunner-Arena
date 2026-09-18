@@ -8,7 +8,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 |---|---|---|---|---|---|---|
 | 30001 | René “Loup” Arcemont: Party Animal | runner | identity | yes | yes | only trashes made while accessing count (`trashed` events carry `whileAccessing`) |
 | 30002 | Wildcat Strike | runner | event | yes | yes | real Corp choice via the new `choice` effect (spec §6.6) |
-| 30003 | Carnivore | runner | hardware | yes | yes | access-time paid ability special-cased in phases/breach.ts; the Runner chooses the 2 grip cards ("carnivore-grip-cost" prompt); installing another console trashes this one (CR §10.1) |
+| 30003 | Carnivore | runner | hardware | yes | yes | `trashWhileAccessing` hook; the Runner chooses the 2 grip cards ("grip-trash-cost" prompt); installing another console trashes this one (CR §10.1) |
 | 30004 | Botulus | runner | program | yes | yes | hosting/cascade-trash implemented generically in state/zones.ts; break ability spends a virus counter, no strength gate |
 | 30005 | Buzzsaw | runner | program | yes | yes |  |
 | 30006 | Cleaver | runner | program | yes | yes |  |
@@ -18,7 +18,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30010 | Zahya Sadeghi: Versatile Smuggler | runner | identity | yes | yes | new RunState.accessCount + eventAccessCount context; "may" always happens, except a run with no accesses doesn't use up the once-per-turn |
 | 30011 | Mutual Favor | runner | event | yes | yes | Runner picks the icebreaker, then install (paying its cost) or add to grip |
 | 30012 | Tread Lightly | runner | event | yes | yes | runEffect + RunState.rezCostModifier wired into ice rez cost |
-| 30013 | Docklands Pass | runner | hardware | yes | yes | special-cased in phases/breach.ts alongside Carnivore |
+| 30013 | Docklands Pass | runner | hardware | yes | yes | `accessBonus` hook |
 | 30014 | Pennyshaver | runner | hardware | yes | yes | +1mu added retroactively; installing another console trashes this one (CR §10.1) |
 | 30015 | Carmen | runner | program | yes | yes |  |
 | 30016 | Marjanah | runner | program | yes | yes |  |
@@ -59,7 +59,7 @@ started. `tested?` = has `packages/engine/test/cards/<code>.test.ts` per spec §
 | 30051 | NBN: Reality Plus | corp | identity | yes | yes | the Corp chooses 2 credits or 2 cards |
 | 30052 | Tomorrowʼs Headline | corp | agenda | yes | yes |  |
 | 30053 | Spin Doctor | corp | asset | yes | yes | removeSelfFromGame ability cost (set-aside zone, distinct from trashSelf); the Corp chooses up to 2 Archives cards |
-| 30054 | Funhouse | corp | ice | yes | yes | "approached" trigger + giveTagUnlessRunnerPays; genuine choice-vs-trigger disambiguation bug found and fixed here |
+| 30054 | Funhouse | corp | ice | yes | yes | "encountered" trigger; the subroutine offers Pay only when affordable |
 | 30055 | Ping | corp | ice | yes | yes | rez-tag trigger added; "during a run against this server" always true for ice rez in this engine |
 | 30056 | Predictive Planogram | corp | operation | yes | yes | the Corp chooses credits or cards, or both while the Runner is tagged |
 | 30057 | Public Trail | corp | operation | yes | yes | new RunnerState.madeSuccessfulRunLastTurn snapshot, taken at corp-turn-begin |

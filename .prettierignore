@@ -1,0 +1,16 @@
+# Generated or vendored
+**/*.generated.ts
+pnpm-lock.yaml
+apps/web/public/prototypes/
+apps/web/next-env.d.ts
+
+# Build output
+**/dist/
+**/.next/
+**/out/
+**/coverage/
+**/playwright-report/
+**/test-results/
+
+# Prose: reflowing docs and tables would churn every edit
+*.md

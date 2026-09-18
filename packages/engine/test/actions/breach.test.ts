@@ -4,7 +4,7 @@ import type { ApplyResult } from "../../src/actions/types.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
-import { finishInstall, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { finishInstall, promptOptionIds, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 describe("breach and access (CR §11.5/§11.6)", () => {
@@ -139,7 +139,7 @@ describe("access order with a card in a central's root (CR §7.3.4)", () => {
     const breached = breach(stacked, "rd");
     expect(accessedIds(breached)).toEqual([]);
     expect(breached.state.pendingPrompt?.kind).toBe("access-order");
-    expect((breached.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([upgradeId, "deck"]);
+    expect(promptOptionIds(breached.state)).toEqual([upgradeId, "deck"]);
 
     expect(accessInOrder(breached, "deck")).toEqual([topId, upgradeId]);
     expect(accessInOrder(breached, upgradeId)).toEqual([upgradeId, topId]);
@@ -151,7 +151,7 @@ describe("access order with a card in a central's root (CR §7.3.4)", () => {
 
     const breached = breach(oneCard, "hq");
     expect(breached.state.pendingPrompt?.kind).toBe("access-order");
-    expect((breached.state.pendingPrompt!.options as { id: string; label: string }[]).map((o) => o.label)).toEqual([
+    expect((breached.state.pendingPrompt!.options as readonly { id: string; label: string }[]).map((o) => o.label)).toEqual([
       "Access a card in the root",
       "Access a random card from HQ",
     ]);
@@ -209,7 +209,7 @@ describe("access order among several cards in one place (CR §7.3.4)", () => {
 
     expect(accessedIds(breached)).toEqual([]);
     expect(breached.state.pendingPrompt?.kind).toBe("access-order");
-    const options = breached.state.pendingPrompt!.options as { id: string; label: string }[];
+    const options = breached.state.pendingPrompt!.options as readonly { id: string; label: string }[];
     expect(options.map((o) => o.id)).toEqual(ids);
     // Every card in Archives is faceup by now, so the UI names them from the view.
     expect(options.map((o) => o.label)).toEqual(["Access a card in Archives", "Access a card in Archives"]);
@@ -245,7 +245,7 @@ describe("access order among several cards in one place (CR §7.3.4)", () => {
 
     const breached = breachServer(ready, remoteId);
     expect(breached.state.pendingPrompt?.kind).toBe("access-order");
-    const options = breached.state.pendingPrompt!.options as { id: string; label: string }[];
+    const options = breached.state.pendingPrompt!.options as readonly { id: string; label: string }[];
     expect(options.map((o) => o.id)).toEqual(root);
     // An unrezzed root card stays unnamed: the label says only where it sits.
     expect(options.map((o) => o.label)).toEqual(["Access a card in the root", "Access a card in the root"]);

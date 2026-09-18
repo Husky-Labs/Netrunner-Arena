@@ -7,13 +7,7 @@ import { CORP_CLICKS_PER_TURN, RUNNER_CLICKS_PER_TURN, maxHandSize } from "../st
 import type { Prompt } from "../state/prompt.js";
 import { runRunPhaseStep, type RunStep } from "./run.js";
 
-/**
- * Clears every card's `flags` at the start of each turn — the only thing
- * `flags` is used for right now is "once per turn" trigger bookkeeping
- * (spec §6.6 / cards/types.ts TriggeredAbility.once), so wiping all of them
- * on both corp-turn-begin and runner-turn-begin is a safe, simple default.
- * Revisit if `flags` grows other, longer-lived uses.
- */
+/** Clears every card's `TurnFlags` at the start of each turn (corp-turn-begin and runner-turn-begin). */
 function clearAllCardFlags(state: GameState): GameState {
   const cards = { ...state.cards };
   for (const id of Object.keys(cards) as InstanceId[]) {
@@ -33,14 +27,7 @@ function clearAllCardFlags(state: GameState): GameState {
  * per player-turn (so Corp's 2nd turn is turnNumber 3, Runner's 2nd is 4).
  */
 export type TurnPhase =
-  | "corp-turn-begin"
-  | "corp-draw"
-  | "corp-action"
-  | "corp-discard"
-  | "runner-turn-begin"
-  | "runner-action"
-  | "runner-discard"
-  | "game-over";
+  "corp-turn-begin" | "corp-draw" | "corp-action" | "corp-discard" | "runner-turn-begin" | "runner-action" | "runner-discard" | "game-over";
 
 function canScoreAnyAgenda(state: GameState): boolean {
   return Object.values(state.corp.servers).some((server) => server.root.some((cardId) => !canScore(state, cardId)));

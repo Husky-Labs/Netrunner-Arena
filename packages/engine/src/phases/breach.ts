@@ -1,4 +1,4 @@
-import { asCardCode, getCard } from "@netrunner/data";
+import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import { canPayRunnerCredits, payRunnerCredits } from "../actions/costs.js";
 import type { GameEvent } from "../actions/types.js";
@@ -6,39 +6,31 @@ import { resolveEffect } from "../effects/resolve.js";
 import { recordPersistentTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
-import type { Prompt } from "../state/prompt.js";
+import type { AccessTrashOption, Prompt } from "../state/prompt.js";
 import type { BreachState } from "../state/run.js";
-import { getServer, moveCard } from "../state/zones.js";
+import { getServer, moveCard, rigCardIds, setTurnFlags } from "../state/zones.js";
 import { nextInt } from "../util/rng.js";
 
 const DEFAULT_ACCESS_COUNT = 1;
-const CARNIVORE_CODE = asCardCode("30003");
-const DOCKLANDS_PASS_CODE = asCardCode("30013");
 
-/** Docklands Pass: "The first time each turn you breach HQ, access 1 additional card." Special-cased here like Carnivore — the only card needing an access-count bonus tied to a specific server and a once-per-turn flag. */
-function docklandsPassBonus(state: GameState): { bonus: number; providerId: InstanceId | null } {
-  for (const id of state.runner.rig.hardware) {
-    const card = state.cards[id];
-    if (card && card.code === DOCKLANDS_PASS_CODE && !card.flags.usedDocklandsPassThisTurn) {
-      return { bonus: 1, providerId: id };
-    }
+/** The Runner's unused `accessBonus` for breaching `serverId`, and the card giving it (Docklands Pass). */
+function accessBonusFor(state: GameState, serverId: ServerId): { bonus: number; providerId: InstanceId | null } {
+  for (const id of rigCardIds(state)) {
+    const card = state.cards[id]!;
+    const bonus = getCardScript(card.code)?.accessBonus;
+    if (bonus && bonus.server === serverId && !card.flags.usedAccessBonusThisTurn) return { bonus: bonus.amount, providerId: id };
   }
   return { bonus: 0, providerId: null };
 }
 
-/**
- * Carnivore's "Access, once per turn -> trash 2 cards from your grip:
- * trash the card you are accessing" is a genuine mid-access paid ability
- * (CR §7.2.2) — a special case here rather than a generic CardScript hook,
- * since it's the only card in this pool that needs one (see
- * docs/RULES_QUESTIONS.md). Finds an installed, not-yet-used-this-turn
- * Carnivore with enough grip cards to pay its cost.
- */
-function findUsableCarnivore(state: GameState): InstanceId | null {
-  if (state.runner.grip.length < 2) return null;
-  for (const id of state.runner.rig.hardware) {
-    const card = state.cards[id];
-    if (card && card.code === CARNIVORE_CODE && !card.flags.usedCarnivoreThisTurn) return id;
+/** An installed Runner card whose `trashWhileAccessing` ability is unused this turn and affordable from the grip (Carnivore), with its cost. */
+function usableTrashWhileAccessing(state: GameState): { cardId: InstanceId; gripCost: number } | null {
+  for (const id of rigCardIds(state)) {
+    const card = state.cards[id]!;
+    const ability = getCardScript(card.code)?.trashWhileAccessing;
+    if (ability && !card.flags.usedTrashWhileAccessingThisTurn && state.runner.grip.length >= ability.gripCost) {
+      return { cardId: id, gripCost: ability.gripCost };
+    }
   }
   return null;
 }
@@ -67,20 +59,15 @@ export function startBreach(state: GameState, serverId: ServerId): { state: Game
       };
       events.push({ kind: "archives-revealed" });
     }
-  } else if (serverId === "rd") {
-    const genericBonus = next.run?.accessCountModifier ?? 0;
-    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT + genericBonus, next.corp.rd.length);
-  } else if (serverId === "hq") {
-    const { bonus, providerId } = docklandsPassBonus(next);
-    if (providerId) {
-      next = { ...next, cards: { ...next.cards, [providerId]: { ...next.cards[providerId]!, flags: { ...next.cards[providerId]!.flags, usedDocklandsPassThisTurn: true } } } };
-    }
-    const genericBonus = next.run?.accessCountModifier ?? 0;
-    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT + bonus + genericBonus, next.corp.hq.length);
+  } else if (serverId === "rd" || serverId === "hq") {
+    const { bonus, providerId } = accessBonusFor(next, serverId);
+    if (providerId) next = setTurnFlags(next, providerId, { usedAccessBonusThisTurn: true });
+    const runBonus = next.run?.accessCountModifier ?? 0;
+    const deckSize = serverId === "rd" ? next.corp.rd.length : next.corp.hq.length;
+    deckAccessesRemaining = Math.min(DEFAULT_ACCESS_COUNT + bonus + runBonus, deckSize);
   }
 
-  const rootQueue =
-    serverId === "archives" ? [...server.root, ...next.corp.archivesFaceUp] : [...server.root];
+  const rootQueue = serverId === "archives" ? [...server.root, ...next.corp.archivesFaceUp] : [...server.root];
   const breach: BreachState = { serverId, rootQueue, deckAccessesRemaining, accessedFromDeck: [] };
   next = { ...next, run: next.run ? { ...next.run, breach } : next.run };
   events.push({ kind: "breach-begins", serverId });
@@ -210,7 +197,12 @@ function accessCard(state: GameState, cardId: InstanceId): { state: GameState; e
   // view says what they saw. It tells the Corp nothing its own view doesn't
   // already show.
   const zone = card.zone;
-  const serverId = zone.kind === "server-root" || zone.kind === "server-ice" ? zone.serverId : ["hq", "rd", "archives"].includes(zone.kind) ? zone.kind : null;
+  const serverId: ServerId | null =
+    zone.kind === "server-root" || zone.kind === "server-ice"
+      ? zone.serverId
+      : zone.kind === "hq" || zone.kind === "rd" || zone.kind === "archives"
+        ? zone.kind
+        : null;
   const events: GameEvent[] = [{ kind: "accessed", cardId, code: card.code, ...(serverId ? { serverId } : {}) }];
   const withCount = state.run ? { ...state, run: { ...state.run, accessCount: state.run.accessCount + 1 } } : state;
 
@@ -255,7 +247,7 @@ function accessCardEffects(
   }
 
   const trashCost = "trashCost" in def ? def.trashCost : null;
-  const options: string[] = [];
+  const options: AccessTrashOption[] = [];
   // A card already in Archives has nowhere further to be trashed to.
   const alreadyTrashed = state.cards[cardId]?.zone.kind === "archives";
   const trashAllowed = !state.run?.cannotStealOrTrashThisRun && !alreadyTrashed;
@@ -266,7 +258,7 @@ function accessCardEffects(
   // other paid action in this codebase: the gate belongs on the option, not
   // the resolver).
   if (trashAllowed && trashCost !== null && trashCost !== undefined && canPayRunnerCredits(state, trashCost)) options.push("trash");
-  if (trashAllowed && findUsableCarnivore(state)) options.push("trash-via-carnivore");
+  if (trashAllowed && usableTrashWhileAccessing(state)) options.push("trash-with-ability");
   if (options.length > 0) {
     options.push("skip");
     const prompt: Prompt = {
@@ -283,30 +275,23 @@ function accessCardEffects(
   return { state, events };
 }
 
-const CARNIVORE_GRIP_COST = 2;
-
 /**
- * Carnivore's cost, "trash 2 cards from your grip", paid a card at a time
- * through a "carnivore-grip-cost" prompt (its `max` is how many are still
- * owed). The Runner picks which, unless the grip holds exactly what's owed.
- * Once it's paid, the accessed card is trashed and the breach carries on.
+ * A `trashWhileAccessing` cost, "trash N cards from your grip", paid a card
+ * at a time through a "grip-trash-cost" prompt (its `max` is how many are
+ * still owed). The Runner picks which, unless the grip holds exactly what's
+ * owed. Once it's paid, the accessed card is trashed and the breach carries on.
  */
-function payCarnivoreGripCost(
-  state: GameState,
-  accessedId: InstanceId,
-  owed: number,
-  events: GameEvent[]
-): { state: GameState; events: GameEvent[] } {
+function payGripTrashCost(state: GameState, accessedId: InstanceId, owed: number, events: GameEvent[]): { state: GameState; events: GameEvent[] } {
   let next = state;
   if (owed > 0 && next.runner.grip.length > owed) {
     const prompt: Prompt = {
       player: "runner",
-      kind: "carnivore-grip-cost",
+      kind: "grip-trash-cost",
       options: [...next.runner.grip],
       min: 1,
       max: owed,
       source: accessedId,
-      text: `Carnivore: choose a card from your grip to trash (${owed} left)`,
+      text: `Choose a card from your grip to trash (${owed} left)`,
     };
     return { state: { ...next, pendingPrompt: prompt }, events };
   }
@@ -320,19 +305,15 @@ function payCarnivoreGripCost(
   return continueBreach(next, events);
 }
 
-/** One grip card chosen toward Carnivore's cost (the "carnivore-grip-cost" prompt). */
-export function resolveCarnivoreGripCost(state: GameState, gripCardId: InstanceId): { state: GameState; events: GameEvent[] } {
+/** One grip card chosen toward a `trashWhileAccessing` cost (the "grip-trash-cost" prompt). */
+export function resolveGripTrashCost(state: GameState, gripCardId: InstanceId): { state: GameState; events: GameEvent[] } {
   const prompt = state.pendingPrompt!;
   const next = moveCard({ ...state, pendingPrompt: null }, gripCardId, { kind: "heap" });
   const events: GameEvent[] = [{ kind: "trashed", side: "runner", cardId: gripCardId, by: "runner" }];
-  return payCarnivoreGripCost(next, prompt.source as InstanceId, prompt.max - 1, events);
+  return payGripTrashCost(next, prompt.source as InstanceId, prompt.max - 1, events);
 }
 
-export function resolveAccessTrashDecision(
-  state: GameState,
-  cardId: InstanceId,
-  optionId: string
-): { state: GameState; events: GameEvent[] } {
+export function resolveAccessTrashDecision(state: GameState, cardId: InstanceId, optionId: string): { state: GameState; events: GameEvent[] } {
   const events: GameEvent[] = [];
   let next: GameState = { ...state, pendingPrompt: null };
   // `whileAccessing` tells "you trash a card you are accessing" (René
@@ -345,10 +326,10 @@ export function resolveAccessTrashDecision(
     next = moveCard(next, cardId, { kind: "archives", faceup: true });
     next = recordPersistentTriggers(next, cardId, "corp");
     events.push({ kind: "trashed", side: "corp", cardId, by: "runner", whileAccessing: true });
-  } else if (optionId === "trash-via-carnivore") {
-    const carnivoreId = findUsableCarnivore(next)!;
-    next = { ...next, cards: { ...next.cards, [carnivoreId]: { ...next.cards[carnivoreId]!, flags: { ...next.cards[carnivoreId]!.flags, usedCarnivoreThisTurn: true } } } };
-    return payCarnivoreGripCost(next, cardId, CARNIVORE_GRIP_COST, events);
+  } else if (optionId === "trash-with-ability") {
+    const ability = usableTrashWhileAccessing(next)!;
+    next = setTurnFlags(next, ability.cardId, { usedTrashWhileAccessingThisTurn: true });
+    return payGripTrashCost(next, cardId, ability.gripCost, events);
   }
   return continueBreach(next, events);
 }

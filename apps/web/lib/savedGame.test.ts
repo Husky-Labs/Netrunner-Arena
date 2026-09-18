@@ -15,7 +15,12 @@ import {
 
 function memoryStorage(): SaveStorage & { values: Map<string, string> } {
   const values = new Map<string, string>();
-  return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value), removeItem: (key) => void values.delete(key) };
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  };
 }
 
 const blocked: SaveStorage = {
@@ -68,7 +73,12 @@ describe("saved game", () => {
   it("drops the old save when a new one doesn't fit", () => {
     const storage = memoryStorage();
     saveGame(game, storage);
-    const full: SaveStorage = { ...storage, setItem: () => { throw new Error("QuotaExceededError"); } };
+    const full: SaveStorage = {
+      ...storage,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
     saveGame({ ...game, turnNumber: 5 }, full);
     expect(loadSavedGame(storage)).toBeNull();
   });

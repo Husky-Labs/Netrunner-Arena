@@ -6,6 +6,7 @@ import { ownerOfZone } from "../state/card.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { PlayerView } from "../state/view.js";
+import { rigCardIds } from "../state/zones.js";
 import { checkWinConditions } from "./turn.js";
 
 /** What uniqueness needs of the table; both `GameState` and a `PlayerView` have it. */
@@ -20,8 +21,7 @@ function activeIds(table: Table): InstanceId[] {
   const rezzed = Object.values(table.corp.servers)
     .flatMap((s) => [...s.ice, ...s.root])
     .filter((id) => table.cards[id]?.rezzed);
-  const rig = table.runner.rig;
-  return [...rezzed, ...table.corp.scoreArea, ...rig.programs, ...rig.hardware, ...rig.resources];
+  return [...rezzed, ...table.corp.scoreArea, ...rigCardIds(table)];
 }
 
 /**
@@ -69,13 +69,12 @@ function permanentMemoryBonus(code: CardCode | null): number {
   return onInstall?.kind === "modifyMaxMemoryUnits" ? onInstall.amount : 0;
 }
 
-const ACTIVATION_EVENTS: ReadonlySet<string> = new Set(["installed", "rezzed", "scored"]);
-
 /** The copy that became active last: the latest of `events` to install, rez or score one, else the last copy listed (a rig lists cards in install order). */
 function newestCopy(copies: readonly InstanceId[], events: readonly GameEvent[]): InstanceId {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (ACTIVATION_EVENTS.has(event.kind) && copies.includes(event.cardId as InstanceId)) return event.cardId as InstanceId;
+    const activated = event.kind === "installed" || event.kind === "rezzed" || event.kind === "scored";
+    if (activated && copies.includes(event.cardId)) return event.cardId;
   }
   return copies[copies.length - 1]!;
 }
@@ -113,7 +112,7 @@ function trashSupersededCards(state: GameState, events: readonly GameEvent[]): {
       const memory = permanentMemoryBonus(next.cards[id]!.code);
       const result = resolveEffect(next, { kind: "applyCardAction", cardId: id, action: { kind: "trash" }, side: owner });
       next = result.state;
-      trashed.push(...result.events.map((e) => (e.kind === "trashed" ? { ...e, unique: true } : e)));
+      trashed.push(...result.events.map((e): GameEvent => (e.kind === "trashed" ? { ...e, unique: true } : e)));
       if (memory !== 0) {
         const undone = resolveEffect(next, { kind: "modifyMaxMemoryUnits", amount: -memory }, { selfId: id });
         next = undone.state;

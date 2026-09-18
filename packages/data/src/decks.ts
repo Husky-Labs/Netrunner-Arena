@@ -20,7 +20,8 @@ function deck(def: Omit<DeckDef, "identity" | "cards"> & { identity: string; car
   return { ...def, identity: asCardCode(def.identity), cards: def.cards as Record<CardCode, number> };
 }
 
-const SAMPLE_DECKLISTS = "Null Signal Games, “Getting Started: Sample Decklists” (System Gateway-only decks, by Grey “CritHitD20” Tongue), https://nullsignal.games/players/getting-started-sample-decklists/";
+const SAMPLE_DECKLISTS =
+  "Null Signal Games, “Getting Started: Sample Decklists” (System Gateway-only decks, by Grey “CritHitD20” Tongue), https://nullsignal.games/players/getting-started-sample-decklists/";
 
 /** The System Gateway starter decks (CR §1.4.1a: not legal under full deckbuilding rules). */
 export const TUTORIAL_DECKS: readonly DeckDef[] = [
@@ -29,7 +30,8 @@ export const TUTORIAL_DECKS: readonly DeckDef[] = [
     name: "System Gateway Starter Runner",
     side: "runner",
     identity: "30076",
-    source: "Null Signal Games, “Learn to Play: Runner”, https://nullsignal.games/players/learn-to-play/learn-to-play-runner/ (NetrunnerDB decklist d71397b7-af7b-475c-8984-18360a64f6ee)",
+    source:
+      "Null Signal Games, “Learn to Play: Runner”, https://nullsignal.games/players/learn-to-play/learn-to-play-runner/ (NetrunnerDB decklist d71397b7-af7b-475c-8984-18360a64f6ee)",
     cards: {
       "30006": 2, // Cleaver
       "30012": 2, // Tread Lightly
@@ -54,7 +56,8 @@ export const TUTORIAL_DECKS: readonly DeckDef[] = [
     name: "System Gateway Starter Corp",
     side: "corp",
     identity: "30077",
-    source: "Null Signal Games, “Learn to Play: Corp”, https://nullsignal.games/players/learn-to-play/learn-to-play-corp/ (NetrunnerDB decklist 0665c5c7-f7f1-4674-86b5-ca4e371888f2)",
+    source:
+      "Null Signal Games, “Learn to Play: Corp”, https://nullsignal.games/players/learn-to-play/learn-to-play-corp/ (NetrunnerDB decklist 0665c5c7-f7f1-4674-86b5-ca4e371888f2)",
     cards: {
       "30037": 2, // Nico Campaign
       "30039": 2, // Brân 1.0

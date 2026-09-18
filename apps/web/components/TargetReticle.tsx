@@ -55,7 +55,7 @@ export function TargetReticle() {
   if (callout) {
     return (
       <div
-        className={`pointer-events-none fixed z-[21] flex flex-col gap-2 rounded-lg border bg-panel/95 p-2 shadow-lg ${trashes ? "border-corp-red" : "border-accent"}`}
+        className={`pointer-events-none fixed z-target-reticle flex flex-col gap-2 rounded-lg border bg-panel/95 p-2 shadow-lg ${trashes ? "border-corp-red" : "border-accent"}`}
         style={{ left: callout.left, top: callout.top, width: callout.width, "--stage-card-w": `${callout.width - 16}px` } as CSSProperties}
         aria-hidden
       >
@@ -70,7 +70,7 @@ export function TargetReticle() {
   const { target } = boxes;
   return (
     <div
-      className={`card-target pointer-events-none fixed z-[21] rounded-md ${trashes ? "card-target-trash" : ""}`}
+      className={`card-target pointer-events-none fixed z-target-reticle rounded-md ${trashes ? "card-target-trash" : ""}`}
       style={{ left: target.left - 3, top: target.top - 3, width: target.width + 6, height: target.height + 6 }}
       aria-hidden
     />

@@ -1,3 +1,4 @@
+import type { GameEvent } from "./events.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { GameState } from "../state/game.js";
 
@@ -36,10 +37,7 @@ export interface RuleViolation {
   message: string;
 }
 
-export interface GameEvent {
-  kind: string;
-  [key: string]: unknown;
-}
+export type { GameEvent, GameEventKind } from "./events.js";
 
 export interface ApplyResult {
   state: GameState;

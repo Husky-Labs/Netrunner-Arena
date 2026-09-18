@@ -16,6 +16,7 @@ import {
   tagsTip,
   type GlossaryId,
 } from "../lib/glossary";
+import { hoverCard, unhoverCard } from "../lib/cardHover";
 import { scoresInFlight } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
@@ -102,9 +103,7 @@ function StatTile({
         } ${dim ? "opacity-50" : ""}`}
       >
         <div className="flex flex-1 flex-col items-center justify-center">
-          <span className={`text-[length:var(--readout-stat)] font-bold leading-none tabular-nums ${alert ? "text-corp-red" : "text-[#e7e9ee]"}`}>
-            {value}
-          </span>
+          <span className={`text-[length:var(--readout-stat)] font-bold leading-none tabular-nums ${alert ? "text-corp-red" : "text-fg"}`}>{value}</span>
           {children}
         </div>
         <span
@@ -138,16 +137,16 @@ function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: 
       <span
         {...anchor}
         tabIndex={0}
-        className="focus-ring flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-[#e7e9ee]"
-        onMouseEnter={() => useGameStore.getState().setHoveredCard(id)}
-        onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+        className="focus-ring flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-fg"
+        onMouseEnter={() => hoverCard(id)}
+        onMouseLeave={() => unhoverCard(id)}
         onFocus={(event) => {
           anchor.onFocus(event);
-          useGameStore.getState().setHoveredCard(id, event.currentTarget.matches(":focus-visible"));
+          hoverCard(id, event);
         }}
         onBlur={() => {
           anchor.onBlur();
-          useGameStore.getState().setHoveredCard(null);
+          unhoverCard(id);
         }}
       >
         <span className="min-w-0 truncate">
@@ -279,7 +278,15 @@ export function PlayerAvatar({
   );
 
   const clicks = (
-    <StatTile side={side} label="Clicks" value={player.clicks} tip={clicksTip(view, side)} tipPlacement={tipPlacement} learnMore="clicks" dim={player.clicks === 0}>
+    <StatTile
+      side={side}
+      label="Clicks"
+      value={player.clicks}
+      tip={clicksTip(view, side)}
+      tipPlacement={tipPlacement}
+      learnMore="clicks"
+      dim={player.clicks === 0}
+    >
       <Pips count={player.clicks} max={clicksMax} side={side} />
     </StatTile>
   );
@@ -299,21 +306,24 @@ export function PlayerAvatar({
 
   return (
     // Not selectable, with the arrow cursor rather than a text caret: it's a display to hover for tips, not text to copy.
-    <div className="flex max-w-[var(--readout-max-w)] cursor-default select-none items-start gap-[calc(var(--readout-gap)*3)]" style={readoutCssVars(size) as CSSProperties}>
+    <div
+      className="flex max-w-[var(--readout-max-w)] cursor-default select-none items-start gap-[calc(var(--readout-gap)*3)]"
+      style={readoutCssVars(size) as CSSProperties}
+    >
       {/* The padding makes room in the flow for the badge hanging below the portrait. */}
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
         <div
           className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]"
-          onMouseEnter={() => identity?.code && useGameStore.getState().setHoveredCard(identity.id)}
-          onMouseLeave={() => useGameStore.getState().setHoveredCard(null)}
+          onMouseEnter={() => identity?.code && hoverCard(identity.id)}
+          onMouseLeave={() => identity && unhoverCard(identity.id)}
         >
           {/* Focusable, so the keyboard can read the identity's ability in the zoom as hovering does. Not the outer box: an image's contents are hidden from screen readers, and that holds the credit button. */}
           <div
             role="img"
             aria-label={def ? `${def.title}, identity` : undefined}
             tabIndex={def ? 0 : undefined}
-            onFocus={(event) => identity?.code && useGameStore.getState().setHoveredCard(identity.id, event.currentTarget.matches(":focus-visible"))}
-            onBlur={() => useGameStore.getState().setHoveredCard(null)}
+            onFocus={(event) => identity?.code && hoverCard(identity.id, event)}
+            onBlur={() => identity && unhoverCard(identity.id)}
             className={`focus-ring h-full w-full overflow-hidden rounded-full border-[3px] ${style.ring} bg-panel shadow-[0_4px_16px_rgba(0,0,0,0.6)]`}
           >
             {def && (
@@ -349,8 +359,8 @@ export function PlayerAvatar({
             {side === "corp" ? "Corp" : "Runner"}
           </span>
           <span className="truncate text-[length:var(--readout-title)] leading-[1.25]">
-            <span className="font-semibold text-[#e7e9ee]">{title}</span>
-            {subtitle && <span className="ml-[0.4em] text-[length:var(--readout-subtitle)] italic text-[#9aa3b8]">{subtitle}</span>}
+            <span className="font-semibold text-fg">{title}</span>
+            {subtitle && <span className="ml-[0.4em] text-[length:var(--readout-subtitle)] italic text-fg-muted">{subtitle}</span>}
           </span>
         </div>
         <div className="flex items-stretch gap-[calc(var(--readout-gap)*1.5)]">
@@ -368,7 +378,9 @@ export function PlayerAvatar({
                 dim={view.corp.badPublicity === 0}
                 alert={view.corp.badPublicity > 0}
               />
-              {view.corp.tags > 0 && <StatTile side={side} label="Tags" value={view.corp.tags} tip={tagsTip(view, side)} tipPlacement={tipPlacement} learnMore="tags" />}
+              {view.corp.tags > 0 && (
+                <StatTile side={side} label="Tags" value={view.corp.tags} tip={tagsTip(view, side)} tipPlacement={tipPlacement} learnMore="tags" />
+              )}
             </>
           ) : (
             <>
@@ -383,7 +395,9 @@ export function PlayerAvatar({
                 dim={view.runner.tags === 0}
                 alert={view.runner.tags > 0}
               />
-              {view.runner.link > 0 && <StatTile side={side} label="Link" value={view.runner.link} tip={linkTip(view)} tipPlacement={tipPlacement} learnMore="link" />}
+              {view.runner.link > 0 && (
+                <StatTile side={side} label="Link" value={view.runner.link} tip={linkTip(view)} tipPlacement={tipPlacement} learnMore="link" />
+              )}
             </>
           )}
         </div>

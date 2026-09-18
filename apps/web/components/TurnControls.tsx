@@ -41,7 +41,7 @@ export function TurnControls({
   canEndTurn: boolean;
 }) {
   const pendingAiStepCount = useGameStore((s) => s.pendingAiSteps.length);
-  const currentStepLabel = useGameStore((s) => s.currentStepLabel);
+  const currentStepLabel = useGameStore((s) => s.aiReveal?.label ?? null);
   const aiStatus = useGameStore(aiPlaybackStatus);
   const store = useGameStore.getState;
   const clicks = humanSide === "corp" ? view.corp.clicks : view.runner.clicks;
@@ -119,7 +119,7 @@ export function TurnControls({
             }
           </WithTip>
         )}
-        <span className="text-center text-[10px] text-[#7a8296]">
+        <span className="text-center text-[10px] text-fg-faint">
           {clicks} Click{clicks === 1 ? "" : "s"} Remaining
         </span>
       </div>
@@ -134,15 +134,15 @@ export function TurnControls({
           className="focus-ring flex items-center justify-between gap-2 rounded border border-accent/50 bg-ink/85 px-2 py-1.5 text-left text-xs backdrop-blur-sm hover:border-accent"
           onClick={() => store().skipAiPlayback()}
         >
-          <span key={currentStepLabel} className="label-enter truncate text-[#e7e9ee]">
+          <span key={currentStepLabel} className="label-enter truncate text-fg">
             {aiStatus}
           </span>
           <span className="flex-shrink-0 text-accent">Skip ▸</span>
         </button>
       ) : (
-        <span className="text-center text-[10px] text-[#7a8296]">Waiting for the AI…</span>
+        <span className="text-center text-[10px] text-fg-faint">Waiting for the AI…</span>
       )}
-      <div className="flex items-center justify-center gap-2 rounded-full border-2 border-line bg-ink/80 px-4 py-2.5 text-sm font-bold uppercase tracking-wider text-[#7a8296]">
+      <div className="flex items-center justify-center gap-2 rounded-full border-2 border-line bg-ink/80 px-4 py-2.5 text-sm font-bold uppercase tracking-wider text-fg-faint">
         <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden />
         {turnPillText(view, humanSide)}
       </div>

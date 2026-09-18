@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { installAndPrepareToScore, installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("30069 Send a Message", () => {
   it("rezzes the unrezzed ice the Corp chooses at no cost when scored", () => {
@@ -16,7 +16,7 @@ describe("30069 Send a Message", () => {
     const creditsBefore = prepared.corp.credits;
     const scored = apply(prepared, { type: "score", cardId });
     expect(scored.error).toBeUndefined();
-    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([iceId, "done"]);
+    expect(promptOptionIds(scored.state)).toEqual([iceId, "done"]);
 
     const result = apply(scored.state, { type: "resolve-prompt", optionId: iceId });
     expect(result.state.cards[iceId]!.rezzed).toBe(true);

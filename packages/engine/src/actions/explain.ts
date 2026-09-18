@@ -2,7 +2,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { BreakAbility, PumpAbility } from "../cards/types.js";
 import type { Condition } from "../effects/types.js";
-import { currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
+import { currentIceId, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import type { Side } from "../state/side.js";
@@ -75,7 +75,7 @@ function boostCostText(state: GameState, pump: PumpAbility | undefined): string 
  */
 export function encounterBreakers(state: GameState): EncounterBreakers | null {
   if (state.run?.phase !== "encounter-ice") return null;
-  const iceId = currentEncounterIce(state);
+  const iceId = currentIceId(state);
   if (!iceId) return null;
   const iceCard = state.cards[iceId]!;
   const iceSubtypes = getCard(iceCard.code).subtypes;

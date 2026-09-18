@@ -46,7 +46,7 @@ function payWithFirstTwoGripCards(state: GameState): { state: GameState; paid: I
   let s = state;
   const paid: InstanceId[] = [];
   for (let i = 0; i < 2; i++) {
-    expect(s.pendingPrompt?.kind).toBe("carnivore-grip-cost");
+    expect(s.pendingPrompt?.kind).toBe("grip-trash-cost");
     const pick = (s.pendingPrompt!.options as InstanceId[])[0]!;
     paid.push(pick);
     s = apply(s, { type: "resolve-prompt", optionId: pick }).state;
@@ -77,7 +77,7 @@ describe("30003 Carnivore", () => {
     const s = breach(state, remoteId);
     expect(s.pendingPrompt?.kind).toBe("access-trash-decision");
     expect(s.pendingPrompt?.source).toBe(assetId);
-    expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
+    expect(s.pendingPrompt?.options).toContain("trash-with-ability");
   });
 
   it("trashes the accessed card and the 2 grip cards the Runner chooses, without paying the printed trash cost", () => {
@@ -85,7 +85,7 @@ describe("30003 Carnivore", () => {
     const afterRun = breach(state, remoteId);
     const gripBefore = afterRun.runner.grip.length;
     const creditsBefore = afterRun.runner.credits;
-    const chose = apply(afterRun, { type: "resolve-prompt", optionId: "trash-via-carnivore" });
+    const chose = apply(afterRun, { type: "resolve-prompt", optionId: "trash-with-ability" });
     expect(chose.error).toBeUndefined();
     expect(chose.state.pendingPrompt?.options).toEqual(afterRun.runner.grip);
 
@@ -94,18 +94,18 @@ describe("30003 Carnivore", () => {
     expect(result.runner.grip.length).toBe(gripBefore - 2);
     expect(result.runner.heap).toEqual(expect.arrayContaining(paid));
     expect(result.runner.credits).toBe(creditsBefore); // no credits spent
-    expect(result.cards[carnivoreId]!.flags.usedCarnivoreThisTurn).toBe(true);
+    expect(result.cards[carnivoreId]!.flags.usedTrashWhileAccessingThisTurn).toBe(true);
   });
 
   it("is once per turn — not offered again for a second access in the same breach", () => {
     const { state, remoteId } = setupWithCarnivoreAndTarget({ withUpgrade: true });
     let s = breach(state, remoteId);
-    expect(s.pendingPrompt?.options).toContain("trash-via-carnivore");
-    s = apply(s, { type: "resolve-prompt", optionId: "trash-via-carnivore" }).state;
+    expect(s.pendingPrompt?.options).toContain("trash-with-ability");
+    s = apply(s, { type: "resolve-prompt", optionId: "trash-with-ability" }).state;
     s = payWithFirstTwoGripCards(s).state;
     // The breach continues automatically into the second root card.
     expect(s.pendingPrompt?.kind).toBe("access-trash-decision");
     const options = (s.pendingPrompt?.options ?? []) as string[];
-    expect(options).not.toContain("trash-via-carnivore");
+    expect(options).not.toContain("trash-with-ability");
   });
 });

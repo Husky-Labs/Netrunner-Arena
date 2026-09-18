@@ -51,7 +51,7 @@ export interface GameState {
   winner: Side | "draw" | null;
 }
 
-export const GAME_STATE_VERSION = 3;
+export const GAME_STATE_VERSION = 4;
 
 export interface GameSetup {
   seed: number;
@@ -107,8 +107,7 @@ export function newGame(setup: GameSetup): GameState {
   for (const id of runnerHand) cards[id]!.zone = { kind: "grip" };
 
   const runnerIdentityDef = getCard(setup.runner.identityCode);
-  const runnerBaseLink =
-    runnerIdentityDef.typeCode === "identity" ? (runnerIdentityDef.baseLink ?? 0) : 0;
+  const runnerBaseLink = runnerIdentityDef.typeCode === "identity" ? (runnerIdentityDef.baseLink ?? 0) : 0;
 
   const servers: Record<ServerId, Server> = {
     hq: newCentralServer("hq"),

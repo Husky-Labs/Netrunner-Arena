@@ -13,7 +13,7 @@ import { putInHand, testSetup } from "./testGame.js";
  */
 export function accessInRootOrder(state: GameState): GameState {
   if (state.pendingPrompt?.kind !== "access-order") return state;
-  const first = (state.pendingPrompt.options as { id: string }[])[0]!.id;
+  const first = (state.pendingPrompt.options as readonly { id: string }[])[0]!.id;
   const result = apply(state, { type: "resolve-prompt", optionId: first });
   if (result.error) throw new Error(result.error.message);
   return result.state;

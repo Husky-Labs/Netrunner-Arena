@@ -3,7 +3,7 @@ import { ownerOfZone, type CardInstance, type Counters, type ZoneRef } from "./c
 import type { GameState } from "./game.js";
 import { replaceIds } from "./hiddenIds.js";
 import type { InstanceId } from "./ids.js";
-import type { Prompt } from "./prompt.js";
+import { isEffectPrompt, type Prompt } from "./prompt.js";
 import type { RunState } from "./run.js";
 import type { CorpState, RunnerState } from "./player.js";
 import type { Side } from "./side.js";
@@ -93,7 +93,21 @@ const NO_COUNTERS: Counters = Object.freeze({ advancement: 0, credit: 0, virus: 
 
 /** A card in one of the opponent's piles: nothing about it but where it sits, unless it's being accessed. */
 function pileCard(card: CardInstance, slotId: InstanceId, revealed: boolean): RedactedCard {
-  return { id: slotId, code: revealed ? card.code : null, zone: card.zone, facedown: card.facedown, rezzed: false, counters: NO_COUNTERS, hostedOn: null, hosted: [] };
+  return {
+    id: slotId,
+    code: revealed ? card.code : null,
+    zone: card.zone,
+    facedown: card.facedown,
+    rezzed: false,
+    counters: NO_COUNTERS,
+    hostedOn: null,
+    hosted: [],
+  };
+}
+
+/** How a view names the card at `index` in one of the opponent's piles: "hq-2", "rd-0" (the top card). */
+function pileSlotId(pile: string, index: number): InstanceId {
+  return `${pile}-${index}` as InstanceId;
 }
 
 /** The opponent's piles whose cards `viewer` can't tell apart, each with the name its slot ids start with. */
@@ -136,9 +150,10 @@ function redactPrompt(state: GameState, viewer: Side, slots: ReadonlyMap<string,
   });
   const source = prompt.source === null ? null : ((slots.get(prompt.source) ?? prompt.source) as InstanceId);
   // `resume` is the engine's own bookkeeping and can name hidden cards.
-  const { resume, ...shown } = prompt;
-  if (!resume && source === prompt.source && options.every((option, i) => option === prompt.options[i])) return prompt;
-  return { ...shown, options, source };
+  if (!("resume" in prompt) && source === prompt.source && options.every((option, i) => option === prompt.options[i])) return prompt;
+  const shown = { ...prompt, options, source } as Prompt;
+  if (isEffectPrompt(shown)) delete shown.resume;
+  return shown;
 }
 
 /**
@@ -151,12 +166,11 @@ export function view(state: GameState, forPlayer: Side): PlayerView {
   // accessing reveals it to the Runner wherever it sits — the top of R&D, HQ,
   // an unrezzed remote. Without this the Runner (human or bot) would be
   // choosing whether to pay for a card they can't see.
-  const beingAccessed =
-    forPlayer === "runner" && state.pendingPrompt?.kind === "access-trash-decision" ? state.pendingPrompt.source : null;
+  const beingAccessed = forPlayer === "runner" && state.pendingPrompt?.kind === "access-trash-decision" ? state.pendingPrompt.source : null;
 
   const piles = opponentPiles(state, forPlayer);
   const slots = new Map<string, string>();
-  for (const [name, ids] of piles) ids.forEach((id, index) => slots.set(id, `${name}-${index}`));
+  for (const [name, ids] of piles) ids.forEach((id, index) => slots.set(id, pileSlotId(name, index)));
   const inView = (ids: readonly InstanceId[]) => ids.map((id) => (slots.get(id) ?? id) as InstanceId);
 
   // Pile cards go in last, in pile order: where a card sits in `cards` must
@@ -186,4 +200,27 @@ export function view(state: GameState, forPlayer: Side): PlayerView {
     runner: forPlayer === "corp" ? { ...state.runner, grip: inView(state.runner.grip), stack: inView(state.runner.stack) } : state.runner,
     cards,
   };
+}
+
+/**
+ * `forPlayer`'s view of a finished game with every card's identity shown —
+ * the other side's hand, deck and face-down cards — for looking over the
+ * final table. Ids and pile slots are as `view` names them. Until the game
+ * is over it's exactly `view()`, so it can never leak a live game.
+ */
+export function revealedView(state: GameState, forPlayer: Side): PlayerView {
+  const redacted = view(state, forPlayer);
+  if (state.winner === null) return redacted;
+  const cards = { ...redacted.cards };
+  for (const [name, ids] of opponentPiles(state, forPlayer)) {
+    ids.forEach((id, index) => {
+      const slot = pileSlotId(name, index);
+      if (cards[slot]) cards[slot] = { ...cards[slot]!, code: state.cards[id]!.code };
+    });
+  }
+  for (const id of Object.keys(cards) as InstanceId[]) {
+    const real = state.cards[id];
+    if (real && cards[id]!.code === null) cards[id] = { ...cards[id]!, code: real.code };
+  }
+  return { ...redacted, cards };
 }

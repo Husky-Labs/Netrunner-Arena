@@ -365,7 +365,7 @@ export const GLOSSARY = [
     name: "Abilities",
     group: "Keywords and symbols",
     aliases: ["use", "paid ability", "click ability"],
-    text: "Many cards have abilities written as a cost, a colon and an effect, like \"[click]: Gain 2[credit].\" Pay the cost to get the effect, whenever the card allows it.",
+    text: 'Many cards have abilities written as a cost, a colon and an effect, like "[click]: Gain 2[credit]." Pay the cost to get the effect, whenever the card allows it.',
   },
 
   // Runs

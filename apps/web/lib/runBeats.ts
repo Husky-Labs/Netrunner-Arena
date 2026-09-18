@@ -1,6 +1,8 @@
 import { getCard, type CardCode } from "@netrunner/data";
+import type { LogEvent } from "./logEvent";
 import type { Action, Counters, GameEvent, InstanceId, PlayerView, RedactedCard, ServerId, Side } from "@netrunner/engine";
-import { listLabel, serverLabel } from "./labels";
+import { listLabel } from "./eventText";
+import { serverLabel } from "./labels";
 import { SCORE_MOMENT_MS } from "./scoreMoment";
 
 /** What became of one card the Runner accessed. */
@@ -30,12 +32,11 @@ export interface AccessedCard {
 }
 
 /** A `damage` event as an `AccessDamage`. The trashed cards are in the Runner's heap by now, face up for both players. */
-function accessDamage(event: GameEvent, view: Pick<PlayerView, "cards">): AccessDamage {
-  const ids = Array.isArray(event.cardIds) ? (event.cardIds as InstanceId[]) : [];
+function accessDamage(event: Extract<GameEvent, { kind: "damage" }>, view: Pick<PlayerView, "cards">): AccessDamage {
   return {
-    amount: typeof event.amount === "number" ? event.amount : 0,
-    damageType: event.damageType === "meat" ? "meat" : "net",
-    trashed: ids.map((id) => {
+    amount: event.amount,
+    damageType: event.damageType,
+    trashed: event.cardIds.map((id) => {
       const code = view.cards[id]?.code;
       return code ? getCard(code as CardCode).title : "a card";
     }),
@@ -57,7 +58,7 @@ export function accessDamageText(damage: AccessDamage): string {
  * since that card was accessed. For `AccessPanel`, which shows the card
  * while the Runner decides and so keeps it out of the run's beats.
  */
-export function damageOnAccess(events: readonly GameEvent[], cardId: InstanceId, view: Pick<PlayerView, "cards">): AccessDamage | null {
+export function damageOnAccess(events: readonly LogEvent[], cardId: InstanceId, view: Pick<PlayerView, "cards">): AccessDamage | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
     if (event.kind === "damage" && event.sourceId === cardId) return accessDamage(event, view);
@@ -255,6 +256,9 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
         });
         break;
       }
+      default:
+        // Every other kind of event has nothing to show in a run's result.
+        break;
     }
   }
 
@@ -286,7 +290,9 @@ export function runBeatsFromEvents({ events, action, viewAfter, humanSide, attac
  * they arrive rather than before.
  */
 export function scoresInFlight(beats: readonly (RunBeat & { id: number })[], side: Side, landedId: number | null): { points: number; cardIds: InstanceId[] } {
-  const flying = beats.filter((beat): beat is Extract<RunBeat, { kind: "score" }> & { id: number } => beat.kind === "score" && beat.side === side && beat.id !== landedId);
+  const flying = beats.filter(
+    (beat): beat is Extract<RunBeat, { kind: "score" }> & { id: number } => beat.kind === "score" && beat.side === side && beat.id !== landedId
+  );
   return { points: flying.reduce((sum, beat) => sum + beat.points, 0), cardIds: flying.map((beat) => beat.cardId) };
 }
 
@@ -311,8 +317,7 @@ export const RUN_BEAT_MAX_HOLD_MS = 5000;
  * `holdLeftMs`, the hold budget it had when it stopped.
  */
 export type RunBeatTimer =
-  | { state: "running"; endsAt: number; holdLeftMs: number }
-  | { state: "held"; remainingMs: number; heldAt: number; holdLeftMs: number };
+  { state: "running"; endsAt: number; holdLeftMs: number } | { state: "held"; remainingMs: number; heldAt: number; holdLeftMs: number };
 
 export function startRunBeatTimer(durationMs: number, now: number): RunBeatTimer {
   return { state: "running", endsAt: now + durationMs, holdLeftMs: RUN_BEAT_MAX_HOLD_MS };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { view } from "../../src/state/view.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("30048 Hansei Review", () => {
   it("gains 10 credits and trashes the HQ card the Corp chooses", () => {
@@ -15,7 +15,7 @@ describe("30048 Hansei Review", () => {
     expect(played.state.corp.credits).toBe(state.corp.credits - 5 + 10);
     expect(played.state.pendingPrompt?.kind).toBe("choose-card");
 
-    const pick = (played.state.pendingPrompt!.options as { id: string }[])[0]!.id;
+    const pick = (played.state.pendingPrompt!.options as readonly { id: string }[])[0]!.id;
     const result = apply(played.state, { type: "resolve-prompt", optionId: pick });
     expect(result.error).toBeUndefined();
     // The card itself leaves HQ to be played, and 1 more is trashed from HQ.
@@ -28,9 +28,9 @@ describe("30048 Hansei Review", () => {
     const agenda = putInHand(rich, "corp", "30044"); // Longevity Serum
     const { state, cardId } = putInHand(agenda.state, "corp", "30048");
     const played = apply(state, { type: "play", cardId }).state;
-    expect((played.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([agenda.cardId]);
+    expect(promptOptionIds(played)).toEqual([agenda.cardId]);
     // The Runner sees that the Corp is choosing, but not what from.
-    expect((view(played, "runner").pendingPrompt!.options as { label: string }[])[0]!.label).toBe("a card");
+    expect((view(played, "runner").pendingPrompt!.options as readonly { label: string }[])[0]!.label).toBe("a card");
 
     const result = apply(played, { type: "resolve-prompt", optionId: agenda.cardId });
     expect(result.state.corp.archivesFaceDown).toEqual([agenda.cardId]);

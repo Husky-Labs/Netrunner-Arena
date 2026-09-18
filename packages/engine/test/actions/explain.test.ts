@@ -31,9 +31,7 @@ describe("explainCardUnavailable — UI hint for an empty action list", () => {
 
   it("names the missing target when a card has nothing to choose (Seamless Launch on turn 1)", () => {
     const { state, cardId } = putInHand(newGame(testSetup()), "corp", "30040");
-    expect(explainCardUnavailable(state, "corp", cardId)).toBe(
-      "No legal target: needs an installed card you didn't install this turn"
-    );
+    expect(explainCardUnavailable(state, "corp", cardId)).toBe("No legal target: needs an installed card you didn't install this turn");
   });
 
   it("says nothing extra when it isn't this side's turn to act", () => {
@@ -49,9 +47,7 @@ describe("explainCardUnavailable — UI hint for an empty action list", () => {
     const retribution = putInHand(base, "corp", "30065");
     expect(explainCardUnavailable(retribution.state, "corp", retribution.cardId)).toBe("Play only if the Runner is tagged.");
     const publicTrail = putInHand(base, "corp", "30057");
-    expect(explainCardUnavailable(publicTrail.state, "corp", publicTrail.cardId)).toBe(
-      "Play only if the Runner made a successful run during their last turn."
-    );
+    expect(explainCardUnavailable(publicTrail.state, "corp", publicTrail.cardId)).toBe("Play only if the Runner made a successful run during their last turn.");
   });
 
   it("blames clicks, not credits, when the credits are there but the clicks aren't", () => {

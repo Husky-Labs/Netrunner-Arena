@@ -8,9 +8,7 @@ export function serialize(state: GameState): string {
 export function deserialize(payload: string): GameState {
   const state = JSON.parse(payload) as GameState;
   if (state.version !== GAME_STATE_VERSION) {
-    throw new Error(
-      `Cannot deserialize GameState version ${state.version}: engine is at version ${GAME_STATE_VERSION}`
-    );
+    throw new Error(`Cannot deserialize GameState version ${state.version}: engine is at version ${GAME_STATE_VERSION}`);
   }
   return state;
 }

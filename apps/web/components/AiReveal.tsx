@@ -37,7 +37,7 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
   const card = showing && reveal.cardId !== null ? view.cards[reveal.cardId] : undefined;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[35] flex items-center justify-center">
+    <div className="pointer-events-none fixed inset-0 z-ai-reveal flex items-center justify-center">
       <AnimatePresence>
         {showing && (
           <motion.div
@@ -53,12 +53,12 @@ export function AiReveal({ view, opponentSide }: { view: PlayerView; opponentSid
                 <CardView card={card} size="stage" zoomable={false} />
               </div>
             )}
-            <span className="rounded-full border border-line bg-panel/95 px-4 py-1.5 text-sm text-[#e7e9ee] shadow-lg">
+            <span className="rounded-full border border-line bg-panel/95 px-4 py-1.5 text-sm text-fg shadow-lg">
               <span className={`font-semibold ${opponentSide === "corp" ? "text-corp-red" : "text-runner-blue"}`}>
                 {opponentSide === "corp" ? "Corp" : "Runner"}
               </span>{" "}
               · {reveal.label}
-              {reveal.detail && <span className="text-[#9aa3b8]"> · {reveal.detail}</span>}
+              {reveal.detail && <span className="text-fg-muted"> · {reveal.detail}</span>}
             </span>
           </motion.div>
         )}

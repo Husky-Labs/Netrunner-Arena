@@ -31,7 +31,10 @@ export function cameraPosition(run: Pick<RunState, "phase" | "approachIndex">, i
  * exactly when the camera moves: the server under attack and the camera's
  * position there. Null with no run on.
  */
-export function cameraStop(state: { run: Pick<RunState, "phase" | "approachIndex" | "attackedServer"> | null; corp: { servers: Partial<Record<string, { ice: readonly unknown[] }>> } }): string | null {
+export function cameraStop(state: {
+  run: Pick<RunState, "phase" | "approachIndex" | "attackedServer"> | null;
+  corp: { servers: Partial<Record<string, { ice: readonly unknown[] }>> };
+}): string | null {
   const run = state.run;
   if (!run) return null;
   return `${run.attackedServer}@${cameraPosition(run, state.corp.servers[run.attackedServer]?.ice.length ?? 0)}`;

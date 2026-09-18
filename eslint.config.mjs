@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint";
 // "exports"), never by reaching into another package's files.
 const PACKAGE_BOUNDARY = {
   group: ["@netrunner/*/*", "**/packages/*/src/**", "**/apps/web/**"],
-  message: "Import another package through its entry point (e.g. \"@netrunner/engine\"), not its files.",
+  message: 'Import another package through its entry point (e.g. "@netrunner/engine"), not its files.',
 };
 
 export default tseslint.config(
@@ -97,5 +97,5 @@ export default tseslint.config(
         },
       ],
     },
-  },
+  }
 );

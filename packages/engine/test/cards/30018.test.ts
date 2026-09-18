@@ -26,7 +26,7 @@ describe("30018 Red Team", () => {
     const result = apply(state, { type: "use-ability", cardId, abilityIndex: 0 });
     expect(result.error).toBeUndefined();
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["archives", "hq", "rd"]);
   });
 
@@ -53,13 +53,16 @@ describe("30018 Red Team", () => {
     s = { ...s, runner: { ...s.runner, clicks: Math.max(s.runner.clicks, 1) } };
     const second = apply(s, { type: "use-ability", cardId, abilityIndex: 0 });
     expect(second.error).toBeUndefined();
-    const options = second.state.pendingPrompt!.options as { id: string }[];
+    const options = second.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["archives", "hq"]);
   });
 
   it("is not legal once every central server has been run this turn, and explains why", () => {
     const { state: installed, cardId } = install();
-    const state = { ...installed, runner: { ...installed.runner, clicks: 3, ranServersThisTurn: [...installed.runner.ranServersThisTurn, "hq", "rd", "archives"] as ServerId[] } };
+    const state = {
+      ...installed,
+      runner: { ...installed.runner, clicks: 3, ranServersThisTurn: [...installed.runner.ranServersThisTurn, "hq", "rd", "archives"] as ServerId[] },
+    };
     const useIt = { type: "use-ability", cardId, abilityIndex: 0 } as const;
 
     expect(legalActions(state, "runner")).not.toContainEqual(useIt);

@@ -174,7 +174,11 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
   await continueButton.click();
   await expect(page.getByText("Unbroken:", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Whitespace's subroutines")).toHaveCount(0);
-  await page.getByRole("button", { name: "Whitespace", exact: true }).or(page.getByRole("img", { name: "Whitespace", exact: true })).first().hover();
+  await page
+    .getByRole("button", { name: "Whitespace", exact: true })
+    .or(page.getByRole("img", { name: "Whitespace", exact: true }))
+    .first()
+    .hover();
   await expect(key).toContainText("Rez cost.");
   await expect(key).toContainText("Strength.");
   await expect(key).toContainText("Subroutines.");
@@ -192,7 +196,11 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
   await page.keyboard.press("Escape");
   await expect(page.locator("#glossary-ice")).toHaveCount(0);
   await page.mouse.move(0, 0);
-  await page.getByRole("button", { name: "Whitespace", exact: true }).or(page.getByRole("img", { name: "Whitespace", exact: true })).first().hover();
+  await page
+    .getByRole("button", { name: "Whitespace", exact: true })
+    .or(page.getByRole("img", { name: "Whitespace", exact: true }))
+    .first()
+    .hover();
   await expect(key).toBeVisible();
   await page.keyboard.press("k");
   await expect(key).toHaveCount(0);

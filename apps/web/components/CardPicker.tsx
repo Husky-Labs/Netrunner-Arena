@@ -19,7 +19,7 @@ export function CardGridOverlay({
   heading,
   detail,
   controls,
-  layer = "z-[40]",
+  layer = "z-card-picker",
   onDismiss,
   dialogRef,
   children,
@@ -60,7 +60,7 @@ export function CardGridOverlay({
             <span id={headingId} className="text-sm font-semibold text-accent">
               {heading}
             </span>
-            {detail && <span className="text-[11px] text-[#9aa3b8]">{detail}</span>}
+            {detail && <span className="text-[11px] text-fg-muted">{detail}</span>}
           </div>
           {controls}
         </div>
@@ -90,7 +90,7 @@ export function CardGrid({ children }: { children: ReactNode }) {
  * the viewer can see and pick one. Full-screen like `AccessPanel`: while a
  * prompt is pending there's nothing else legal to click underneath, so
  * covering the table is safe (see that component's own note on this). Sits
- * below `HoverZoom` (z-45) so hovering a card still shows its zoom preview
+ * below `HoverZoom` so hovering a card still shows its zoom preview
  * on top.
  */
 export function CardPicker({

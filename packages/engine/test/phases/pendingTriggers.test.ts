@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { finishInstall, installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { finishInstall, installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /**
@@ -36,7 +36,7 @@ function stealThenTrashDecision() {
   // Take the agenda, the one it reached first before it asked; the steal's
   // own events belong to this breach either way.
   if (breached.state.pendingPrompt?.kind === "access-order") {
-    const first = (breached.state.pendingPrompt.options as { id: string }[])[0]!.id;
+    const first = (breached.state.pendingPrompt.options as readonly { id: string }[])[0]!.id;
     const answered = apply(breached.state, { type: "resolve-prompt", optionId: first });
     breached = { ...answered, events: [...breached.events, ...answered.events] };
   }
@@ -60,6 +60,6 @@ describe("triggers that would ask something while another prompt is up", () => {
     expect(skipped.state.pendingTriggers).toEqual([]);
     expect(skipped.state.runner.credits).toBe(creditsBefore + 1); // Pantograph's credit
     expect(skipped.state.pendingPrompt?.kind).toBe("effect-choice");
-    expect((skipped.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toContain(leechId);
+    expect(promptOptionIds(skipped.state)).toContain(leechId);
   });
 });

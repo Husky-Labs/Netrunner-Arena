@@ -4,7 +4,7 @@ import type { Side } from "@netrunner/engine";
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 
 const SMALL_BUTTON_TONES = {
-  plain: "border-line text-[#e7e9ee] hover:border-accent",
+  plain: "border-line text-fg hover:border-accent",
   danger: "border-corp-red/60 font-semibold text-corp-red hover:bg-corp-red/15",
   accent: "border-accent font-semibold text-accent hover:bg-accent/15",
   arming: "cursor-default border-line font-semibold text-accent/50",

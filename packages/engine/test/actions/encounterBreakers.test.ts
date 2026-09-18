@@ -26,9 +26,7 @@ describe("encounterBreakers", () => {
 
   it("explains a breaker too weak to break and too poor to boost", () => {
     const { state } = encounter("30016");
-    expect(encounterBreakers(withCredits(state, 0))!.breakers[0]!.blockedReason).toBe(
-      "Strength 1, needs 4. Boosting costs 1c and you have 0c."
-    );
+    expect(encounterBreakers(withCredits(state, 0))!.breakers[0]!.blockedReason).toBe("Strength 1, needs 4. Boosting costs 1c and you have 0c.");
   });
 
   it("explains a breaker strong enough to break but short on credits", () => {

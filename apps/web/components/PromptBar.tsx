@@ -4,7 +4,8 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, Prompt, PlayerView } from "@netrunner/engine";
 import type { CSSProperties } from "react";
 import { cardPickerOptions, handPickPrompt, handPicks, offTablePromptCardIds, promptCardIds, type HandPickPrompt } from "../lib/actionMatch";
-import { describeAction, describeEvent, handPickText, mulliganPromptText, promptOptionLabels } from "../lib/labels";
+import { describeEvent } from "../lib/eventText";
+import { describeAction, handPickText, mulliganPromptText, promptOptionLabels } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { CardPicker } from "./CardPicker";
 import { CardView } from "./CardView";
@@ -63,17 +64,25 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
   const cardActions = actions.filter((action) => action.optionId !== null && offTable.has(action.optionId as InstanceId));
   // Hand cards are picked in the hand and committed by `HandPickControls`, not offered again as buttons.
   const buttonActions = actions.filter((action) => !cardActions.includes(action) && !handPick?.cards.has(action.optionId as InstanceId));
-  const hint = handPick ? null : clickable ? "Click a highlighted card, or choose below." : cardActions.length > 0 ? "Hover a card to read it, click to choose it." : null;
+  const hint = handPick
+    ? null
+    : clickable
+      ? "Click a highlighted card, or choose below."
+      : cardActions.length > 0
+        ? "Hover a card to read it, click to choose it."
+        : null;
   const names = promptOptionLabels(view, actions);
   const nameOf = (action: PromptAction) => names[actions.indexOf(action)];
 
   return (
-    <div className="fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
-      <div className={`flex flex-col gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg ${cardActions.length > 0 ? "max-w-4xl" : "max-w-3xl"}`}>
+    <div className="fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+      <div
+        className={`flex flex-col gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg ${cardActions.length > 0 ? "max-w-4xl" : "max-w-3xl"}`}
+      >
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-col">
             <span className="text-sm font-semibold text-accent">{heading}</span>
-            {hint && <span className="text-[11px] text-[#9aa3b8]">{hint}</span>}
+            {hint && <span className="text-[11px] text-fg-muted">{hint}</span>}
           </div>
           {handPick && <HandPickControls view={view} pick={handPick} />}
           {buttonActions.length > 0 && (
@@ -117,11 +126,14 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
  * naming the picks, so it doesn't cover the piles beside the hand.
  */
 function HandPickBar({ view, pick }: { view: PlayerView; pick: HandPickPrompt }) {
-  const picked = handPicks(view, useGameStore((s) => s.pickedHandCards)).length;
+  const picked = handPicks(
+    view,
+    useGameStore((s) => s.pickedHandCards)
+  ).length;
   const { heading } = handPickText(pick, picked);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[65] flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+    <div className="pointer-events-none fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
       <div className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-semibold text-accent">{heading}</span>
@@ -137,7 +149,10 @@ function HandPickBar({ view, pick }: { view: PlayerView; pick: HandPickPrompt })
  * chip puts that card back) for a prompt that picks from the hand (issue #92).
  */
 function HandPickControls({ view, pick }: { view: PlayerView; pick: HandPickPrompt }) {
-  const picks = handPicks(view, useGameStore((s) => s.pickedHandCards));
+  const picks = handPicks(
+    view,
+    useGameStore((s) => s.pickedHandCards)
+  );
   const { hint, button } = handPickText(pick, picks.length);
   const ready = picks.length > 0 && (!pick.exact || picks.length === pick.limit);
   const titles = picks.map((id) => {
@@ -148,13 +163,13 @@ function HandPickControls({ view, pick }: { view: PlayerView; pick: HandPickProm
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[11px] text-[#9aa3b8]" aria-live="polite">
+        <span className="text-[11px] text-fg-muted" aria-live="polite">
           {hint}
         </span>
         <button
           type="button"
           disabled={!ready}
-          className="focus-ring rounded bg-accent px-3 py-1 text-xs font-semibold text-ink hover:bg-accent/85 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[#9aa3b8] disabled:ring-1 disabled:ring-line"
+          className="focus-ring rounded bg-accent px-3 py-1 text-xs font-semibold text-ink hover:bg-accent/85 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-fg-muted disabled:ring-1 disabled:ring-line"
           onClick={() => {
             const store = useGameStore.getState();
             store.setHoveredCard(null);
@@ -207,11 +222,11 @@ function MulliganPanel({ view, actions }: { view: PlayerView; actions: PromptAct
   const { heading, detail } = mulliganPromptText(side);
 
   return (
-    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 p-4">
+    <div className="fixed inset-0 z-prompt flex items-center justify-center bg-black/60 p-4">
       <div className="flex max-h-full max-w-[min(96vw,84rem)] flex-col items-center gap-3 overflow-y-auto rounded-lg border border-accent bg-panel p-4 shadow-lg">
         <span className="text-sm font-semibold uppercase tracking-wide text-accent">{heading}</span>
-        {opponentChoice && <span className="text-xs text-[#e7e9ee]">{describeEvent(view, opponentChoice)}</span>}
-        <span className="max-w-xl text-center text-xs text-[#c3c9d6]">{detail}</span>
+        {opponentChoice && <span className="text-xs text-fg">{describeEvent(view, opponentChoice)}</span>}
+        <span className="max-w-xl text-center text-xs text-fg-soft">{detail}</span>
         <div
           data-testid="mulligan-hand"
           className="flex flex-wrap justify-center gap-3"

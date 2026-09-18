@@ -58,7 +58,7 @@ describe("sequence steps after a prompt", () => {
   it("keeps the prompt's resume bookkeeping out of view()", () => {
     const base = newGame(testSetup());
     const asked = resolveEffect(base, { kind: "sequence", effects: [ask([{ id: "one", effect: gain(1) }]), gain(10)] }, {}).state;
-    expect(asked.pendingPrompt?.resume).toBeDefined();
+    expect(asked.pendingPrompt).toHaveProperty("resume");
     expect(view(asked, "corp").pendingPrompt).not.toHaveProperty("resume");
     expect(view(asked, "runner").pendingPrompt).not.toHaveProperty("resume");
   });

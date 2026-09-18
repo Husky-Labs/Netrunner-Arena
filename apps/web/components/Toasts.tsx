@@ -1,9 +1,9 @@
 "use client";
 
-import type { PlayerView, Side } from "@netrunner/engine";
+import { eventField, type PlayerView, type Side } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { describeEvent } from "../lib/labels";
+import { describeEvent } from "../lib/eventText";
 import type { LogEntry } from "../lib/store";
 import { toastPlacement } from "../lib/toastPlacement";
 
@@ -44,8 +44,10 @@ let nextToastId = 0;
  */
 function actorSide(entry: LogEntry): Side {
   // A `trashed` event's `side` is whose card it was; `by` is who did it.
-  if (typeof entry.event.by === "string") return entry.event.by as Side;
-  return typeof entry.event.side === "string" ? (entry.event.side as Side) : entry.side;
+  const by = eventField(entry.event, "by");
+  if (typeof by === "string") return by as Side;
+  const side = eventField(entry.event, "side");
+  return typeof side === "string" ? (side as Side) : entry.side;
 }
 export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEntry[]; humanSide: Side }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -96,7 +98,7 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
       role="log"
       aria-live="polite"
       aria-label="Opponent's actions"
-      className={placement ? `pointer-events-none fixed z-40 flex w-60 flex-col gap-2 pt-3 ${placement.className}` : "sr-only"}
+      className={placement ? `pointer-events-none fixed z-toasts flex w-60 flex-col gap-2 pt-3 ${placement.className}` : "sr-only"}
     >
       <AnimatePresence>
         {/* Only the newest few (`toastPlacement`): a busy AI turn produces a
@@ -109,7 +111,7 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}
-            className="rounded border border-line bg-panel/95 p-2 text-xs text-[#c3c9d6] shadow-lg backdrop-blur-sm"
+            className="rounded border border-line bg-panel/95 p-2 text-xs text-fg-soft shadow-lg backdrop-blur-sm"
           >
             {toast.text}
           </motion.div>

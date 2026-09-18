@@ -1,3 +1,4 @@
+import { expect } from "vitest";
 import { ALL_CARDS, asCardCode, getCard, type CardCode } from "@netrunner/data";
 import { apply } from "../../src/actions/apply.js";
 import { newCardInstance } from "../../src/state/card.js";
@@ -8,13 +9,9 @@ import type { Side } from "../../src/state/side.js";
 const CORP_IDENTITY = asCardCode("30077"); // The Syndicate (tutorial, no ability)
 const RUNNER_IDENTITY = asCardCode("30076"); // The Catalyst (tutorial, no ability)
 
-const CORP_NON_IDENTITY_CODES: CardCode[] = ALL_CARDS.filter(
-  (c) => c.sideCode === "corp" && c.typeCode !== "identity"
-).map((c) => c.code);
+const CORP_NON_IDENTITY_CODES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "corp" && c.typeCode !== "identity").map((c) => c.code);
 
-const RUNNER_NON_IDENTITY_CODES: CardCode[] = ALL_CARDS.filter(
-  (c) => c.sideCode === "runner" && c.typeCode !== "identity"
-).map((c) => c.code);
+const RUNNER_NON_IDENTITY_CODES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" && c.typeCode !== "identity").map((c) => c.code);
 
 /** N copies drawn round-robin from the pool — deck-legality (§5.5) isn't relevant to state-model tests. */
 function buildDeck(pool: readonly CardCode[], size: number): CardCode[] {
@@ -114,4 +111,16 @@ export function installedId(result: { events: readonly { kind: string; [key: str
   const installed = result.events.filter((e) => e.kind === "installed");
   if (installed.length === 0) throw new Error("installedId: nothing was installed");
   return installed[installed.length - 1]!.cardId as InstanceId;
+}
+
+/** The ids the pending prompt offers: option names, card ids, or each `{ id }` option's id. Empty with no prompt. */
+export function promptOptionIds(state: GameState): string[] {
+  return (state.pendingPrompt?.options ?? []).map((o) => (typeof o === "string" ? o : (o as { id: string }).id));
+}
+
+/** Answers the pending prompt, failing the test if the answer is rejected. */
+export function answerPrompt(state: GameState, optionId: string): GameState {
+  const result = apply(state, { type: "resolve-prompt", optionId });
+  expect(result.error).toBeUndefined();
+  return result.state;
 }

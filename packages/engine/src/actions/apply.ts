@@ -9,13 +9,7 @@ import { applyResolvePrompt } from "./promptResolve.js";
 import { applyRez, applyScore, canRez, canScore } from "./rezScore.js";
 import { checkpoint } from "../phases/checkpoint.js";
 import { advance } from "../phases/turn.js";
-import {
-  applyContinueEncounter,
-  applyContinueMovement,
-  applyJackOut,
-  applyNoRez,
-  startRun,
-} from "../phases/run.js";
+import { applyContinueEncounter, applyContinueMovement, applyJackOut, applyNoRez, startRun } from "../phases/run.js";
 import { fireTriggers } from "../effects/triggers.js";
 import type { GameState } from "../state/game.js";
 import { rekeyFacedownInstalls } from "../state/hiddenIds.js";
@@ -126,10 +120,7 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     }
     case "click-install": {
       if (!isActionPhase) return fail(state, { message: "Not an action phase" });
-      const violation =
-        side === "corp"
-          ? canInstallCorp(state, action.cardId, action.destination)
-          : canInstallRunner(state, action.cardId, action.hostTarget);
+      const violation = side === "corp" ? canInstallCorp(state, action.cardId, action.destination) : canInstallRunner(state, action.cardId, action.hostTarget);
       if (violation) return fail(state, violation);
       const result = applyClickInstall(state, action);
       if (result.error) return fail(state, result.error);

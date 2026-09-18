@@ -8,20 +8,15 @@ import {
   type Action,
   type EncounterBreaker,
   type GameState,
-  type InstanceId,
   type PlayerView,
 } from "@netrunner/engine";
 import { actionsForCard } from "../lib/actionMatch";
+import { hoverCard, unhoverCard } from "../lib/cardHover";
 import { actionTip, breakerStrengthTip } from "../lib/controlTips";
 import { describeBreakerAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
 import { cardImageUrl } from "./CardView";
 import { WithTip } from "./Tip";
-
-function clearHover(id: InstanceId) {
-  const store = useGameStore.getState();
-  if (store.hoveredCardId === id) store.setHoveredCard(null);
-}
 
 /** What kinds of ice a card's break abilities work on: "Breaks Barrier", or null for a card that only changes strength (Leech). */
 function breaksText(code: CardCode): string | null {
@@ -52,17 +47,7 @@ function rigBreakers(state: GameState, view: PlayerView): EncounterBreaker[] {
  * buttons or why it can't act. A card that works on the ice rises out of the
  * row; one that doesn't is dimmed. Hovering shows the card large.
  */
-function BreakerTile({
-  view,
-  breaker,
-  iceStrength,
-  actions,
-}: {
-  view: PlayerView;
-  breaker: EncounterBreaker;
-  iceStrength: number | null;
-  actions: Action[];
-}) {
+function BreakerTile({ view, breaker, iceStrength, actions }: { view: PlayerView; breaker: EncounterBreaker; iceStrength: number | null; actions: Action[] }) {
   const card = view.cards[breaker.breakerId];
   const code = (card?.code ?? null) as CardCode | null;
   const title = code ? getCard(code).title : "Icebreaker";
@@ -83,8 +68,8 @@ function BreakerTile({
             ? "-translate-y-2 border-runner-blue/60 shadow-[0_0_22px_rgba(0,209,255,0.22)]"
             : "border-line opacity-50"
       }`}
-      onMouseEnter={() => useGameStore.getState().setHoveredCard(breaker.breakerId)}
-      onMouseLeave={() => clearHover(breaker.breakerId)}
+      onMouseEnter={() => hoverCard(breaker.breakerId)}
+      onMouseLeave={() => unhoverCard(breaker.breakerId)}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         {code && (
@@ -107,11 +92,11 @@ function BreakerTile({
               )}
             </WithTip>
           ) : (
-            <span className="ml-auto flex-shrink-0 text-[11px] text-[#9aa3b8]">Strength {breaker.strength}</span>
+            <span className="ml-auto flex-shrink-0 text-[11px] text-fg-muted">Strength {breaker.strength}</span>
           ))}
       </div>
       {/* While encountering, strength against the ice or why it doesn't work on it says enough. */}
-      {breaks && !encountering && <span className="truncate text-[10px] text-[#7a8296]">{breaks}</span>}
+      {breaks && !encountering && <span className="truncate text-[10px] text-fg-faint">{breaks}</span>}
       {rowActions.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {rowActions.map((action, i) => (
@@ -131,7 +116,7 @@ function BreakerTile({
           ))}
         </div>
       )}
-      {reason && <span className="text-[10px] leading-snug text-[#9aa3b8]">{reason}</span>}
+      {reason && <span className="text-[10px] leading-snug text-fg-muted">{reason}</span>}
     </li>
   );
 }
@@ -155,9 +140,7 @@ export function RunRig({ view, actions }: { view: PlayerView; actions: Action[] 
   const status = view.run.phase === "encounter-ice" ? encounterBreakers(gameState) : null;
   // While subroutines are being revealed the encounter is over in the engine; there's nothing to break any more.
   const shownActions = resolvingIceId ? [] : actions;
-  const breakers = status
-    ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce))
-    : rigBreakers(gameState, view);
+  const breakers = status ? [...status.breakers].sort((a, b) => Number(b.worksOnThisIce) - Number(a.worksOnThisIce)) : rigBreakers(gameState, view);
   if (breakers.length === 0) return null;
   return (
     <ul aria-label="The Runner's icebreakers" className="flex min-w-0 items-end gap-2 overflow-x-auto pb-1 pt-3">

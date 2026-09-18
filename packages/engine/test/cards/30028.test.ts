@@ -16,7 +16,7 @@ describe("30028 Jailbreak", () => {
   it("offers a choice between HQ and R&D", () => {
     const { state } = play();
     expect(state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = state.pendingPrompt!.options as { id: string }[];
+    const options = state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["hq", "rd"]);
   });
 

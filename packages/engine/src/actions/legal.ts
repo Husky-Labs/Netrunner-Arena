@@ -2,8 +2,9 @@ import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
-import { currentEncounterIce } from "../phases/run.js";
+import { currentIceId } from "../phases/run.js";
 import type { Side } from "../state/side.js";
+import { installedIce, rigCardIds } from "../state/zones.js";
 import { canUseAbility } from "./ability.js";
 import { breakChoices, canBreakSubroutines, canPumpStrength } from "./breaker.js";
 import { canAfford } from "./costs.js";
@@ -18,10 +19,6 @@ const CLICK_RUN_COST = { clicks: 1, credits: 0 };
 
 function allDestinations(state: GameState): { serverId: ServerId }[] {
   return (Object.keys(state.corp.servers) as ServerId[]).map((serverId) => ({ serverId }));
-}
-
-function allInstalledIce(state: GameState): InstanceId[] {
-  return Object.values(state.corp.servers).flatMap((s) => s.ice);
 }
 
 function legalAbilityActions(state: GameState, cardIds: readonly InstanceId[]): Action[] {
@@ -41,7 +38,7 @@ function legalRunActions(state: GameState, side: Side): Action[] {
   const actions: Action[] = [];
 
   if (run.phase === "approach-ice" && side === "corp") {
-    const iceId = state.corp.servers[run.attackedServer]?.ice[run.approachIndex];
+    const iceId = currentIceId(state);
     if (iceId) {
       if (!canRez(state, iceId)) actions.push({ type: "rez", cardId: iceId });
       actions.push({ type: "no-rez" });
@@ -58,7 +55,7 @@ function legalRunActions(state: GameState, side: Side): Action[] {
   }
 
   if (run.phase === "encounter-ice" && side === "runner") {
-    const iceId = currentEncounterIce(state);
+    const iceId = currentIceId(state);
     if (iceId) {
       // Bioroid ice can break its own subroutines against the Runner's
       // clicks (e.g. Ansel 1.0, Brân 1.0) — the "breaker" candidate set
@@ -119,21 +116,22 @@ export function decidingSide(state: GameState): Side {
 export function legalActions(state: GameState, side: Side): Action[] {
   if (state.winner !== null) return [];
 
-  if (state.pendingPrompt) {
-    if (state.pendingPrompt.player !== side) return [];
-    if (state.pendingPrompt.kind === "discard-to-hand-size" || state.pendingPrompt.kind === "carnivore-grip-cost") {
-      return (state.pendingPrompt.options as InstanceId[]).map((id) => ({
-        type: "resolve-prompt",
-        optionId: id,
-      }));
+  const prompt = state.pendingPrompt;
+  if (prompt) {
+    if (prompt.player !== side) return [];
+    switch (prompt.kind) {
+      case "discard-to-hand-size":
+      case "grip-trash-cost":
+      case "access-trash-decision":
+      case "mulligan":
+        return prompt.options.map((optionId) => ({ type: "resolve-prompt", optionId }));
+      case "effect-choice":
+      case "effect-choice-subroutine":
+      case "choose-card":
+      case "choose-card-subroutine":
+      case "access-order":
+        return prompt.options.map((option) => ({ type: "resolve-prompt", optionId: option.id }));
     }
-    if (state.pendingPrompt.kind === "access-trash-decision" || state.pendingPrompt.kind === "mulligan") {
-      return (state.pendingPrompt.options as string[]).map((optionId) => ({ type: "resolve-prompt", optionId }));
-    }
-    if (["effect-choice", "effect-choice-subroutine", "choose-card", "choose-card-subroutine", "access-order"].includes(state.pendingPrompt.kind)) {
-      return (state.pendingPrompt.options as { id: string }[]).map((option) => ({ type: "resolve-prompt", optionId: option.id }));
-    }
-    return [];
   }
 
   // Run decisions can belong to either side regardless of whose turn it is
@@ -187,10 +185,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
         }
       }
       if (!canPurge(state)) actions.push({ type: "click-purge" });
-      const allCorpInstalled = [
-        state.corp.identity,
-        ...Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root]),
-      ];
+      const allCorpInstalled = [state.corp.identity, ...Object.values(state.corp.servers).flatMap((s) => [...s.ice, ...s.root])];
       actions.push(...legalAbilityActions(state, allCorpInstalled));
     }
     // Rez (non-ice) and score are available in any paid-ability window on the
@@ -210,7 +205,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
         const def = getCard(card.code);
         if (["program", "hardware", "resource"].includes(def.typeCode)) {
           if (def.subtypes.includes("Trojan")) {
-            for (const hostId of allInstalledIce(state)) {
+            for (const hostId of installedIce(state)) {
               if (!canInstallRunner(state, cardId, hostId)) {
                 actions.push({ type: "click-install", cardId, hostTarget: hostId });
               }
@@ -229,14 +224,7 @@ export function legalActions(state: GameState, side: Side): Action[] {
           actions.push({ type: "run", serverId });
         }
       }
-      actions.push(
-        ...legalAbilityActions(state, [
-          state.runner.identity,
-          ...state.runner.rig.programs,
-          ...state.runner.rig.hardware,
-          ...state.runner.rig.resources,
-        ])
-      );
+      actions.push(...legalAbilityActions(state, [state.runner.identity, ...rigCardIds(state)]));
     }
   }
 

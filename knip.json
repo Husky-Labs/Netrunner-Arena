@@ -7,7 +7,5 @@
     "packages/ai": {},
     "apps/web": {}
   },
-  "ignore": [
-    "apps/web/public/prototypes/**"
-  ]
+  "ignore": ["apps/web/public/prototypes/**"]
 }

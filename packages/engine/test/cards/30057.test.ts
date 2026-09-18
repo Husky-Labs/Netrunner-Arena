@@ -50,7 +50,7 @@ describe("30057 Public Trail", () => {
     const rich = { ...withCard, corp: { ...withCard.corp, credits: 20 } };
     const result = apply(rich, { type: "play", cardId });
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["pay", "take-tag"]);
   });
 });

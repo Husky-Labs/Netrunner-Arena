@@ -5,7 +5,8 @@ import type { CardInstance } from "../state/card.js";
 import { evaluateCondition } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import { countInstalledIcebreakers, currentEncounterIce, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
+import { setTurnFlags } from "../state/zones.js";
+import { countInstalledIcebreakers, currentIceId, effectiveBreakerStrength, effectiveStrength } from "../phases/run.js";
 import { canPayRunnerCredits, payRunnerCredits } from "./costs.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
@@ -47,7 +48,7 @@ function combinations<T>(items: readonly T[], size: number): T[][] {
  * nothing on the encountered ice.
  */
 export function breakChoices(state: GameState, breakerId: InstanceId, abilityIndex: number): number[][] {
-  const iceId = currentEncounterIce(state);
+  const iceId = currentIceId(state);
   const found = getBreakAbility(state, breakerId, abilityIndex);
   if (!iceId || !found) return [];
   const eligible = eligibleSubroutines(state, iceId, found.ability.subtypeFilter);
@@ -56,11 +57,7 @@ export function breakChoices(state: GameState, breakerId: InstanceId, abilityInd
   return combinations(eligible, found.ability.maxSubs);
 }
 
-function getBreakAbility(
-  state: GameState,
-  breakerId: InstanceId,
-  abilityIndex: number
-): { breaker: CardInstance; ability: BreakAbility } | null {
+function getBreakAbility(state: GameState, breakerId: InstanceId, abilityIndex: number): { breaker: CardInstance; ability: BreakAbility } | null {
   const breaker = state.cards[breakerId];
   if (!breaker) return null;
   const ability = getCardScript(breaker.code)?.breakAbilities?.[abilityIndex];
@@ -72,11 +69,7 @@ function getBreakAbility(
   return breaker.zone.kind === "rig-program" ? { breaker, ability } : null;
 }
 
-function getPumpAbility(
-  state: GameState,
-  breakerId: InstanceId,
-  abilityIndex: number
-): { breaker: CardInstance; ability: PumpAbility } | null {
+function getPumpAbility(state: GameState, breakerId: InstanceId, abilityIndex: number): { breaker: CardInstance; ability: PumpAbility } | null {
   const breaker = state.cards[breakerId];
   if (!breaker || breaker.zone.kind !== "rig-program") return null;
   const ability = getCardScript(breaker.code)?.pumpAbilities?.[abilityIndex];
@@ -90,7 +83,7 @@ export function canBreakSubroutines(
   subroutineIndices?: readonly number[]
 ): RuleViolation | null {
   if (!state.run || state.run.phase !== "encounter-ice") return { message: "Not encountering ice" };
-  const iceId = currentEncounterIce(state);
+  const iceId = currentIceId(state);
   if (!iceId) return { message: "No ice to break" };
   const found = getBreakAbility(state, breakerId, abilityIndex);
   if (!found) return { message: "No such break ability" };
@@ -135,11 +128,9 @@ export function applyBreakSubroutines(
 ): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const violation = canBreakSubroutines(state, breakerId, abilityIndex, subroutineIndices);
   if (violation) return { state, events: [], error: violation };
-  const iceId = currentEncounterIce(state)!;
+  const iceId = currentIceId(state)!;
   const found = getBreakAbility(state, breakerId, abilityIndex)!;
-  const toBreak = subroutineIndices
-    ? [...subroutineIndices]
-    : eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
+  const toBreak = subroutineIndices ? [...subroutineIndices] : eligibleSubroutines(state, iceId, found.ability.subtypeFilter).slice(0, found.ability.maxSubs);
   const existing = state.run!.brokenSubroutines[iceId] ?? [];
 
   let next: GameState;
@@ -161,8 +152,7 @@ export function applyBreakSubroutines(
   }
   next = { ...next, run: { ...next.run!, brokenSubroutines: { ...next.run!.brokenSubroutines, [iceId]: [...existing, ...toBreak] } } };
   // Mayfly's "when this run ends, trash this program" only follows a use of its break ability.
-  const breaker = next.cards[breakerId]!;
-  next = { ...next, cards: { ...next.cards, [breakerId]: { ...breaker, flags: { ...breaker.flags, usedBreakAbilityThisTurn: true } } } };
+  next = setTurnFlags(next, breakerId, { usedBreakAbilityThisTurn: true });
   return { state: next, events: [{ kind: "subroutines-broken", iceId, breakerId, indices: toBreak }] };
 }
 
@@ -171,7 +161,7 @@ export function canPumpStrength(state: GameState, breakerId: InstanceId, ability
   const found = getPumpAbility(state, breakerId, abilityIndex);
   if (!found) return { message: "No such pump ability" };
   if (found.ability.requiresHostedOnCurrentIce) {
-    const iceId = currentEncounterIce(state);
+    const iceId = currentIceId(state);
     if (found.breaker.hostedOn !== iceId) return { message: "Must be hosted on the ice being encountered" };
   }
   if ("credits" in found.ability.cost) {
@@ -195,7 +185,7 @@ export function applyPumpStrength(
   const violation = canPumpStrength(state, breakerId, abilityIndex);
   if (violation) return { state, events: [], error: violation };
   const found = getPumpAbility(state, breakerId, abilityIndex)!;
-  const targetId = found.ability.target === "encounteredIce" ? currentEncounterIce(state)! : breakerId;
+  const targetId = found.ability.target === "encounteredIce" ? currentIceId(state)! : breakerId;
   const currentBoost = state.run!.strengthBoosts[targetId] ?? 0;
   const boostAmount = dynamicStrengthBoost(state, found.ability);
 

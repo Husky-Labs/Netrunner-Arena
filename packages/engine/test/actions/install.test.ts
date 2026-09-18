@@ -1,26 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { legalActions } from "../../src/actions/legal.js";
-import { newGame, type GameState } from "../../src/state/game.js";
+import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
-import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { answerPrompt, installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 function findRemoteId(servers: Record<string, unknown>): ServerId {
   const id = Object.keys(servers).find((key) => key.startsWith("remote-"));
   if (!id) throw new Error("expected a remote server to exist");
   return id as ServerId;
-}
-
-function answer(state: GameState, optionId: string): GameState {
-  const result = apply(state, { type: "resolve-prompt", optionId });
-  expect(result.error).toBeUndefined();
-  return result.state;
-}
-
-function promptOptionIds(state: GameState): string[] {
-  return (state.pendingPrompt?.options ?? []).map((option) => (option as { id: string }).id);
 }
 
 describe("click-install (CR §8.5)", () => {
@@ -54,10 +44,10 @@ describe("click-install (CR §8.5)", () => {
     s = first.state;
     expect(s.corp.credits).toBe(10);
     const second = apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: "hq" } });
-    s = answer(second.state, "done");
+    s = answerPrompt(second.state, "done");
     expect(s.corp.credits).toBe(9);
     const third = apply(s, { type: "click-install", cardId: ping.cardId, destination: { serverId: "hq" } });
-    s = answer(third.state, "done");
+    s = answerPrompt(third.state, "done");
     expect(s.corp.credits).toBe(7);
     expect(s.corp.servers.hq!.ice).toEqual([first, second, third].map(installedId));
   });
@@ -70,7 +60,7 @@ describe("click-install (CR §8.5)", () => {
     const ping = putInHand(tithe.state, "corp", "30055");
     const first = apply(ping.state, { type: "click-install", cardId: palisade.cardId, destination: { serverId: "hq" } });
     const second = apply(first.state, { type: "click-install", cardId: tithe.cardId, destination: { serverId: "hq" } });
-    s = answer(second.state, "done");
+    s = answerPrompt(second.state, "done");
     expect(s.corp.credits).toBe(9);
     const palisadeId = installedId(first);
     const titheId = installedId(second);
@@ -79,9 +69,9 @@ describe("click-install (CR §8.5)", () => {
     s = third.state;
     expect(promptOptionIds(s)).toEqual([palisadeId, titheId, "done"]);
     expect(s.corp.credits).toBe(9); // nothing paid until the trashing is done
-    s = answer(s, palisadeId);
+    s = answerPrompt(s, palisadeId);
     expect(promptOptionIds(s)).toEqual([titheId, "done"]);
-    s = answer(s, "done");
+    s = answerPrompt(s, "done");
     expect(s.corp.credits).toBe(8);
     expect(s.corp.servers.hq!.ice).toEqual([titheId, installedId(third)]);
     expect(s.corp.archivesFaceDown).toEqual([palisadeId]);
@@ -156,7 +146,7 @@ describe("click-install (CR §8.5)", () => {
     const offworldInstall = apply(s, { type: "click-install", cardId: offworld.cardId, destination: { serverId: remoteId } });
     s = offworldInstall.state;
     expect(s.corp.archivesFaceUp).toEqual([nicoId]);
-    s = answer(apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: remoteId } }).state, palisadeId);
+    s = answerPrompt(apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: remoteId } }).state, palisadeId);
     expect(s.corp.archivesFaceDown).toEqual([palisadeId]);
     const ice = s.corp.servers[remoteId]!.ice;
     expect(ice).toHaveLength(1);
@@ -182,7 +172,7 @@ describe("click-install (CR §8.5)", () => {
 
     s = apply(s, { type: "click-install", cardId: tithe.cardId, destination: { serverId: remoteId } }).state;
     expect(promptOptionIds(s)).toEqual([palisadeId, "done"]);
-    s = answer(s, "done");
+    s = answerPrompt(s, "done");
     expect(s.pendingPrompt).toBeNull();
     const server = s.corp.servers[remoteId]!;
     expect(server.ice).toHaveLength(2);

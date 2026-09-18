@@ -1,6 +1,6 @@
 # UI status
 
-`apps/web` is Next.js 15 (App Router, static export) + React 19 + Zustand + Tailwind + framer-motion. No game logic lives in React: every state change goes through `@netrunner/engine` (`legalActions`, `apply`, `view`) and every AI move through `@netrunner/ai`. `lib/store.ts` holds the `GameState` and drives both.
+`apps/web` is Next.js 15 (App Router, static export) + React 19 + Zustand + Tailwind + framer-motion. No game logic lives in React: every state change goes through `@netrunner/engine` (`legalActions`, `apply`, `view`) and every AI move through `@netrunner/ai`. `lib/store.ts` holds the `GameState` and drives both; `lib/playback.ts` paces what reaches the screen.
 
 This page says what the app does and which file owns it. Exact sizes, delays and durations live in the code (and its tests), not here.
 
@@ -9,7 +9,7 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Home** (`HomeScreen`): side, AI difficulty, each side's identity (with its ability and deck), optional seed, and the fan-project notice. Starts at the last game's choices.
 - **Saved game** (`lib/savedGame.ts`): the game in progress is saved to `localStorage` after each action, rewind and game start. Reopening the page resumes it, replaying the AI's reply identically. Leaving mid-game asks first. The save is removed on game over or Quit.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no page scroll. Your side is always at the bottom.
-- **Game over** (`GameOverScreen`): after the last run result plays. How the game was won, the score, Rematch, Review the table, New game, and a copyable seed/side/difficulty string. Hidden cards are then shown (`lib/reveal.ts`), except R&D and the Stack.
+- **Game over** (`GameOverScreen`): after the last run result plays. How the game was won, the score, Rematch, Review the table, New game, and a copyable seed/side/difficulty string. Hidden cards are then shown (the engine's `revealedView`), except R&D and the Stack.
 
 ## The table
 
@@ -28,7 +28,7 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Discard piles** (`DiscardPileButton` → `PileViewer`): Heap and Archives open a full-screen grid, newest first; Archives' face-down cards are backs for the Runner.
 - **Prompts** (`PromptBar`): a bottom bar. Choosable cards glow on the table or are drawn in the bar; many off-table choices open `CardPicker`. Clicking a hand card during a prompt only picks it; the bar lists the picks and its button commits them. A discard to hand size or Carnivore's cost needs every owed card picked; a choice from HQ (Sprint, Hansei Review, Longevity Serum) commits up to what it may still take. A trash decision on access opens `AccessPanel`. A run result on screen moves aside while a prompt is up.
 - **Runs** (`RunScene` → `RunTunnel`, `EncounterView`, `RunRig`): a run covers the table. The table zooms into the attacked server (`lib/useRunZoom.ts`), and its ice stands as gates in a tunnel the camera moves through (`lib/runCamera.ts`), with a progress track and step strip above. The side panel lists the current ice's subroutines. The rig row shows breakers with their strength, break and boost buttons, and why they can't act. The Corp rezzes from the gate or the server plate. The footer holds Continue / Jack out / Do not rez / Let them in, shown only when the decision is yours. A run on an iceless server skips straight to the server (`startsIcelessRun`). The AI's run steps wait for the camera.
-- **Lethal-run warning:** once per game, before a run into known damage larger than the grip (the AI's `knownLethalDamage`); it doesn't block.
+- **Lethal-run warning:** once per game, before a run into known damage larger than the grip that no installed icebreaker could break (the engine's `knownIceDamage`); it doesn't block.
 - **Keyboard:** everything with a tip or an action is a tab stop, top band first, then your side, then prompts and the run scene. Escape closes one layer at a time. Cards with nothing to click are images named for what you can see; prompt options have distinct names (`promptOptionLabels`).
 
 ## Feedback
@@ -37,7 +37,7 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Subroutines** reveal one at a time (`continueEncounter`/`skipSubroutineReveal` in the store); the engine resolves them in one `apply`.
 - **Run results** (`RunResult`, `lib/runBeats.ts`): accessed cards fly out, are stamped (stolen, trashed, stays) with any damage they did, and move to where they end up, then a banner gives the outcome. Your own run's cards wait for you to dismiss them; the AI's time out, pausing while hovered. AI playback waits for them.
 - **Scoring** (`ScoreMoment`, `lib/scoreMoment.ts`): a score or steal shows the points mid-table, traces them to the scorer's Agenda tile, then counts them. It shares the run-result queue; Escape skips it.
-- **Log** (`HistoryDrawer`, `describeEvent` in `lib/labels.ts`): events newest first, one sentence each, with time and turn. Card names follow your current view.
+- **Log** (`HistoryDrawer`, `describeEvent` in `lib/eventText.ts`): events newest first, one sentence each, with time and turn. Card names follow your current view.
 - **Glossary** (`GlossaryDrawer`, `lib/glossary.ts`): every term in plain words, grouped, searchable by name, alias or text. Opened from a tip, it jumps to that term.
 - **Reduced motion:** animation is dropped, but AI pacing, run results and scores keep their timing. Subroutine reveals are skipped.
 

@@ -2,6 +2,7 @@ import { getCard } from "@netrunner/data";
 import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
+import { installedIce } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
 import { canMakeRoomFor, corpDestinationViolation, installCost } from "./installRules.js";
 import type { Action, GameEvent, InstallDestination, RuleViolation } from "./types.js";
@@ -15,11 +16,7 @@ const CLICK_INSTALL_COST = { clicks: 1, credits: 0 };
  * install action. The cost it must afford is the one with nothing trashed:
  * trashing ice in the server can only lower it.
  */
-export function canInstallCorp(
-  state: GameState,
-  cardId: InstanceId,
-  destination: InstallDestination | undefined
-): RuleViolation | null {
+export function canInstallCorp(state: GameState, cardId: InstanceId, destination: InstallDestination | undefined): RuleViolation | null {
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
   if (card.zone.kind !== "hq") return { message: "Corp can only install from HQ" };
@@ -34,10 +31,6 @@ export function canInstallCorp(
     return { message: "Cannot afford install cost" };
   }
   return null;
-}
-
-function allInstalledIce(state: GameState): InstanceId[] {
-  return Object.values(state.corp.servers).flatMap((s) => s.ice);
 }
 
 /**
@@ -63,7 +56,7 @@ export function canInstallRunner(state: GameState, cardId: InstanceId, hostTarge
   if (!canMakeRoomFor(state, card.code)) return { message: "Not enough memory units" };
   if (def.subtypes.includes("Trojan")) {
     if (!hostTarget) return { message: "This program must be installed hosted on a piece of ice" };
-    if (!allInstalledIce(state).includes(hostTarget)) return { message: "Host target must be an installed piece of ice" };
+    if (!installedIce(state).includes(hostTarget)) return { message: "Host target must be an installed piece of ice" };
   }
   return null;
 }
@@ -81,7 +74,12 @@ export function applyClickInstall(
     if (violation) return { state, events: [], error: violation };
     // The install cost is paid once the Corp is done trashing cards in the server (see `installTo`).
     const paid = payClickCredit(state, "corp", CLICK_INSTALL_COST);
-    return resolveEffect(paid, { kind: "applyCardAction", cardId: action.cardId, action: { kind: "installTo", destination: action.destination! }, side: "corp" });
+    return resolveEffect(paid, {
+      kind: "applyCardAction",
+      cardId: action.cardId,
+      action: { kind: "installTo", destination: action.destination! },
+      side: "corp",
+    });
   }
 
   const violation = canInstallRunner(state, action.cardId, action.hostTarget);

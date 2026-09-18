@@ -4,7 +4,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newCardInstance } from "../../src/state/card.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import { allocateInstanceId, type InstanceId, type ServerId } from "../../src/state/ids.js";
-import { view } from "../../src/state/view.js";
+import { revealedView, view } from "../../src/state/view.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
 
@@ -100,7 +100,7 @@ describe("view() redaction (spec §3.4, §9.1)", () => {
     expect(runnerView.cards["rd-0" as InstanceId]!.code).toBe(state.cards[base.corp.rd[0]!]!.code);
     expect(runnerView.cards["rd-1" as InstanceId]!.code).toBeNull();
     // Any other prompt sourced from a hidden card reveals nothing.
-    const otherPrompt: GameState = { ...state, pendingPrompt: { ...state.pendingPrompt!, kind: "effect-choice" } };
+    const otherPrompt: GameState = { ...state, pendingPrompt: { ...state.pendingPrompt!, kind: "effect-choice", options: [] } };
     expect(view(otherPrompt, "runner").cards["rd-0" as InstanceId]!.code).toBeNull();
   });
 
@@ -131,7 +131,7 @@ describe("ids can't follow a card the viewer can't see (spec §9.1)", () => {
     let s = apply(sprint.state, { type: "play", cardId: sprint.cardId }).state;
     expect(mentions(view(s, "runner"))).toBe(false);
     s = apply(s, { type: "resolve-prompt", optionId: agenda.cardId }).state;
-    s = apply(s, { type: "resolve-prompt", optionId: (s.pendingPrompt!.options as { id: string }[])[0]!.id }).state;
+    s = apply(s, { type: "resolve-prompt", optionId: (s.pendingPrompt!.options as readonly { id: string }[])[0]!.id }).state;
     expect(s.corp.rd).toContain(agenda.cardId);
 
     const after = view(s, "runner");
@@ -178,5 +178,33 @@ describe("ids can't follow a card the viewer can't see (spec §9.1)", () => {
       expect(view(installed.state, side).runner.rig.programs).toEqual([program.cardId]);
       expect(view(installed.state, side).cards[program.cardId]!.code).toBe("30007");
     }
+  });
+});
+
+describe("revealedView", () => {
+  const start = newGame(testSetup());
+
+  it("shows the Corp's HQ and R&D to the Runner once the game is over, under the view's slot names", () => {
+    const over = { ...start, winner: "runner" as const };
+    const hidden = view(over, "runner");
+    const revealed = revealedView(over, "runner");
+    over.corp.hq.forEach((id, index) => {
+      const slot = hidden.corp.hq[index]!;
+      expect(hidden.cards[slot]!.code).toBeNull();
+      expect(revealed.cards[slot]!.code).toBe(over.cards[id]!.code);
+    });
+    expect(revealed.cards[revealed.corp.rd[0]!]!.code).toBe(over.cards[over.corp.rd[0]!]!.code);
+  });
+
+  it("shows the Runner's grip to the Corp once the game is over", () => {
+    const over = { ...start, winner: "corp" as const };
+    const revealed = revealedView(over, "corp");
+    over.runner.grip.forEach((id, index) => {
+      expect(revealed.cards[revealed.runner.grip[index]!]!.code).toBe(over.cards[id]!.code);
+    });
+  });
+
+  it("hides what view() hides while the game is still going", () => {
+    expect(revealedView(start, "runner")).toEqual(view(start, "runner"));
   });
 });

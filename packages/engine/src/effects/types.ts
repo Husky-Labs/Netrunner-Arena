@@ -33,7 +33,13 @@ export type Condition =
   | { kind: "centralServerNotRunThisTurn" }
   /** True if the *source* card fits in the Runner's free memory units, as any card that isn't a program does — e.g. trashing programs to install one stops once it fits. */
   | { kind: "selfFitsInMemory" }
-  | { kind: "not"; condition: Condition };
+  /** The Runner could pay `amount` credits now, counting the run's own credits (`payRunnerCredits`). */
+  | { kind: "runnerCanPayCredits"; amount: number }
+  | { kind: "corpCreditsAtLeast"; amount: number }
+  | { kind: "hqCardsAtLeast"; amount: number }
+  | { kind: "not"; condition: Condition }
+  /** Every one of `conditions` holds. */
+  | { kind: "all"; conditions: readonly Condition[] };
 
 /** Where `chooseCards` finds the cards to choose from. */
 export type CardPool =
@@ -121,6 +127,11 @@ export type Effect =
   | { kind: "netDamageEqualToAgendaPointsScoredThisTurn" }
   /** Luminal Transubstantiation: "You cannot score agendas for the remainder of the turn." */
   | { kind: "lockScoringThisTurn" }
+  /**
+   * Resolves `effects` in order. A step that asks a question (`choice`,
+   * `chooseCards`) pauses the rest until it's answered (`Prompt.resume`); the
+   * run ending or the game being won stops it.
+   */
   | { kind: "sequence"; effects: readonly Effect[] }
   | { kind: "ifThen"; condition: Condition; then: Effect; else?: Effect }
   /**
@@ -135,8 +146,14 @@ export type Effect =
   | {
       kind: "choice";
       side: Side;
-      /** A label, like `text`, may say `{advancement}`: the source card's advancement counters when the prompt comes up (Clearinghouse's damage). */
-      options: readonly { id: string; label: string; effect: Effect }[];
+      /**
+       * A label, like `text`, may say `{advancement}`: the source card's
+       * advancement counters when the prompt comes up (Clearinghouse's damage).
+       * An option with `availableWhen` is left off the prompt while that
+       * doesn't hold — a cost the player can't pay ("unless the Runner pays 4
+       * credits").
+       */
+      options: readonly { id: string; label: string; effect: Effect; availableWhen?: Condition }[];
       /** Heads the prompt when "choose one" would say too little — e.g. "Jailbreak: choose a server to run". */
       text?: string;
     }
@@ -234,22 +251,6 @@ export type Effect =
       runCredits?: number;
       onSuccess?: Effect;
     }
-  /**
-   * Manegarm Skunkworks: "end the run unless they either spend [click]
-   * [click] or pay X credits." A real Runner choice — "decline and end
-   * the run" is always offered even if a payment path is affordable (the
-   * Runner might prefer to just bail); an unaffordable payment path is
-   * left off the option list entirely rather than offered and rejected.
-   */
-  | { kind: "endRunUnlessRunnerPaysClicksOrCredits"; clicks: number; credits: number }
-  /**
-   * Anoetic Void: "you may pay X credits and trash Y cards from HQ. If you
-   * do, end the run." A real Corp choice, offered only when both parts of
-   * the cost are affordable; the Corp then chooses which HQ cards to trash.
-   */
-  | { kind: "corpMayPayAndTrashHQToEndRun"; credits: number; trashCount: number }
-  /** Funhouse's subroutine: "Give the Runner 1 tag unless they pay X credits." Omits the "pay" option entirely if unaffordable — the tag then always applies. */
-  | { kind: "giveTagUnlessRunnerPays"; tagAmount: number; credits: number }
   /** Zahya Sadeghi: "gain 1 credit for each time you accessed a card during that run" — reads `EffectContext.eventAccessCount`, populated from the triggering event (e.g. run-complete). */
   | { kind: "gainCreditsEqualToEventAccessCount"; side: Side }
   /** Ansel 1.0: "The Runner cannot steal or trash Corp cards for the remainder of this run." No-op if no run is active. */

@@ -35,7 +35,7 @@ describe("cardPickerOptions", () => {
     const view = rdSearchView(10);
     const onTableId = "c-hand-0" as InstanceId;
     view.cards[onTableId] = { id: onTableId, code: "1", zone: { kind: "hq" } } as never;
-    (view.pendingPrompt!.options as { id: string; label: string; effect: unknown }[]).push({ id: onTableId, label: "A hand card", effect: {} });
+    (view.pendingPrompt!.options as unknown as { id: string; label: string; effect: unknown }[]).push({ id: onTableId, label: "A hand card", effect: {} });
     expect(cardPickerOptions(view)).toBeNull();
   });
 
@@ -47,7 +47,7 @@ describe("cardPickerOptions", () => {
 
   it("ignores non-card prompt kinds", () => {
     const view = rdSearchView(26);
-    view.pendingPrompt = { ...view.pendingPrompt!, kind: "discard-to-hand-size" };
+    view.pendingPrompt = { ...view.pendingPrompt!, kind: "discard-to-hand-size" } as never;
     expect(cardPickerOptions(view)).toBeNull();
   });
 });
@@ -73,10 +73,10 @@ describe("offTablePromptCardIds", () => {
     const view = stackSearchView();
     view.cards["c-grip-0" as InstanceId] = { id: "c-grip-0", code: "9", zone: { kind: "grip" } } as never;
     view.cards["c-rd-0" as InstanceId] = { id: "c-rd-0", code: null, zone: { kind: "rd" } } as never;
-    (view.pendingPrompt!.options as { id: string; label: string; effect: unknown }[]).push(
+    (view.pendingPrompt!.options as unknown as { id: string; label: string; effect: unknown }[]).push(
       { id: "c-grip-0", label: "A grip card", effect: {} },
       { id: "c-rd-0", label: "a card", effect: {} },
-      { id: "done", label: "Done", effect: {} },
+      { id: "done", label: "Done", effect: {} }
     );
     expect([...offTablePromptCardIds(view)]).toEqual(["c-stack-0", "c-stack-1"]);
   });
@@ -127,7 +127,11 @@ describe("hand picks", () => {
 
   it("keeps only picks the discard prompt still offers, up to what it owes", () => {
     const discard = (options: InstanceId[], max: number) =>
-      ({ viewer: "runner", cards: inGrip([a, b, c]), pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options, min: 1, max, source: null } }) as unknown as PlayerView;
+      ({
+        viewer: "runner",
+        cards: inGrip([a, b, c]),
+        pendingPrompt: { player: "runner", kind: "discard-to-hand-size", options, min: 1, max, source: null },
+      }) as unknown as PlayerView;
     expect(handPicks(discard([a, b], 2), [a, c, b])).toEqual([a, b]);
     expect(handPicks(discard([a, b, c], 1), [c, a])).toEqual([c]);
     expect(handPickPrompt(discard([a, b], 2))).toMatchObject({ kind: "discard", limit: 2, exact: true });
@@ -150,7 +154,15 @@ describe("hand picks", () => {
   };
 
   it("lets a choice from HQ pick up to as many hand cards as it may still ask for", () => {
-    expect(handPickPrompt(serumView())).toEqual({ kind: "choose", cards: new Set([a, b]), limit: 2, exact: false, cardAction: "trash", finishesOnCommit: true });
+    expect(handPickPrompt(serumView())).toEqual({
+      kind: "choose",
+      costOf: null,
+      cards: new Set([a, b]),
+      limit: 2,
+      exact: false,
+      cardAction: "trash",
+      finishesOnCommit: true,
+    });
     expect(handPicks(serumView(), [b, c, a])).toEqual([b, a]);
   });
 

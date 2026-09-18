@@ -47,7 +47,29 @@ export interface CardInstance {
   hostedOn: InstanceId | null;
   /** Ids of cards hosted on this one (spec §5.2 — Botulus/Tranquilizer-style hosting). */
   hosted: InstanceId[];
-  flags: Record<string, unknown>;
+  flags: TurnFlags;
+}
+
+/**
+ * A card's once-per-turn bookkeeping. Every card's flags are cleared at the
+ * start of each turn (phases/turn.ts) and when it leaves play (state/zones.ts),
+ * so nothing here can last longer than a turn.
+ */
+export interface TurnFlags {
+  /** Installed this turn — Ansel 1.0 and others that can't target such a card. */
+  installedThisTurn?: true;
+  /** Spent its `providesInstallDiscount`. */
+  usedInstallDiscountThisTurn?: true;
+  /** Used a break ability — Mayfly is trashed when that run ends. */
+  usedBreakAbilityThisTurn?: true;
+  /** Spent its `accessBonus`. */
+  usedAccessBonusThisTurn?: true;
+  /** Spent its `trashWhileAccessing` ability. */
+  usedTrashWhileAccessingThisTurn?: true;
+  /** Indices into its script's `triggers` whose `once: "turn"` use is spent. */
+  usedTriggers?: readonly number[];
+  /** Indices into its script's `abilities` whose `once: "turn"` use is spent. */
+  usedAbilities?: readonly number[];
 }
 
 /** Which side owns a zone — every ZoneRef kind belongs to exactly one side (identity/set-aside carry it explicitly). */

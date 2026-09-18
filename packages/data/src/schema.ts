@@ -7,18 +7,7 @@ import { z } from "zod";
  * schema drift upstream is caught at ingest time instead of producing a
  * quietly-broken card.
  */
-const TypeCodeSchema = z.enum([
-  "identity",
-  "event",
-  "hardware",
-  "program",
-  "resource",
-  "agenda",
-  "asset",
-  "ice",
-  "operation",
-  "upgrade",
-]);
+const TypeCodeSchema = z.enum(["identity", "event", "hardware", "program", "resource", "agenda", "asset", "ice", "operation", "upgrade"]);
 export type TypeCode = z.infer<typeof TypeCodeSchema>;
 
 const SideCodeSchema = z.enum(["corp", "runner"]);

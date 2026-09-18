@@ -121,7 +121,15 @@ function playOneGame(seed: number, corpDeck: DeckDef, runnerDeck: DeckDef, corpD
       state = result.state;
     }
   } catch (error) {
-    return { crashed: true, illegalAction: false, stalled: false, problem: describeError(error), turns: state.turn.turnNumber, winner: state.winner, winCondition: null };
+    return {
+      crashed: true,
+      illegalAction: false,
+      stalled: false,
+      problem: describeError(error),
+      turns: state.turn.turnNumber,
+      winner: state.winner,
+      winCondition: null,
+    };
   }
 
   const stalled = state.winner === null;
@@ -164,7 +172,9 @@ function main(): void {
     winConditions[key] = (winConditions[key] ?? 0) + 1;
   }
 
-  console.log(`Games: ${options.games} (seed ${options.seed}, corp=${options.corp}, runner=${options.runner}, corp-deck=${options.corpDeck}, runner-deck=${options.runnerDeck})`);
+  console.log(
+    `Games: ${options.games} (seed ${options.seed}, corp=${options.corp}, runner=${options.runner}, corp-deck=${options.corpDeck}, runner-deck=${options.runnerDeck})`
+  );
   console.log(`Crashes: ${crashes} (${((crashes / options.games) * 100).toFixed(1)}%)`);
   console.log(`Illegal actions: ${illegal} (${((illegal / options.games) * 100).toFixed(1)}%)`);
   console.log(`Stalled: ${stalled}`);

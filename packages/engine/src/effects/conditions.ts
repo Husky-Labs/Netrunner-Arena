@@ -1,6 +1,8 @@
 import { getCard } from "@netrunner/data";
+import { canPayRunnerCredits } from "../actions/costs.js";
 import type { Counters } from "../state/card.js";
 import type { GameState } from "../state/game.js";
+import { isInstalledZone } from "../state/zones.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { Condition } from "./types.js";
 
@@ -42,6 +44,15 @@ export interface EffectContext {
   frozenSelfServerId?: ServerId;
 }
 
+/** The source card's counters: live while it's installed, otherwise as they were when it left play (see EffectContext.lastKnownCounters). */
+export function selfCounters(state: GameState, context: EffectContext): Counters | null {
+  if (!context.selfId) return null;
+  const card = state.cards[context.selfId];
+  if (!card) return null;
+  if (!isInstalledZone(card.zone) && context.lastKnownCounters) return context.lastKnownCounters;
+  return card.counters;
+}
+
 /** The central servers the Runner hasn't run yet this turn, in HQ, R&D, Archives order. */
 export function centralsNotRunThisTurn(state: GameState): ServerId[] {
   const ran = new Set(state.runner.ranServersThisTurn);
@@ -80,23 +91,19 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
     }
     case "selfProtectingRemote": {
       if (!context.selfId) return false;
-      return Object.entries(state.corp.servers).some(
-        ([serverId, server]) => serverId.startsWith("remote-") && server.ice.includes(context.selfId!)
-      );
+      return Object.entries(state.corp.servers).some(([serverId, server]) => serverId.startsWith("remote-") && server.ice.includes(context.selfId!));
     }
     case "selfServerIsRunTarget": {
       if (!context.selfId || !state.run) return false;
       return Object.entries(state.corp.servers).some(
-        ([serverId, server]) =>
-          serverId === state.run!.attackedServer && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
+        ([serverId, server]) => serverId === state.run!.attackedServer && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
       );
     }
     case "selfServerEqualsEventServer": {
       if (context.frozenSelfServerId) return context.frozenSelfServerId === context.eventServerId;
       if (!context.selfId || !context.eventServerId) return false;
       return Object.entries(state.corp.servers).some(
-        ([serverId, server]) =>
-          serverId === context.eventServerId && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
+        ([serverId, server]) => serverId === context.eventServerId && (server.ice.includes(context.selfId!) || server.root.includes(context.selfId!))
       );
     }
     case "selfUsedBreakAbilityThisTurn":
@@ -115,7 +122,15 @@ export function evaluateCondition(state: GameState, condition: Condition, contex
       if (def.typeCode !== "program") return true;
       return (def.memoryCost ?? 0) <= state.runner.memoryUnits.available - state.runner.memoryUnits.used;
     }
+    case "runnerCanPayCredits":
+      return canPayRunnerCredits(state, condition.amount);
+    case "corpCreditsAtLeast":
+      return state.corp.credits >= condition.amount;
+    case "hqCardsAtLeast":
+      return state.corp.hq.length >= condition.amount;
     case "not":
       return !evaluateCondition(state, condition.condition, context);
+    case "all":
+      return condition.conditions.every((c) => evaluateCondition(state, c, context));
   }
 }

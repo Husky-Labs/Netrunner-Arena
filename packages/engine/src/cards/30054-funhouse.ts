@@ -6,7 +6,7 @@ const funhouse: CardScript = {
   code: asCardCode("30054"),
   triggers: [
     {
-      window: "approached",
+      window: "encountered",
       matchEvent: { iceId: "$self" },
       effect: {
         kind: "choice",
@@ -18,7 +18,19 @@ const funhouse: CardScript = {
       },
     },
   ],
-  subroutines: [{ text: "Give the Runner 1 tag unless they pay 4 credit.", effect: { kind: "giveTagUnlessRunnerPays", tagAmount: 1, credits: 4 } }],
+  subroutines: [
+    {
+      text: "Give the Runner 1 tag unless they pay 4 credit.",
+      effect: {
+        kind: "choice",
+        side: "runner",
+        options: [
+          { id: "pay", label: "Pay 4 credits", effect: { kind: "payRunnerCredits", amount: 4 }, availableWhen: { kind: "runnerCanPayCredits", amount: 4 } },
+          { id: "take-tag", label: "Take 1 tag", effect: { kind: "giveTag", amount: 1 } },
+        ],
+      },
+    },
+  ],
 };
 
 export default funhouse;

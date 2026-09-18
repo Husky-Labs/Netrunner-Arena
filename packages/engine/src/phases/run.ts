@@ -3,11 +3,12 @@ import { getCardScript } from "../cards/registry.js";
 import type { GameEvent } from "../actions/types.js";
 import { canRez } from "../actions/rezScore.js";
 import { startBreach } from "./breach.js";
-import { endRun, evaluateCondition, resolveEffect } from "../effects/resolve.js";
+import { evaluateCondition, resolveEffect } from "../effects/resolve.js";
+import { endRun } from "../effects/runs.js";
 import type { GameState } from "../state/game.js";
-import type { InstanceId, ServerId } from "../state/ids.js";
-import type { RunState } from "../state/run.js";
-import { getServer } from "../state/zones.js";
+import type { InstanceId } from "../state/ids.js";
+
+export { startRun } from "./startRun.js";
 
 export { endRun };
 
@@ -21,38 +22,11 @@ export interface RunStep {
   events: GameEvent[];
 }
 
-/** CR §11.4 Initiation: announce the server, fill the bad publicity fund, set position to the outermost ice. */
-export function startRun(state: GameState, serverId: ServerId): { state: GameState; events: GameEvent[] } {
-  const server = getServer(state, serverId);
-  const run: RunState = {
-    attackedServer: serverId,
-    phase: "initiation",
-    approachIndex: server.ice.length - 1,
-    successful: false,
-    brokenSubroutines: {},
-    strengthBoosts: {},
-    accessCountModifier: 0,
-    rezCostModifier: 0,
-    badPublicityFund: state.corp.badPublicity,
-    runCredits: 0,
-    breach: null,
-    onSuccessEffect: null,
-    onSuccessSelfId: null,
-    stoleAgendaDuringRun: false,
-    accessCount: 0,
-    cannotStealOrTrashThisRun: false,
-    subroutineResumeIndex: null,
-    persistentTriggers: [],
-  };
-  const next: GameState = { ...state, run, runner: { ...state.runner, ranServersThisTurn: [...state.runner.ranServersThisTurn, serverId] } };
-  return { state: next, events: [{ kind: "run-initiated", serverId }] };
-}
-
-function currentIce(state: GameState): InstanceId | null {
-  const run = state.run;
+/** The ice the run is approaching or encountering, if any. Works on a `PlayerView` too: the run and the servers' ice are public. */
+export function currentIceId(table: Pick<GameState, "run" | "corp">): InstanceId | null {
+  const run = table.run;
   if (!run || run.approachIndex < 0) return null;
-  const server = getServer(state, run.attackedServer);
-  return server.ice[run.approachIndex] ?? null;
+  return table.corp.servers[run.attackedServer]?.ice[run.approachIndex] ?? null;
 }
 
 /** Whether the Corp could rez something in the attacked server's root right now. */
@@ -114,7 +88,7 @@ function finishEncounter(state: GameState, iceId: InstanceId, fromIndex: number)
 export function resumeSubroutines(state: GameState): { state: GameState; events: GameEvent[] } {
   const run = state.run;
   if (!run || run.phase !== "encounter-ice" || state.pendingPrompt !== null) return { state, events: [] };
-  const iceId = currentIce(state);
+  const iceId = currentIceId(state);
   const fromIndex = run.subroutineResumeIndex;
   const cleared: GameState = { ...state, run: { ...run, subroutineResumeIndex: null } };
   if (!iceId || fromIndex === null) {
@@ -140,11 +114,11 @@ export function runRunPhaseStep(state: GameState): RunStep | null {
       return { state: { ...state, run: { ...run, phase } }, events: [] };
     }
     case "approach-ice": {
-      const iceId = currentIce(state);
+      const iceId = currentIceId(state);
       if (!iceId) return { state: { ...state, run: { ...run, phase: "movement" } }, events: [] };
       const card = state.cards[iceId]!;
       if (card.rezzed) {
-        return { state: { ...state, run: { ...run, phase: "encounter-ice" } }, events: [{ kind: "approached", iceId }] };
+        return { state: { ...state, run: { ...run, phase: "encounter-ice" } }, events: [{ kind: "encountered", iceId }] };
       }
       return null; // Corp's rez/no-rez decision.
     }
@@ -217,14 +191,14 @@ export function applyNoRez(state: GameState): RunStep {
   if (state.run?.phase === "approach-server") return approachServer(state);
   if (!state.run || state.run.phase !== "approach-ice") return { state, events: [] };
   // CR §11.4: an unrezzed (or declined) approached ice is never encountered — go straight to Movement.
-  const iceId = currentIce(state);
+  const iceId = currentIceId(state);
   return { state: { ...state, run: { ...state.run, phase: "movement" } }, events: [{ kind: "declined-rez", ...(iceId ? { iceId } : {}) }] };
 }
 
 export function applyContinueEncounter(state: GameState): { state: GameState; events: GameEvent[] } {
   const run = state.run;
   if (!run || run.phase !== "encounter-ice") return { state, events: [] };
-  const iceId = currentIce(state);
+  const iceId = currentIceId(state);
   if (!iceId) return { state, events: [] };
   return finishEncounter(state, iceId, 0);
 }
@@ -241,17 +215,13 @@ export function applyContinueMovement(state: GameState): { state: GameState; eve
   if (!run || run.phase !== "movement") return { state, events: [] };
   const newIndex = run.approachIndex - 1;
   if (newIndex >= 0) {
-    const passedId = currentIce(state);
+    const passedId = currentIceId(state);
     return {
       state: { ...state, run: { ...run, phase: "approach-ice", approachIndex: newIndex } },
       events: [{ kind: "passed-ice", ...(passedId ? { iceId: passedId } : {}) }],
     };
   }
   return { state: { ...state, run: { ...run, phase: "approach-server", approachIndex: newIndex } }, events: [] };
-}
-
-export function currentEncounterIce(state: GameState): InstanceId | null {
-  return currentIce(state);
 }
 
 export function effectiveStrength(state: GameState, iceId: InstanceId): number {

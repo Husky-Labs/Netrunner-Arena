@@ -5,7 +5,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
 import { buildIceScenario, fastForwardToRunnerTurn } from "../helpers/runScenario.js";
-import { installAndPrepareToScore, putInHand, testSetup } from "../helpers/testGame.js";
+import { answerPrompt, installAndPrepareToScore, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 const BUZZSAW = "30005";
 const CLEAVER = "30006";
@@ -36,16 +36,6 @@ function install(state: GameState, codes: string[], hostTarget?: InstanceId): { 
     ids.push(placed.cardId);
   }
   return { state: s, ids };
-}
-
-function answer(state: GameState, optionId: string): GameState {
-  const result = apply(state, { type: "resolve-prompt", optionId });
-  expect(result.error).toBeUndefined();
-  return result.state;
-}
-
-function promptOptionIds(state: GameState): string[] {
-  return (state.pendingPrompt?.options ?? []).map((option) => (option as { id: string }).id);
 }
 
 describe("installing a program over full memory (CR §8.5.6c)", () => {
@@ -87,12 +77,12 @@ describe("installing a program over full memory (CR §8.5.6c)", () => {
     const rig = install(runnerTurn(), [CLEAVER, BUZZSAW, ECHELON, FERMENTER]);
     const mayfly = putInHand(rig.state, "runner", MAYFLY);
     let s = apply(mayfly.state, { type: "click-install", cardId: mayfly.cardId }).state;
-    s = answer(s, rig.ids[3]!);
+    s = answerPrompt(s, rig.ids[3]!);
     expect(promptOptionIds(s)).toEqual(rig.ids.slice(0, 3));
     expect(s.runner.rig.programs).not.toContain(mayfly.cardId);
     expect(s.runner.credits).toBe(mayfly.state.runner.credits);
 
-    s = answer(s, rig.ids[2]!);
+    s = answerPrompt(s, rig.ids[2]!);
     expect(s.pendingPrompt).toBeNull();
     expect(s.runner.rig.programs).toEqual([rig.ids[0], rig.ids[1], mayfly.cardId]);
     expect(s.runner.memoryUnits).toEqual({ available: 4, used: 4 });
@@ -111,7 +101,7 @@ describe("installing a program over full memory (CR §8.5.6c)", () => {
     const leech = putInHand(rig.state, "runner", LEECH);
     let s = apply(leech.state, { type: "click-install", cardId: leech.cardId }).state;
     expect(promptOptionIds(s)).toEqual([scenario.breakerId, tranquilizer, ...rig.ids]);
-    s = answer(s, tranquilizer);
+    s = answerPrompt(s, tranquilizer);
     expect(s.pendingPrompt).toBeNull();
     expect(s.cards[iceId]!.hosted).toEqual([]);
     expect(s.runner.heap).toContain(tranquilizer);
@@ -126,8 +116,8 @@ describe("installing a program over full memory (CR §8.5.6c)", () => {
     const mayfly = putInHand(full.state, "runner", MAYFLY);
     let s = apply(mayfly.state, { type: "click-install", cardId: mayfly.cardId }).state;
     expect(promptOptionIds(s)).toEqual([...rig.ids.slice(1), ...full.ids]);
-    s = answer(s, full.ids[0]!);
-    s = answer(s, rig.ids[4]!);
+    s = answerPrompt(s, full.ids[0]!);
+    s = answerPrompt(s, rig.ids[4]!);
     expect(s.pendingPrompt).toBeNull();
     expect(s.runner.memoryUnits).toEqual({ available: 5, used: 5 });
   });
@@ -147,17 +137,17 @@ describe("installing a program over full memory (CR §8.5.6c)", () => {
     const mayfly = putInHand(rig.state, "runner", MAYFLY);
     let s: GameState = { ...mayfly.state, runner: { ...mayfly.state.runner, grip: [mayfly.cardId] } };
     for (let i = 0; i < 50 && !(s.turn.activePlayer === "corp" && !s.pendingPrompt); i++) {
-      s = s.pendingPrompt ? answer(s, promptOptionIds(s)[0]!) : apply(s, { type: "click-credit" }).state;
+      s = s.pendingPrompt ? answerPrompt(s, promptOptionIds(s)[0]!) : apply(s, { type: "click-credit" }).state;
     }
     const agenda = installAndPrepareToScore(s, "30067");
     s = apply(agenda.state, { type: "score", cardId: agenda.cardId }).state;
-    const offer = (s.pendingPrompt?.options as { id: string; label: string }[]).find((o) => o.id === mayfly.cardId);
+    const offer = (s.pendingPrompt?.options as readonly { id: string; label: string }[]).find((o) => o.id === mayfly.cardId);
     expect(offer?.label).toBe("Mayfly (1c), trashing programs to free 2 MU");
 
     const credits = s.runner.credits;
-    s = answer(s, mayfly.cardId);
+    s = answerPrompt(s, mayfly.cardId);
     expect(s.pendingPrompt?.kind).toBe("choose-card");
-    s = answer(answer(s, rig.ids[4]!), rig.ids[5]!);
+    s = answerPrompt(answerPrompt(s, rig.ids[4]!), rig.ids[5]!);
     expect(s.pendingPrompt).toBeNull();
     expect(s.runner.rig.programs).toContain(mayfly.cardId);
     expect(s.runner.credits).toBe(credits - 1);
@@ -171,12 +161,12 @@ describe("installing a program over full memory (CR §8.5.6c)", () => {
     expect(s.runner.madeSuccessfulRunThisTurn).toBe(true);
     s = apply(s, { type: "play", cardId: favor.cardId }).state;
     const found = promptOptionIds(s)[0]!;
-    s = answer(s, found);
+    s = answerPrompt(s, found);
     expect(promptOptionIds(s)).toEqual(["install", "grip"]);
     const stackSize = s.runner.stack.length;
 
-    s = answer(s, "install");
-    for (let i = 0; i < 4 && s.pendingPrompt; i++) s = answer(s, promptOptionIds(s)[0]!);
+    s = answerPrompt(s, "install");
+    for (let i = 0; i < 4 && s.pendingPrompt; i++) s = answerPrompt(s, promptOptionIds(s)[0]!);
     expect(s.pendingPrompt).toBeNull();
     expect(s.runner.rig.programs).toContain(found);
     expect(s.runner.stack).not.toContain(found);

@@ -108,7 +108,7 @@ export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerVi
   }, [typeEntryId]);
 
   return (
-    <div className={`pointer-events-none fixed top-1/2 z-[45] -translate-y-1/2 ${ANCHOR[place]}`} style={{ top }}>
+    <div className={`pointer-events-none fixed top-1/2 z-hover-zoom -translate-y-1/2 ${ANCHOR[place]}`} style={{ top }}>
       <AnimatePresence>
         {shown && key && (
           <motion.div

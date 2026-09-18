@@ -16,8 +16,26 @@ const pantograph: CardScript = {
   code: asCardCode("30023"),
   onInstall: { kind: "modifyMaxMemoryUnits", amount: 1 },
   triggers: [
-    { window: "scored", effect: { kind: "sequence", effects: [{ kind: "gainCredits", side: "runner", amount: 1 }, { kind: "installFromGrip", side: "runner" }] } },
-    { window: "stolen", effect: { kind: "sequence", effects: [{ kind: "gainCredits", side: "runner", amount: 1 }, { kind: "installFromGrip", side: "runner" }] } },
+    {
+      window: "scored",
+      effect: {
+        kind: "sequence",
+        effects: [
+          { kind: "gainCredits", side: "runner", amount: 1 },
+          { kind: "installFromGrip", side: "runner" },
+        ],
+      },
+    },
+    {
+      window: "stolen",
+      effect: {
+        kind: "sequence",
+        effects: [
+          { kind: "gainCredits", side: "runner", amount: 1 },
+          { kind: "installFromGrip", side: "runner" },
+        ],
+      },
+    },
   ],
 };
 

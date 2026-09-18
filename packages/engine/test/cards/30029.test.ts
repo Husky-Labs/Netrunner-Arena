@@ -5,7 +5,7 @@ import { legalActions } from "../../src/actions/legal.js";
 import { evaluateCondition } from "../../src/effects/resolve.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { installedId, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { installedId, promptOptionIds, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { buildIceScenario, fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /** Plays Overclock on `serverId`, leaving `pool` credits in the Runner's credit pool once its 1 credit play cost is paid. */
@@ -82,7 +82,7 @@ describe("30029 Overclock", () => {
     expect(trashed.state.runner.credits).toBe(0);
   });
 
-  it("pays Manegarm Skunkworks' \"end the run unless the Runner pays\" cost", () => {
+  it('pays Manegarm Skunkworks\' "end the run unless the Runner pays" cost', () => {
     let base = newGame(testSetup());
     base = { ...base, corp: { ...base.corp, credits: 20 } };
     const placed = putInHand(base, "corp", "30042"); // Manegarm Skunkworks: end the run unless the Runner spends 2 clicks or pays 5 credits
@@ -93,7 +93,7 @@ describe("30029 Overclock", () => {
 
     s = overclock(s, remoteId, 0);
     s = apply(s, { type: "continue-movement" }).state;
-    const options = (s.pendingPrompt!.options as { id: string }[]).map((o) => o.id);
+    const options = promptOptionIds(s);
     expect(options).toContain("pay-credits");
 
     const paid = apply(s, { type: "resolve-prompt", optionId: "pay-credits" });
@@ -102,14 +102,14 @@ describe("30029 Overclock", () => {
     expect(paid.events).toContainEqual(expect.objectContaining({ kind: "run-complete", successful: true }));
   });
 
-  it("pays Funhouse's \"give the Runner 1 tag unless they pay 4 credits\" subroutine", () => {
+  it('pays Funhouse\'s "give the Runner 1 tag unless they pay 4 credits" subroutine', () => {
     const { state, iceIds, remoteId } = buildIceScenario(["30054"], "30008"); // Funhouse, with Leech installed
     let s = overclock(state, remoteId, 0);
     s = apply(s, { type: "rez", cardId: iceIds[0]! }).state;
     s = apply(s, { type: "resolve-prompt", optionId: "take-tag" }).state; // Funhouse's "when encountered"
     const tagsBefore = s.runner.tags;
     s = apply(s, { type: "continue-encounter" }).state;
-    expect((s.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toContain("pay");
+    expect(promptOptionIds(s)).toContain("pay");
 
     const paid = apply(s, { type: "resolve-prompt", optionId: "pay" });
     expect(paid.error).toBeUndefined();

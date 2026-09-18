@@ -4,16 +4,14 @@ import { evaluateCondition } from "../effects/conditions.js";
 import { resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
-import { moveCard, updateCard } from "../state/zones.js";
+import { isInstalledZone, moveCard, updateCard } from "../state/zones.js";
 import { canAfford, payClickCredit } from "./costs.js";
 import type { GameEvent, RuleViolation } from "./types.js";
-
-const INSTALLED_ZONE_KINDS = new Set(["server-ice", "server-root", "rig-program", "rig-hardware", "rig-resource"]);
 
 export function canUseAbility(state: GameState, cardId: InstanceId, abilityIndex: number): RuleViolation | null {
   const card = state.cards[cardId];
   if (!card) return { message: "Unknown card" };
-  if (!INSTALLED_ZONE_KINDS.has(card.zone.kind)) return { message: "Card is not installed" };
+  if (!isInstalledZone(card.zone)) return { message: "Card is not installed" };
   const owner = ownerOfZone(card.zone);
   // Corp assets/upgrades/ice have no active text while unrezzed (CR §4.3.5);
   // Runner rig cards are always active once installed (no rez concept).
@@ -23,8 +21,7 @@ export function canUseAbility(state: GameState, cardId: InstanceId, abilityIndex
   if (!isActionPhase) return { message: "Not an action phase" };
   const ability = getCardScript(card.code)?.abilities?.[abilityIndex];
   if (!ability) return { message: "No such ability" };
-  const usedFlag = `usedAbility:${abilityIndex}`;
-  if (ability.once === "turn" && card.flags[usedFlag]) return { message: "Already used this turn" };
+  if (ability.once === "turn" && card.flags.usedAbilities?.includes(abilityIndex)) return { message: "Already used this turn" };
   if (ability.usableWhen && !evaluateCondition(state, ability.usableWhen.condition, { selfId: cardId })) {
     return { message: ability.usableWhen.reason };
   }
@@ -35,11 +32,7 @@ export function canUseAbility(state: GameState, cardId: InstanceId, abilityIndex
 }
 
 /** Paid abilities on installed cards (spec §7.1 `abilities`) — e.g. Fermenter's "click, trash: Gain 2 credits per hosted virus counter." */
-export function applyUseAbility(
-  state: GameState,
-  cardId: InstanceId,
-  abilityIndex: number
-): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
+export function applyUseAbility(state: GameState, cardId: InstanceId, abilityIndex: number): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const violation = canUseAbility(state, cardId, abilityIndex);
   if (violation) return { state, events: [], error: violation };
   const card = state.cards[cardId]!;
@@ -59,7 +52,7 @@ export function applyUseAbility(
     next = moveCard(next, cardId, { kind: "set-aside", side: owner });
   }
   if (ability.once === "turn") {
-    next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, [`usedAbility:${abilityIndex}`]: true } }));
+    next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, usedAbilities: [...(c.flags.usedAbilities ?? []), abilityIndex] } }));
   }
 
   const result = resolveEffect(next, ability.effect, { selfId: cardId, lastKnownCounters });

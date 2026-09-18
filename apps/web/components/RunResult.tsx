@@ -51,7 +51,7 @@ function destinationSelector(card: AccessedCard, serverId: ServerId): string | n
 const STAMP_TONE: Record<string, string> = {
   stolen: "border-accent text-accent",
   trashed: "border-corp-red text-corp-red",
-  "steal-prevented": "border-[#9aa3b8] text-[#c3c9d6]",
+  "steal-prevented": "border-fg-muted text-fg-soft",
 };
 
 function AccessedCardView({
@@ -113,7 +113,7 @@ function AccessedCardView({
       </div>
       {aside ? (
         <span
-          className="rounded-md border border-line bg-panel/95 px-1.5 py-1 text-center text-[10px] leading-snug text-[#e7e9ee]"
+          className="rounded-md border border-line bg-panel/95 px-1.5 py-1 text-center text-[10px] leading-snug text-fg"
           style={{ width: `${asideWidthRem}rem` }}
         >
           <span className="block font-semibold">{title}</span>
@@ -122,7 +122,7 @@ function AccessedCardView({
         </span>
       ) : (
         <div className="flex flex-col items-center gap-1">
-          <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-[#e7e9ee]">
+          <span className="rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-xs text-fg">
             <span className="font-semibold">{title}</span> · {caption}
           </span>
           {damage && (
@@ -183,7 +183,7 @@ function AccessBeatView({
 const RESULT_TONE = {
   successful: { text: "text-success", rule: "via-success/80" },
   failed: { text: "text-corp-red", rule: "via-corp-red/80" },
-  "jacked-out": { text: "text-[#c3c9d6]", rule: "via-[#c3c9d6]/60" },
+  "jacked-out": { text: "text-fg-soft", rule: "via-fg-soft/60" },
 } as const;
 
 function ResultBannerView({
@@ -207,7 +207,7 @@ function ResultBannerView({
     return (
       <motion.div className="flex flex-col items-center gap-1 rounded-lg border border-line bg-panel/95 px-3 py-2 text-center" {...fade}>
         <span className={`text-sm font-black uppercase tracking-[0.15em] ${tone.text}`}>{headline}</span>
-        <span className="text-[11px] text-[#c3c9d6]">{detail}</span>
+        <span className="text-[11px] text-fg-soft">{detail}</span>
       </motion.div>
     );
   }
@@ -232,7 +232,7 @@ function ResultBannerView({
       >
         {headline}
       </motion.span>
-      <span className="text-sm text-[#c3c9d6]">{detail}</span>
+      <span className="text-sm text-fg-soft">{detail}</span>
       {rule}
     </motion.div>
   );
@@ -282,13 +282,16 @@ function BeatFrame({
       }}
     >
       <div role="status" className={`flex w-full flex-col items-center gap-3 ${clickable ? "" : "pointer-events-none"}`}>
-        <div className={clickable ? `${catchesClicks} flex cursor-pointer flex-col items-center gap-3` : "contents"} onClick={clickable ? onAdvance : undefined}>
+        <div
+          className={clickable ? `${catchesClicks} flex cursor-pointer flex-col items-center gap-3` : "contents"}
+          onClick={clickable ? onAdvance : undefined}
+        >
           {children}
         </div>
       </div>
       <motion.button
         type="button"
-        className={`focus-ring rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-[#9aa3b8] hover:border-accent ${catchesClicks}`}
+        className={`focus-ring rounded-full border border-line bg-panel/90 px-3 py-1 text-[11px] text-fg-muted hover:border-accent ${catchesClicks}`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -310,8 +313,8 @@ function BeatFrame({
  * `CardPicker`, `Toasts`, `HoverZoom` and `PromptBar`.
  */
 const STAGE_CLASS = {
-  center: "pointer-events-none fixed inset-0 z-[70] flex items-center justify-center",
-  aside: "pointer-events-none fixed inset-y-0 left-3 z-[38] flex max-w-[15rem] items-center",
+  center: "pointer-events-none fixed inset-0 z-run-result flex items-center justify-center",
+  aside: "pointer-events-none fixed inset-y-0 left-3 z-run-result-aside flex max-w-[15rem] items-center",
 } as const;
 
 /**

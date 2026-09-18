@@ -3,11 +3,12 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { gainCredits } from "./costs.js";
 import { moveCard } from "../state/zones.js";
+import { currentIceId } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
 
-/** `state` is used only for ice: `RunState.rezCostModifier` (e.g. Tread Lightly: "+3 credits to rez any ice during this run") applies to ice rez cost specifically, per its printed text. */
-export function rezCostOf(state: GameState, def: ReturnType<typeof getCard>): number {
-  if (def.typeCode === "ice") return Math.max(0, (def.cost ?? 0) + (state.run?.rezCostModifier ?? 0));
+/** What rezzing a card costs. The run matters only for ice: `RunState.rezCostModifier` (Tread Lightly: "+3 credits to rez any ice during this run"). Works on a `PlayerView` too. */
+export function rezCostOf(table: Pick<GameState, "run">, def: ReturnType<typeof getCard>): number {
+  if (def.typeCode === "ice") return Math.max(0, (def.cost ?? 0) + (table.run?.rezCostModifier ?? 0));
   if (def.typeCode === "asset" || def.typeCode === "upgrade") return def.cost ?? 0;
   return 0;
 }
@@ -40,9 +41,7 @@ export function canRez(state: GameState, cardId: InstanceId): RuleViolation | nu
     }
   } else if (card.zone.kind === "server-ice") {
     if (state.run?.phase !== "approach-ice") return { message: "Ice can only be rezzed while it's being approached" };
-    const server = state.corp.servers[state.run.attackedServer];
-    const approached = server?.ice[state.run.approachIndex];
-    if (approached !== cardId) return { message: "This isn't the ice currently being approached" };
+    if (currentIceId(state) !== cardId) return { message: "This isn't the ice currently being approached" };
   } else {
     return { message: "Only installed cards can be rezzed" };
   }

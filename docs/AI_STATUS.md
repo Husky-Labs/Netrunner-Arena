@@ -1,6 +1,6 @@
 # AI status
 
-`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, every weight in `WEIGHTS`) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). The app calls the bot on the main thread.
+`packages/ai` is a weighted-sum evaluator (`src/eval.ts`, its weights in `WEIGHTS`; the policies' own thresholds sit beside the rules that use them) that reads only `PlayerView`, a 1-ply lookahead that `apply()`s each legal action (`src/bot.ts`, with a `ScoreBonus` hook for policies), per-side policies (`src/policy/corp.ts`, `src/policy/runner.ts`), a shallow search for the Corp (`src/policy/corpSearch.ts`), and a bot-vs-bot harness (`src/sim.ts`, playing the decks in `docs/DECKS.md`; CI runs 200 games). The app calls the bot on the main thread.
 
 ## Guarantees
 
@@ -38,7 +38,7 @@ Easy Corp, 100 games (issue #48): vs Easy Runner, Corp 31.0% (seed 1) and 38.0% 
 
 **Runner** (`policy/runner.ts`):
 
-- Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`), unless that damage is 0.
+- Hard gate: never runs a server whose rezzed ice carries known damage at least the size of its grip (`knownLethalDamage`, the engine's `knownIceDamage`), unless that damage is 0.
 - With an empty grip and cards in its stack, it draws before it runs: a trap on access flatlines it too.
 - Access order: when a breach asks which card to access next, it takes R&D's or HQ's card before the root's. This is a fixed rule because scoring it 1-ply would see the accessed card before choosing.
 - Never installs a unique card while a copy is installed (`supersededByActivating`); it would only trash the first.

@@ -1,10 +1,12 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import {
   ACCESS_ORDER_DECK_OPTION,
-  supersededByActivating,
   apply,
   encounterBreakers,
   getCardScript,
+  isEffectPrompt,
+  knownIceDamage,
+  supersededByActivating,
   view,
   type Action,
   type ApplyResult,
@@ -18,7 +20,8 @@ import {
 } from "@netrunner/engine";
 import { chooseAction as genericChooseAction, type Difficulty } from "../bot.js";
 import { EASY_RUNNER_GRIP_WANTED, evaluatorFor, WEIGHTS } from "../eval.js";
-import { isEconomy, mulliganAction } from "./mulligan.js";
+import { isEconomy, printedStrength } from "../cardFacts.js";
+import { mulliganAction } from "./mulligan.js";
 
 /**
  * Runner policy (spec §9.3): one explicit hard gate on top of the generic
@@ -47,20 +50,7 @@ import { isEconomy, mulliganAction } from "./mulligan.js";
  * uniform across the whole AI package rather than case-by-case).
  */
 export function knownLethalDamage(state: GameState, serverId: ServerId): number {
-  const runnerView = view(state, "runner");
-  const server = runnerView.corp.servers[serverId];
-  if (!server) return 0;
-  let total = 0;
-  for (const iceId of server.ice) {
-    const card = runnerView.cards[iceId];
-    if (!card?.rezzed || !card.code) continue;
-    const subroutines = getCardScript(card.code)?.subroutines ?? [];
-    for (const sub of subroutines) {
-      if (sub.effect.kind === "netDamage" || sub.effect.kind === "meatDamage") total += sub.effect.amount;
-      if (sub.effect.kind === "netDamagePerSelfAdvancementCounter") total += sub.effect.base + card.counters.advancement;
-    }
-  }
-  return total;
+  return knownIceDamage(view(state, "runner"), serverId);
 }
 
 /** What stealing an average agenda is worth to the evaluator (most agendas in this pool are worth 2 points). */
@@ -110,9 +100,7 @@ function hasBreakerFor(runnerView: PlayerView, iceCode: CardCode): boolean {
 /** Whether one of the Runner's icebreakers breaks this kind of ice and the Runner has roughly the credits to get through it. */
 function canProbablyBreak(runnerView: PlayerView, ice: RedactedCard): boolean {
   if (!ice.code) return false;
-  const def = getCard(ice.code as CardCode);
-  const strength = "strength" in def ? (def.strength ?? 0) : 0;
-  return hasBreakerFor(runnerView, ice.code as CardCode) && runnerView.runner.credits >= strength + 2;
+  return hasBreakerFor(runnerView, ice.code) && runnerView.runner.credits >= printedStrength(ice.code) + 2;
 }
 
 /**
@@ -250,8 +238,6 @@ function economyPlayBonus(runnerView: PlayerView, action: Action, difficulty: Di
   return code && isEconomy(code, "runner") ? WEIGHTS.runnerGripSafety : 0;
 }
 
-type EffectOption = { id: string; effect?: Effect };
-
 /** Whether answering with this option carries on a Runner install: each program to trash is the trash, then the rest of the prompt, which installs the card once it fits. */
 function continuesRunnerInstall(effect: Effect | undefined): boolean {
   if (effect?.kind !== "sequence") return false;
@@ -263,7 +249,7 @@ function continuesRunnerInstall(effect: Effect | undefined): boolean {
 function isInstallTrashPrompt(runnerView: PlayerView): boolean {
   const prompt = runnerView.pendingPrompt;
   if (prompt?.player !== "runner" || prompt.kind !== "choose-card") return false;
-  return (prompt.options as EffectOption[]).some((option) => continuesRunnerInstall(option.effect));
+  return prompt.options.some((option) => continuesRunnerInstall(option.effect));
 }
 
 function usesMemory(runnerView: PlayerView, cardId: string): boolean {
@@ -286,7 +272,8 @@ type Score = (state: GameState) => number;
 function completeInstall(state: GameState, score: Score): { optionId: string | null; value: number } {
   const runnerView = view(state, "runner");
   if (!isInstallTrashPrompt(runnerView)) return { optionId: null, value: score(state) };
-  const options = runnerView.pendingPrompt!.options as EffectOption[];
+  const prompt = runnerView.pendingPrompt;
+  const options = prompt && isEffectPrompt(prompt) ? prompt.options : [];
   const freeing = options.filter((option) => usesMemory(runnerView, option.id));
   let best: { optionId: string | null; value: number } = { optionId: null, value: -Infinity };
   for (const option of freeing.length > 0 ? freeing : options) {

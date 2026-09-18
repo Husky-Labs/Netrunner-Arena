@@ -12,7 +12,7 @@ import { CardText } from "./CardText";
  */
 export function CardKeyPanel({ cardKey }: { cardKey: CardKey }) {
   return (
-    <div className="flex max-h-[calc(100dvh-1.5rem)] w-72 max-w-[calc(100vw-var(--zoom-w,18rem)-2.5rem)] flex-col gap-2 overflow-hidden rounded-lg border border-line bg-panel/95 p-2.5 text-[11px] leading-snug text-[#c3c9d6] shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
+    <div className="flex max-h-[calc(100dvh-1.5rem)] w-72 max-w-[calc(100vw-var(--zoom-w,18rem)-2.5rem)] flex-col gap-2 overflow-hidden rounded-lg border border-line bg-panel/95 p-2.5 text-[11px] leading-snug text-fg-soft shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
       {cardKey.rows.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {cardKey.rows.map((row) => (
@@ -22,7 +22,7 @@ export function CardKeyPanel({ cardKey }: { cardKey: CardKey }) {
                 {row.symbol && <CardText text={row.symbol} className="text-[10px]" inline />}
               </span>
               <span>
-                <span className="font-semibold text-[#e7e9ee]">{row.label}.</span> <CardText text={row.text} inline />
+                <span className="font-semibold text-fg">{row.label}.</span> <CardText text={row.text} inline />
               </span>
             </li>
           ))}
@@ -36,7 +36,7 @@ export function CardKeyPanel({ cardKey }: { cardKey: CardKey }) {
           </li>
         ))}
       </ul>
-      <p className="text-[10px] text-[#6b7385]">Press ? for the glossary</p>
+      <p className="text-[10px] text-fg-dim">Press ? for the glossary</p>
     </div>
   );
 }

@@ -40,7 +40,7 @@ describe("30042 Manegarm Skunkworks", () => {
     const result = runToServer(rich, remoteId);
     expect(result.error).toBeUndefined();
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["decline", "pay-clicks", "pay-credits"]);
   });
 
@@ -48,7 +48,7 @@ describe("30042 Manegarm Skunkworks", () => {
     const { state, remoteId } = install();
     const poor = { ...state, runner: { ...state.runner, credits: 2 } };
     const result = runToServer(poor, remoteId);
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["decline", "pay-clicks"]);
   });
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { installAndPrepareToScore, installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 function withTao() {
   const setup = testSetup();
@@ -33,10 +33,10 @@ describe("30019 Tāo Salonga: Telepresence Magician", () => {
     expect(scored.error).toBeUndefined();
     expect(scored.state.pendingPrompt?.kind).toBe("choose-card");
     expect(scored.state.pendingPrompt?.player).toBe("runner");
-    expect((scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice1, ice2, "done"]);
+    expect(promptOptionIds(scored.state)).toEqual([ice1, ice2, "done"]);
 
     const first = apply(scored.state, { type: "resolve-prompt", optionId: ice1 });
-    expect((first.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([ice2, "done"]);
+    expect(promptOptionIds(first.state)).toEqual([ice2, "done"]);
     const swapped = apply(first.state, { type: "resolve-prompt", optionId: ice2 }).state;
 
     expect(swapped.corp.servers[remote1]!.ice).toEqual([ice2]);

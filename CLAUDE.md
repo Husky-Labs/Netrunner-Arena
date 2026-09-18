@@ -7,13 +7,14 @@ A single-player Android: Netrunner game against a bot. pnpm monorepo, TypeScript
 - `packages/data` — card definitions (`getCard(code)`), from NetrunnerDB.
 - `packages/engine` — the rules. Pure and immutable: `legalActions(state, side)`, `apply(state, action)` → `{ state, events, error? }`, `view(state, side)` (redacted per player).
   - `src/cards/<code>-<slug>.ts` — one `CardScript` per card; tests in `test/cards/<code>.test.ts`.
-  - `src/effects/types.ts` + `resolve.ts` — effects are data. Prefer composing or adding a general effect kind (e.g. `chooseCards`, `choice`) over card-specific engine code.
+  - `src/effects/types.ts` — effects are data. `resolve.ts` dispatches each kind to its area's module (`economy`, `damage`, `cardActions`, `runnerInstalls`, `runs`). Prefer composing or adding a general effect kind, condition or `CardScript` hook (e.g. `chooseCards`, `choice` with `availableWhen`, `accessBonus`) over card-specific engine code.
+  - `src/actions/events.ts` — every `GameEvent` kind; `src/state/prompt.ts` — every prompt kind.
   - `src/effects/triggers.ts` — triggers; ones that would ask something while a prompt is up wait in `state.pendingTriggers`.
   - `src/actions/costs.ts` — every Runner credit payment goes through `payRunnerCredits`, which spends a run's own credits (Overclock's) before the pool.
   - `src/phases/` (run, breach), `src/actions/` (legal, apply, install, breaker, explain), `src/state/`.
   - Test helpers: `test/helpers/testGame.ts`, `test/helpers/runScenario.ts`.
 - `packages/ai` — bots. `bot.ts` (1-ply `chooseAction`), `eval.ts` (`WEIGHTS`), `policy/corp.ts`, `policy/runner.ts`, `sim.ts`. The AI must read the game only through `view()`, never raw hidden state.
-- `apps/web` — Next 15 + Zustand (`lib/store.ts`) + Tailwind + framer-motion. Action/prompt text lives in `lib/labels.ts` (tested in `labels.test.ts`).
+- `apps/web` — Next 15 + Zustand + Tailwind + framer-motion. `lib/store.ts` holds the store's actions (shape in `storeTypes.ts`); `lib/playback.ts` owns every timer and what waits for what on screen. Action and prompt text lives in `lib/labels.ts`, and log, recap and game-over text in `lib/eventText.ts` (each tested beside it).
 
 ## Commands
 
@@ -21,6 +22,7 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 
 - `pnpm test` — all vitest tests. Target while working: `pnpm test packages/engine/test/cards/30039.test.ts`.
 - `pnpm typecheck` — engine, tests and web.
+- `pnpm format` — Prettier; CI runs `pnpm format:check`. Format before committing.
 - `pnpm run lint` — also blocks importing another package's files (use its entry point) and non-exhaustive `switch`es over unions.
 - `pnpm knip` — unused files, exports and dependencies; delete or un-export what it flags.
 - `pnpm sim:check` — 200 bot-vs-bot games on seed 1, as CI runs; must report 0 crashes, illegal actions and stalls. It prints the seed of any failing game. Compare AI changes against the baseline in `docs/AI_STATUS.md`; `pnpm sim --games N --seed S` for other runs.

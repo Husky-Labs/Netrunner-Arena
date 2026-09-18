@@ -3,7 +3,7 @@ import { getCardScript } from "../cards/registry.js";
 import { evaluateCondition } from "../effects/conditions.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
-import { createRemoteServer, moveCard, updateCard, withServer } from "../state/zones.js";
+import { createRemoteServer, moveCard, rigCardIds, setTurnFlags, withServer } from "../state/zones.js";
 import { payRunnerCredits } from "./costs.js";
 import type { GameEvent, InstallDestination, RuleViolation } from "./types.js";
 
@@ -15,7 +15,7 @@ type RunnerInstallableType = "program" | "hardware" | "resource";
 
 /** The first active Runner card (rig or identity) offering an unused `providesInstallDiscount` applicable to `typeCode`, if any. */
 function findRunnerInstallDiscountProvider(state: GameState, typeCode: string): InstanceId | null {
-  const candidates = [state.runner.identity, ...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
+  const candidates = [state.runner.identity, ...rigCardIds(state)];
   for (const id of candidates) {
     const card = state.cards[id];
     if (!card) continue;
@@ -61,10 +61,7 @@ export function payRunnerInstallCredits(state: GameState, cardCode: CardCode): G
   const cost = installCost(state, cardCode);
   const providerId = findRunnerInstallDiscountProvider(state, getCard(cardCode).typeCode);
   let next = payRunnerCredits(state, cost);
-  if (providerId) {
-    const provider = next.cards[providerId]!;
-    next = { ...next, cards: { ...next.cards, [providerId]: { ...provider, flags: { ...provider.flags, usedInstallDiscountThisTurn: true } } } };
-  }
+  if (providerId) next = setTurnFlags(next, providerId, { usedInstallDiscountThisTurn: true });
   return next;
 }
 
@@ -159,7 +156,7 @@ export function placeCorpCard(
   } else {
     next = moveCard(next, cardId, { kind: "server-root", serverId });
   }
-  next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, installedThisTurn: true } }));
+  next = setTurnFlags(next, cardId, { installedThisTurn: true });
   return { state: next, events: [{ kind: "installed", side: "corp", cardId, serverId }] };
 }
 

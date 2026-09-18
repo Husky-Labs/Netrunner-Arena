@@ -4,7 +4,7 @@ import { apply } from "../../src/actions/apply.js";
 import type { GameEvent } from "../../src/actions/types.js";
 import { newGame, type GameState } from "../../src/state/game.js";
 import type { ServerId } from "../../src/state/ids.js";
-import { putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
+import { promptOptionIds, putInHand, putOnTopOfRD, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 /**
@@ -14,17 +14,11 @@ import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
  */
 
 function withLastClick(state: GameState): GameState {
-  return state.turn.activePlayer === "runner"
-    ? { ...state, runner: { ...state.runner, clicks: 1 } }
-    : { ...state, corp: { ...state.corp, clicks: 1 } };
+  return state.turn.activePlayer === "runner" ? { ...state, runner: { ...state.runner, clicks: 1 } } : { ...state, corp: { ...state.corp, clicks: 1 } };
 }
 
-function indexOfEvent(events: readonly GameEvent[], kind: string, side?: string): number {
-  return events.findIndex((e) => e.kind === kind && (side === undefined || e["side"] === side));
-}
-
-function optionIds(state: GameState): string[] {
-  return (state.pendingPrompt?.options ?? []).map((o) => (typeof o === "string" ? o : (o as { id: string }).id));
+function indexOfEvent(events: readonly GameEvent[], kind: GameEvent["kind"], side?: string): number {
+  return events.findIndex((e) => e.kind === kind && (side === undefined || ("side" in e && e.side === side)));
 }
 
 /** A run straight into a server with no ice (every central in a new game), with the Runner's last click. */
@@ -49,7 +43,7 @@ describe("the Runner's last click is a run", () => {
     expect(breached.events.some((e) => e.kind === "turn-begins")).toBe(false);
     expect(breached.state.turn).toMatchObject({ activePlayer: "runner", phase: "runner-action" });
     expect(breached.state.pendingPrompt?.player).toBe("runner");
-    expect(optionIds(breached.state)).toContain(leech.cardId);
+    expect(promptOptionIds(breached.state)).toContain(leech.cardId);
 
     const installed = apply(breached.state, { type: "resolve-prompt", optionId: leech.cardId });
     expect(installed.error).toBeUndefined();
@@ -138,7 +132,7 @@ describe("a card played with the last click asks something", () => {
     expect(played.state.turn).toMatchObject({ activePlayer: "corp", phase: "corp-action" });
     expect(played.events.some((e) => e.kind === "turn-begins")).toBe(false);
 
-    const answered = apply(played.state, { type: "resolve-prompt", optionId: optionIds(played.state)[0]! });
+    const answered = apply(played.state, { type: "resolve-prompt", optionId: promptOptionIds(played.state)[0]! });
     expect(answered.error).toBeUndefined();
     expect(answered.state.turn.activePlayer).toBe("runner");
   });

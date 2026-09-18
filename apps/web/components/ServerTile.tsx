@@ -113,11 +113,7 @@ export function ServerTile({
       {/* The server's name is a tab stop, for its tip; it opens away from the column's cards. */}
       <WithTip tip={serverTip(view, serverId)} placement={facing === "down" ? "top" : "bottom"}>
         {(anchor) => (
-          <span
-            {...anchor}
-            tabIndex={0}
-            className="focus-ring h-3.5 rounded-sm text-[10px] font-semibold uppercase leading-[14px] tracking-wide text-[#9aa3b8]"
-          >
+          <span {...anchor} tabIndex={0} className="focus-ring h-3.5 rounded-sm text-[10px] font-semibold uppercase leading-[14px] tracking-wide text-fg-muted">
             {serverLabel(serverId)}
           </span>
         )}

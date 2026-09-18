@@ -5,7 +5,14 @@ import type { CardScript } from "./types.js";
 const publicTrail: CardScript = {
   code: asCardCode("30057"),
   playCondition: { kind: "madeSuccessfulRunLastTurn" },
-  onPlay: { kind: "giveTagUnlessRunnerPays", tagAmount: 1, credits: 8 },
+  onPlay: {
+    kind: "choice",
+    side: "runner",
+    options: [
+      { id: "pay", label: "Pay 8 credits", effect: { kind: "payRunnerCredits", amount: 8 }, availableWhen: { kind: "runnerCanPayCredits", amount: 8 } },
+      { id: "take-tag", label: "Take 1 tag", effect: { kind: "giveTag", amount: 1 } },
+    ],
+  },
 };
 
 export default publicTrail;

@@ -295,10 +295,14 @@ export function largestFitting(fits: (cardWidth: number) => boolean, min: number
 /** The largest card width at which `measure`'s content fits inside `box`. An unmeasured (zero) box gets `min`. */
 export function fitCardWidth(measure: (cardWidth: number) => Size, box: Size, min: number, max: number): number {
   if (box.width <= 0 || box.height <= 0) return min;
-  return largestFitting((w) => {
-    const size = measure(w);
-    return size.width <= box.width && size.height <= box.height;
-  }, min, max);
+  return largestFitting(
+    (w) => {
+      const size = measure(w);
+      return size.width <= box.width && size.height <= box.height;
+    },
+    min,
+    max
+  );
 }
 
 /**

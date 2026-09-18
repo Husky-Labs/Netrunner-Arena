@@ -1,4 +1,5 @@
-import type { Action, InstanceId, PlayerView, RedactedCard } from "@netrunner/engine";
+import { getCard } from "@netrunner/data";
+import { getCardScript, type Action, type InstanceId, type PlayerView, type RedactedCard } from "@netrunner/engine";
 import type { DiscardPile } from "./piles";
 
 /** The cards among the options of the viewer's pending prompt. None for an access decision, whose options aren't cards, or for a prompt that's the opponent's to answer. */
@@ -17,7 +18,11 @@ function promptOptionCards(view: PlayerView): RedactedCard[] {
  * discard, to trash, to shuffle into R&D).
  */
 export function promptCardIds(view: PlayerView): Set<InstanceId> {
-  return new Set(promptOptionCards(view).filter((card) => TABLE_ZONES.has(card.zone.kind)).map((card) => card.id));
+  return new Set(
+    promptOptionCards(view)
+      .filter((card) => TABLE_ZONES.has(card.zone.kind))
+      .map((card) => card.id)
+  );
 }
 
 /**
@@ -27,7 +32,11 @@ export function promptCardIds(view: PlayerView): Set<InstanceId> {
  * (issue #31).
  */
 export function offTablePromptCardIds(view: PlayerView): Set<InstanceId> {
-  return new Set(promptOptionCards(view).filter((card) => card.code !== null && !TABLE_ZONES.has(card.zone.kind)).map((card) => card.id));
+  return new Set(
+    promptOptionCards(view)
+      .filter((card) => card.code !== null && !TABLE_ZONES.has(card.zone.kind))
+      .map((card) => card.id)
+  );
 }
 
 /**
@@ -49,7 +58,12 @@ interface CardOption {
 }
 
 function isCardOption(option: unknown): option is CardOption {
-  return typeof option === "object" && option !== null && typeof (option as { id?: unknown }).id === "string" && typeof (option as { label?: unknown }).label === "string";
+  return (
+    typeof option === "object" &&
+    option !== null &&
+    typeof (option as { id?: unknown }).id === "string" &&
+    typeof (option as { label?: unknown }).label === "string"
+  );
 }
 
 /** Above this many card options, a button row is a wall of text — `PromptBar` switches to `CardPicker` instead (issue #7). */
@@ -129,16 +143,29 @@ export function legalCardIds(actions: readonly Action[]): Set<InstanceId> {
   return ids;
 }
 
+/** The Runner's installed card with a `trashWhileAccessing` ability (Carnivore): its title and how many grip cards it costs. */
+export function trashWhileAccessingCard(view: PlayerView): { title: string; gripCost: number } | null {
+  const rig = view.runner.rig;
+  for (const id of [...rig.programs, ...rig.hardware, ...rig.resources]) {
+    const code = view.cards[id]?.code;
+    const ability = code ? getCardScript(code)?.trashWhileAccessing : undefined;
+    if (code && ability) return { title: getCard(code).title, gripCost: ability.gripCost };
+  }
+  return null;
+}
+
 /**
  * How the viewer's pending prompt lets them pick cards from their own hand:
- * a discard to hand size, Carnivore's grip cost, or a `choose-card` prompt
+ * a discard to hand size, a grip cost (Carnivore's), or a `choose-card` prompt
  * over HQ (Longevity Serum, Sprint, Hansei Review). Clicking a hand card only
  * picks it; the prompt bar commits the picks (issue #92), so reading a hand
  * card never chooses it by accident. Null when the prompt offers no hand
  * cards, or isn't the viewer's.
  */
 export interface HandPickPrompt {
-  kind: "discard" | "carnivore" | "choose";
+  kind: "discard" | "grip-cost" | "choose";
+  /** For "grip-cost": the card whose cost it is. */
+  costOf: string | null;
   /** The hand cards among the prompt's options. */
   cards: ReadonlySet<InstanceId>;
   /** The most cards that can be picked. */
@@ -155,16 +182,29 @@ export function handPickPrompt(view: PlayerView): HandPickPrompt | null {
   const prompt = view.pendingPrompt;
   if (!prompt || prompt.player !== view.viewer) return null;
   const handZone = view.viewer === "corp" ? "hq" : "grip";
-  const cards = new Set(promptOptionCards(view).filter((card) => card.zone.kind === handZone).map((card) => card.id));
+  const cards = new Set(
+    promptOptionCards(view)
+      .filter((card) => card.zone.kind === handZone)
+      .map((card) => card.id)
+  );
   if (cards.size === 0) return null;
-  if (prompt.kind === "discard-to-hand-size" || prompt.kind === "carnivore-grip-cost") {
-    return { kind: prompt.kind === "discard-to-hand-size" ? "discard" : "carnivore", cards, limit: prompt.max, exact: true, cardAction: null, finishesOnCommit: false };
+  if (prompt.kind === "discard-to-hand-size" || prompt.kind === "grip-trash-cost") {
+    return {
+      kind: prompt.kind === "discard-to-hand-size" ? "discard" : "grip-cost",
+      costOf: prompt.kind === "grip-trash-cost" ? (trashWhileAccessingCard(view)?.title ?? null) : null,
+      cards,
+      limit: prompt.max,
+      exact: true,
+      cardAction: null,
+      finishesOnCommit: false,
+    };
   }
   if (prompt.kind !== "choose-card" && prompt.kind !== "choose-card-subroutine") return null;
   const ids = prompt.options.filter(isCardOption).map((option) => option.id);
   const others = ids.filter((id) => id !== "done" && !cards.has(id as InstanceId));
   return {
     kind: "choose",
+    costOf: null,
     cards,
     limit: Math.min(prompt.picksLeft ?? 1, cards.size),
     exact: false,

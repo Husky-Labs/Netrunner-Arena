@@ -1,10 +1,10 @@
 "use client";
 
 import { getCard, type CardCode } from "@netrunner/data";
-import type { Counters, InstanceId, RedactedCard } from "@netrunner/engine";
-import { useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import type { Counters, RedactedCard } from "@netrunner/engine";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { cardHoverHandlers } from "../lib/cardHover";
 import { serverLabel } from "../lib/labels";
-import { useGameStore } from "../lib/store";
 import { cardTokens, type TokenKind } from "../lib/tokens";
 import { CardText } from "./CardText";
 
@@ -105,11 +105,6 @@ function CardTokens({ counters }: { counters: Counters }) {
   );
 }
 
-function clearHover(id: InstanceId) {
-  const store = useGameStore.getState();
-  if (store.hoveredCardId === id) store.setHoveredCard(null);
-}
-
 /**
  * Renders one card: the NetrunnerDB-hosted image when it loads, falling
  * back to a text card built from CardDef otherwise (spec §10.2: "the app
@@ -166,22 +161,14 @@ export function CardView({
       }
     : undefined;
 
-  const hoverHandlers =
-    zoomable && !isFaceDown
-      ? {
-          onMouseEnter: () => useGameStore.getState().setHoveredCard(card.id),
-          onMouseLeave: () => clearHover(card.id),
-          onFocus: (event: FocusEvent<HTMLElement>) => useGameStore.getState().setHoveredCard(card.id, event.currentTarget.matches(":focus-visible")),
-          onBlur: () => clearHover(card.id),
-        }
-      : {};
+  const hoverHandlers = zoomable && !isFaceDown ? cardHoverHandlers(card.id) : {};
 
   let face: ReactNode;
   let title: string;
   if (isFaceDown) {
     title = hiddenCardTitle(card);
     face = (
-      <div className="flex h-full w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[8px] tracking-widest text-[#7a8296]">
+      <div className="flex h-full w-full items-center justify-center bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)] text-[8px] tracking-widest text-fg-faint">
         NETRUNNER
       </div>
     );
@@ -203,23 +190,25 @@ export function CardView({
           <span>{def.title}</span>
           {"cost" in def && def.cost !== null ? <span className="text-accent">{def.cost}c</span> : null}
         </div>
-        <div className="text-[10px] uppercase tracking-wide text-[#9aa3b8]">
+        <div className="text-[10px] uppercase tracking-wide text-fg-muted">
           {def.typeCode}
           {def.subtypes.length > 0 ? ` — ${def.subtypes.join(", ")}` : ""}
         </div>
-        <div className="flex gap-2 text-[10px] text-[#9aa3b8]">
+        <div className="flex gap-2 text-[10px] text-fg-muted">
           {"strength" in def && def.strength !== null ? <span>Str {def.strength}</span> : null}
           {"memoryCost" in def && def.memoryCost !== null ? <span>MU {def.memoryCost}</span> : null}
           {"trashCost" in def && def.trashCost !== null ? <span>Trash {def.trashCost}</span> : null}
           {"advancementCost" in def ? <span>Adv {def.advancementCost}</span> : null}
           {"agendaPoints" in def ? <span>{def.agendaPoints} AP</span> : null}
         </div>
-        <CardText text={def.text} className="text-[10px] leading-snug text-[#c3c9d6]" />
+        <CardText text={def.text} className="text-[10px] leading-snug text-fg-soft" />
       </div>
     );
   }
   // Strength and tokens are part of what the card is right now, so they're in its name ("Echelon, strength 4", "Nico Campaign, 6 credits").
-  const label = ariaLabel ?? [title, ...(strength !== null ? [`strength ${strength}`] : []), ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
+  const label =
+    ariaLabel ??
+    [title, ...(strength !== null ? [`strength ${strength}`] : []), ...cardTokens(card.counters).map((t) => t.label), ...(badge ? [badge] : [])].join(", ");
   const printed = card.code ? getCard(card.code as CardCode) : null;
   const strengthChanged = strength !== null && printed !== null && "strength" in printed && strength !== (printed.strength ?? 0);
 
@@ -228,11 +217,11 @@ export function CardView({
     <>
       <CardTokens counters={card.counters} />
       {showRezState && !isFaceDown && card.rezzed === false && card.zone.kind.startsWith("server") && (
-        <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-[#9aa3b8]">unrezzed</span>
+        <span className="pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/85 px-1 text-[9px] leading-tight text-fg-muted">unrezzed</span>
       )}
       {strength !== null && (
         <span
-          className={`pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/90 px-1 text-[clamp(9px,11cqw,14px)] font-bold leading-tight ${strengthChanged ? "text-accent" : "text-[#e7e9ee]"}`}
+          className={`pointer-events-none absolute left-1 top-1 z-10 rounded bg-ink/90 px-1 text-[clamp(9px,11cqw,14px)] font-bold leading-tight ${strengthChanged ? "text-accent" : "text-fg"}`}
           aria-hidden
         >
           Str {strength}

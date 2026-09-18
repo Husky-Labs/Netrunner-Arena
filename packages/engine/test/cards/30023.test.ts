@@ -50,7 +50,7 @@ describe("30023 Pantograph", () => {
     const result = apply(prepared, { type: "score", cardId: agendaId });
     expect(result.error).toBeUndefined();
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id)).toContain(withProgram.cardId);
     expect(options.map((o) => o.id)).toContain("decline");
 

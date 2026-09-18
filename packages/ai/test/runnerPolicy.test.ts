@@ -1,5 +1,16 @@
 import { asCardCode, getCard } from "@netrunner/data";
-import { allocateInstanceId, apply, legalActions, maxHandSize, moveCard, newCardInstance, seedRng, view, type GameState, type InstanceId } from "@netrunner/engine";
+import {
+  allocateInstanceId,
+  apply,
+  legalActions,
+  maxHandSize,
+  moveCard,
+  newCardInstance,
+  seedRng,
+  view,
+  type GameState,
+  type InstanceId,
+} from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { chooseGameAction } from "../src/index.js";
 import { EASY_RUNNER_GRIP_WANTED, evaluate, evaluateSimple } from "../src/eval.js";
@@ -11,9 +22,7 @@ function openTableRunnerTurn(): GameState {
   let state = baselineGame();
   for (let i = 0; i < 50 && decidingSide(state) === "corp"; i++) {
     const prompt = state.pendingPrompt;
-    state = prompt
-      ? apply(state, { type: "resolve-prompt", optionId: prompt.options[0] as string }).state
-      : apply(state, { type: "click-credit" }).state;
+    state = prompt ? apply(state, { type: "resolve-prompt", optionId: prompt.options[0] as string }).state : apply(state, { type: "click-credit" }).state;
   }
   expect(decidingSide(state)).toBe("runner");
   return state;
@@ -164,7 +173,8 @@ describe("Runner policy: an empty grip (issue #61)", () => {
 
   it("Easy values its first few grip cards and no more", () => {
     const state = emptyGrip();
-    const score = (count: number) => evaluateSimple(view({ ...state, runner: { ...state.runner, grip: state.runner.stack.slice(0, count) } }, "runner"), "runner");
+    const score = (count: number) =>
+      evaluateSimple(view({ ...state, runner: { ...state.runner, grip: state.runner.stack.slice(0, count) } }, "runner"), "runner");
     expect(score(1)).toBeGreaterThan(score(0));
     expect(score(EASY_RUNNER_GRIP_WANTED)).toBeGreaterThan(score(EASY_RUNNER_GRIP_WANTED - 1));
     expect(score(EASY_RUNNER_GRIP_WANTED + 1)).toBe(score(EASY_RUNNER_GRIP_WANTED));

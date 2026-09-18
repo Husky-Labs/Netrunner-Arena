@@ -5,16 +5,7 @@ import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerI
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { handPeekTip } from "../lib/controlTips";
 import { breakerStrength } from "../lib/labels";
-import {
-  BOARD_CARD_MAX,
-  BOARD_CARD_MIN,
-  fitCardWidth,
-  overflowsAtMin,
-  rigSize,
-  serverRowSize,
-  type ServerColumnShape,
-  type Size,
-} from "../lib/tableLayout";
+import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, overflowsAtMin, rigSize, serverRowSize, type ServerColumnShape, type Size } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
 import { ServerTile } from "./ServerTile";
@@ -135,7 +126,7 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
     if (ids.length === 0) return null;
     return (
       <div className={`flex ${labelEdge} items-center gap-1`}>
-        <span className="h-3.5 text-[9px] uppercase leading-[14px] tracking-[0.2em] text-[#9aa3b8]/60">{label}</span>
+        <span className="h-3.5 text-[9px] uppercase leading-[14px] tracking-[0.2em] text-fg-muted/60">{label}</span>
         <div className="flex gap-1.5">
           {ids.map((id) => {
             const card = view.cards[id];
@@ -227,10 +218,7 @@ function FittedRow({
 
   const updateMore = useCallback(() => {
     const el = scrollerRef.current;
-    const next =
-      el && overflowing
-        ? { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
-        : { left: false, right: false };
+    const next = el && overflowing ? { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 } : { left: false, right: false };
     setMore((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
   }, [overflowing]);
   // After every render too: cards come and go without a scroll event.
@@ -282,7 +270,7 @@ function ScrollHint({ side, label, onClick }: { side: "left" | "right"; label: s
         aria-label={label}
         title={label}
         onClick={onClick}
-        className="focus-ring pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/85 text-lg leading-none text-[#9aa3b8] shadow-lg hover:border-accent hover:text-accent"
+        className="focus-ring pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/85 text-lg leading-none text-fg-muted shadow-lg hover:border-accent hover:text-accent"
       >
         <span aria-hidden>{side === "left" ? "‹" : "›"}</span>
       </button>
@@ -325,7 +313,7 @@ export function HandPeek({ view, side }: { view: PlayerView; side: Side }) {
               })}
             </div>
           </div>
-          <span className="text-[9px] uppercase tracking-widest text-[#9aa3b8]/80">
+          <span className="text-[9px] uppercase tracking-widest text-fg-muted/80">
             {side === "corp" ? "HQ" : "Grip"} · {ids.length}
           </span>
         </div>

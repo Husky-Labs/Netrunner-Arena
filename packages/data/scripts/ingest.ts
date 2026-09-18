@@ -9,12 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import {
-  RawCardListSchema,
-  RawCycleListSchema,
-  RawPackListSchema,
-  type RawCard,
-} from "../src/schema.js";
+import { RawCardListSchema, RawCycleListSchema, RawPackListSchema, type RawCard } from "../src/schema.js";
 import { asCardCode, type CardDef } from "../src/types.js";
 
 // Pinned commit of https://github.com/Null-Signal-Games/netrunner-cards-json
@@ -141,11 +136,7 @@ function toCardDef(raw: RawCard): CardDef {
   }
 }
 
-function assertNumber(
-  value: number | null | undefined,
-  raw: RawCard,
-  field: string
-): number {
+function assertNumber(value: number | null | undefined, raw: RawCard, field: string): number {
   if (typeof value !== "number") {
     throw new Error(`Card ${raw.code} (${raw.title}) is missing required field '${field}'`);
   }
@@ -186,16 +177,12 @@ const expectedTypeCounts: Record<string, number> = {
 };
 for (const [type, expected] of Object.entries(expectedTypeCounts)) {
   if (typeCounts[type] !== expected) {
-    throw new Error(
-      `Expected ${expected} cards of type '${type}', got ${typeCounts[type] ?? 0}`
-    );
+    throw new Error(`Expected ${expected} cards of type '${type}', got ${typeCounts[type] ?? 0}`);
   }
 }
 const expectedSideCounts = { runner: 35, corp: 42 };
 if (sideCounts["runner"] !== expectedSideCounts.runner || sideCounts["corp"] !== expectedSideCounts.corp) {
-  throw new Error(
-    `Expected ${expectedSideCounts.runner} runner / ${expectedSideCounts.corp} corp cards, got ${JSON.stringify(sideCounts)}`
-  );
+  throw new Error(`Expected ${expectedSideCounts.runner} runner / ${expectedSideCounts.corp} corp cards, got ${JSON.stringify(sideCounts)}`);
 }
 
 const header = `// GENERATED FILE — do not edit by hand.
@@ -220,9 +207,7 @@ function serializeCard(card: (typeof cardsWithBrandedCode)[number]): string {
   return `{\n${entries.join("\n")}\n}`;
 }
 
-const arrayLiteral = `[\n${cards
-  .map((_, i) => serializeCard(cardsWithBrandedCode[i]!))
-  .join(",\n")}\n] satisfies readonly CardDef[];`;
+const arrayLiteral = `[\n${cards.map((_, i) => serializeCard(cardsWithBrandedCode[i]!)).join(",\n")}\n] satisfies readonly CardDef[];`;
 
 const body = `
 export const ALL_CARDS: readonly CardDef[] = ${arrayLiteral}

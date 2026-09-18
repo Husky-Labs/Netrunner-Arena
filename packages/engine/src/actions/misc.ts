@@ -28,10 +28,7 @@ export function canAdvance(state: GameState, cardId: InstanceId): RuleViolation 
   return null;
 }
 
-export function applyAdvance(
-  state: GameState,
-  cardId: InstanceId
-): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
+export function applyAdvance(state: GameState, cardId: InstanceId): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const violation = canAdvance(state, cardId);
   if (violation) return { state, events: [], error: violation };
   let next = payClickCredit(state, "corp", ADVANCE_COST);
@@ -49,10 +46,7 @@ export function canTrashResource(state: GameState, targetId: InstanceId): RuleVi
   return null;
 }
 
-export function applyTrashResource(
-  state: GameState,
-  targetId: InstanceId
-): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
+export function applyTrashResource(state: GameState, targetId: InstanceId): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const violation = canTrashResource(state, targetId);
   if (violation) return { state, events: [], error: violation };
   let next = payClickCredit(state, "corp", TRASH_RESOURCE_COST);

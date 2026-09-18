@@ -101,7 +101,10 @@ describe("action tips", () => {
 describe("run tips", () => {
   it("names the current step of the run", () => {
     expect(runStepTip(tableView())).toBeNull();
-    expect(runStepTip(tableView({ run: { phase: "encounter-ice", approachIndex: 0 } }))).toMatchObject({ learnMore: "encounter", text: expect.stringMatching(/^Encountering ice/) });
+    expect(runStepTip(tableView({ run: { phase: "encounter-ice", approachIndex: 0 } }))).toMatchObject({
+      learnMore: "encounter",
+      text: expect.stringMatching(/^Encountering ice/),
+    });
     expect(runStepTip(tableView({ run: { phase: "success", approachIndex: 0 } }))?.learnMore).toBe("breach");
   });
 
@@ -145,7 +148,9 @@ describe("pile, server and hand tips", () => {
   });
 
   it("spends leftover clicks on credits at End Turn", () => {
-    expect(endTurnTip(2).text).toBe("End your turn: the 2 clicks you have left become 2 credits. Then, holding more cards than your maximum hand size, you discard down to it.");
+    expect(endTurnTip(2).text).toBe(
+      "End your turn: the 2 clicks you have left become 2 credits. Then, holding more cards than your maximum hand size, you discard down to it."
+    );
     expect(endTurnTip(0).text).toMatch(/^End your turn\. Then/);
   });
 });

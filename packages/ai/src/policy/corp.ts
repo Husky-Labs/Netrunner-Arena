@@ -1,10 +1,13 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { chooseAction as genericChooseAction, type ScoreBonus } from "../bot.js";
+import { canEndTheRun } from "../cardFacts.js";
 import { CORP_HQ_CARDS_WANTED, evaluate, WEIGHTS } from "../eval.js";
 import type { Difficulty } from "../types.js";
 import { rezOnApproach, runnerReplyLoss, type ReplyCache } from "./corpSearch.js";
 import { mulliganAction } from "./mulligan.js";
 import {
+  isEffectPrompt,
+  type EffectOption,
   activeUniqueCopy,
   apply,
   getCardScript,
@@ -12,7 +15,6 @@ import {
   legalActions,
   view,
   type Action,
-  type Effect,
   type GameState,
   type InstallDestination,
   type InstanceId,
@@ -64,20 +66,19 @@ function isUnprotectedAgendaInstall(state: GameState, action: Action): boolean {
   return !canFastAdvance;
 }
 
-type EffectOption = { id: string; effect?: Effect };
-
 /** The prompt a Corp install raises to trash cards already in the server first (CR §8.5.6); its "Done" finishes the install. */
 function isInstallTrashPrompt(corpView: PlayerView): boolean {
   const prompt = corpView.pendingPrompt;
-  if (prompt?.player !== "corp" || !prompt.kind.startsWith("choose-card")) return false;
-  return (prompt.options as EffectOption[]).some((o) => o.id === "done" && o.effect?.kind === "finishCorpInstall");
+  if (prompt?.player !== "corp" || !isEffectPrompt(prompt) || !prompt.kind.startsWith("choose-card")) return false;
+  return prompt.options.some((o) => o.id === "done" && o.effect.kind === "finishCorpInstall");
 }
 
 /** The card an action installs and where: the install action, or a destination picked in an effect's install prompt (Ansel 1.0). */
 function installOf(corpView: PlayerView, action: Action): { cardId: InstanceId; destination: InstallDestination } | null {
   if (action.type === "click-install") return action.destination ? { cardId: action.cardId, destination: action.destination } : null;
   if (action.type !== "resolve-prompt") return null;
-  const option = (corpView.pendingPrompt?.options as EffectOption[] | undefined)?.find((o) => o.id === action.optionId);
+  const prompt = corpView.pendingPrompt;
+  const option = prompt && isEffectPrompt(prompt) ? prompt.options.find((o) => o.id === action.optionId) : undefined;
   const effect = option?.effect;
   if (effect?.kind !== "applyCardAction" || effect.action.kind !== "installTo") return null;
   return { cardId: effect.cardId, destination: effect.action.destination };
@@ -121,7 +122,7 @@ function discardsAgenda(corpView: PlayerView, action: Action): boolean {
 
 /** The unrezzed installed ice a prompt option rezzes ignoring all costs (Send a Message), or null. */
 function freeIceRezOf(corpView: PlayerView, option: EffectOption): { cardId: InstanceId; serverId: ServerId } | null {
-  const first = option.effect?.kind === "sequence" ? option.effect.effects[0] : option.effect;
+  const first = option.effect.kind === "sequence" ? option.effect.effects[0] : option.effect;
   if (first?.kind !== "applyCardAction" || first.action.kind !== "rezIgnoringCost") return null;
   const card = corpView.cards[first.cardId];
   if (!card?.code || card.rezzed || card.zone.kind !== "server-ice") return null;
@@ -131,7 +132,7 @@ function freeIceRezOf(corpView: PlayerView, option: EffectOption): { cardId: Ins
 /** What ice is worth rezzing for free: the rez cost it saves plus its subroutines (1 for one that can end the run, else 0.5), times what its server protects (a remote with an agenda or asset 3, HQ or R&D 2, anything else 1). */
 function freeRezValue(corpView: PlayerView, cardId: InstanceId, serverId: ServerId): number {
   const code = corpView.cards[cardId]!.code as CardCode;
-  const subroutines = (getCardScript(code)?.subroutines ?? []).reduce((sum, sub) => sum + (/"kind":"end(The)?Run/.test(JSON.stringify(sub.effect)) ? 1 : 0.5), 0);
+  const subroutines = (getCardScript(code)?.subroutines ?? []).reduce((sum, sub) => sum + (canEndTheRun(sub.effect) ? 1 : 0.5), 0);
   const server = corpView.corp.servers[serverId];
   const protects = server?.kind === "remote" && server.root.some((id) => isAgendaOrAsset(corpView, id)) ? 3 : serverId === "hq" || serverId === "rd" ? 2 : 1;
   const def = getCard(code);
@@ -146,11 +147,11 @@ function freeRezValue(corpView: PlayerView, cardId: InstanceId, serverId: Server
  */
 function freeIceRez(corpView: PlayerView, actions: readonly Action[]): Action | null {
   const prompt = corpView.pendingPrompt;
-  if (prompt?.player !== "corp") return null;
+  if (prompt?.player !== "corp" || !isEffectPrompt(prompt)) return null;
   let best: { action: Action; value: number } | null = null;
   for (const action of actions) {
     if (action.type !== "resolve-prompt") continue;
-    const option = (prompt.options as EffectOption[]).find((o) => o.id === action.optionId);
+    const option = prompt.options.find((o) => o.id === action.optionId);
     const ice = option ? freeIceRezOf(corpView, option) : null;
     if (!ice) continue;
     const value = freeRezValue(corpView, ice.cardId, ice.serverId);

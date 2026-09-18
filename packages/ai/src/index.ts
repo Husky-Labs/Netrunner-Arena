@@ -18,7 +18,5 @@ export function chooseGameAction(
   difficulty: Difficulty,
   botRng: RngState
 ): { action: Action; botRng: RngState } {
-  return side === "corp"
-    ? chooseCorpAction(state, actions, difficulty, botRng)
-    : chooseRunnerAction(state, actions, difficulty, botRng);
+  return side === "corp" ? chooseCorpAction(state, actions, difficulty, botRng) : chooseRunnerAction(state, actions, difficulty, botRng);
 }

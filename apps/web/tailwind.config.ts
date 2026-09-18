@@ -12,6 +12,43 @@ const config: Config = {
         line: "#2a3240",
         accent: "#e0a72e",
         success: "#22c55e",
+        /** Text on the dark table, brightest first. */
+        fg: { DEFAULT: "#e7e9ee", soft: "#c3c9d6", muted: "#9aa3b8", faint: "#7a8296", dim: "#6b7385" },
+      },
+      /**
+       * Everything layered over the table, bottom to top. Use one of these for a
+       * new page-level layer and put it in its place here; numbers inside a
+       * card or panel (its own stacking context) stay plain.
+       */
+      zIndex: {
+        "hand-peek": "5",
+        "card-menu": "20",
+        "target-reticle": "21",
+        "run-backdrop": "22",
+        "run-scene": "24",
+        "top-band": "25",
+        "bottom-band": "30",
+        "access-panel": "30",
+        "ai-reveal": "35",
+        "turn-banner": "36",
+        "run-result-aside": "38",
+        toasts: "40",
+        "turn-recap": "40",
+        "card-picker": "40",
+        "hover-zoom": "45",
+        "score-moment": "55",
+        controls: "60",
+        tip: "60",
+        prompt: "65",
+        "run-result": "70",
+        "menu-backdrop": "70",
+        menu: "71",
+        "drawer-backdrop": "72",
+        drawer: "73",
+        "pile-viewer": "75",
+        "pile-viewer-zoom": "76",
+        dialog: "80",
+        "game-over": "90",
       },
     },
   },

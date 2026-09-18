@@ -37,7 +37,11 @@ function renderLine(line: string, lineKey: string): React.ReactNode[] {
       );
     } else {
       parts.push(
-        <span key={`${lineKey}-${i++}`} className="mx-0.5 inline-block rounded border border-line px-1 text-[0.85em] font-semibold text-accent" aria-label={token}>
+        <span
+          key={`${lineKey}-${i++}`}
+          className="mx-0.5 inline-block rounded border border-line px-1 text-[0.85em] font-semibold text-accent"
+          aria-label={token}
+        >
           {TOKEN_GLYPHS[token]}
         </span>
       );

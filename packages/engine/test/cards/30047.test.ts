@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import type { GameState } from "../../src/state/game.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
+import { promptOptionIds } from "../helpers/testGame.js";
 
 /** Encountering a rezzed Karunā with a padded grip. */
 function encounterKaruna(gripSize = 6): GameState {
@@ -21,7 +22,7 @@ describe("30047 Karunā", () => {
     expect(gripBefore - result.state.runner.grip.length).toBe(2);
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice-subroutine");
     expect(result.state.pendingPrompt?.player).toBe("runner");
-    expect((result.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual(["jack-out", "stay"]);
+    expect(promptOptionIds(result.state)).toEqual(["jack-out", "stay"]);
   });
 
   it("deals 4 total net damage if the Runner stays in", () => {

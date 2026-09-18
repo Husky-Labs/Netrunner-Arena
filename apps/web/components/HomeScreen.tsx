@@ -12,34 +12,20 @@ import { useGameStore } from "../lib/store";
 import { CardText } from "./CardText";
 
 /** One side's identity: a dropdown of every identity for that side, with the chosen one's ability and the deck it plays underneath. */
-function IdentityPicker({
-  side,
-  value,
-  options,
-  onChange,
-}: {
-  side: Side;
-  value: CardCode;
-  options: readonly CardCode[];
-  onChange: (code: CardCode) => void;
-}) {
+function IdentityPicker({ side, value, options, onChange }: { side: Side; value: CardCode; options: readonly CardCode[]; onChange: (code: CardCode) => void }) {
   const def = getCard(value);
   return (
     <label className="flex flex-1 flex-col gap-1">
-      <span className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">{side === "corp" ? "Corp identity" : "Runner identity"}</span>
-      <select
-        className="focus-ring rounded border border-line bg-panel px-3 py-2 text-sm"
-        value={value}
-        onChange={(e) => onChange(e.target.value as CardCode)}
-      >
+      <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{side === "corp" ? "Corp identity" : "Runner identity"}</span>
+      <select className="focus-ring rounded border border-line bg-panel px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value as CardCode)}>
         {options.map((code) => (
           <option key={code} value={code}>
             {getCard(code).title}
           </option>
         ))}
       </select>
-      <CardText text={def.text?.trim() ? def.text : "No ability."} className="text-[11px] leading-snug text-[#9aa3b8]" />
-      <span className="text-[11px] text-[#9aa3b8]">Deck: {deckForIdentity(value).name}</span>
+      <CardText text={def.text?.trim() ? def.text : "No ability."} className="text-[11px] leading-snug text-fg-muted" />
+      <span className="text-[11px] text-fg-muted">Deck: {deckForIdentity(value).name}</span>
     </label>
   );
 }
@@ -79,14 +65,14 @@ export function HomeScreen() {
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-8">
       <div>
         <h1 className="text-2xl font-bold text-accent">Netrunner vs. AI</h1>
-        <p className="mt-1 text-sm text-[#9aa3b8]">
-          Single-player Android: Netrunner (System Gateway) against a local, deterministic heuristic bot. No server, no
-          account — everything runs in your browser.
+        <p className="mt-1 text-sm text-fg-muted">
+          Single-player Android: Netrunner (System Gateway) against a local, deterministic heuristic bot. No server, no account — everything runs in your
+          browser.
         </p>
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">Play as</legend>
+        <legend className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Play as</legend>
         <div className="flex gap-2">
           {(["corp", "runner"] as const).map((s) => (
             <button
@@ -103,7 +89,7 @@ export function HomeScreen() {
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">Opponent difficulty</legend>
+        <legend className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Opponent difficulty</legend>
         <div className="flex gap-2">
           {(["easy", "normal", "hard"] as const).map((d) => (
             <button
@@ -121,16 +107,11 @@ export function HomeScreen() {
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <IdentityPicker side="corp" value={identities.corp} options={CORP_IDENTITIES} onChange={(corp) => setIdentities((i) => ({ ...i, corp }))} />
-        <IdentityPicker
-          side="runner"
-          value={identities.runner}
-          options={RUNNER_IDENTITIES}
-          onChange={(runner) => setIdentities((i) => ({ ...i, runner }))}
-        />
+        <IdentityPicker side="runner" value={identities.runner} options={RUNNER_IDENTITIES} onChange={(runner) => setIdentities((i) => ({ ...i, runner }))} />
       </div>
 
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">Seed (optional)</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-fg-muted">Seed (optional)</span>
         <input
           type="text"
           inputMode="numeric"
@@ -157,10 +138,9 @@ export function HomeScreen() {
         New game
       </button>
 
-      <footer className="mt-4 text-[11px] leading-relaxed text-[#6b7284]">
-        Unofficial fan project. Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast. Netrunner is
-        currently developed by Null Signal Games. This project is not associated with, produced by, or endorsed by
-        either. System Gateway is a free print-and-play product —{" "}
+      <footer className="mt-4 text-[11px] leading-relaxed text-fg-dim">
+        Unofficial fan project. Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast. Netrunner is currently developed by Null Signal Games. This
+        project is not associated with, produced by, or endorsed by either. System Gateway is a free print-and-play product —{" "}
         <a href="https://nullsignal.games" className="underline hover:text-accent" target="_blank" rel="noreferrer">
           consider supporting Null Signal Games
         </a>

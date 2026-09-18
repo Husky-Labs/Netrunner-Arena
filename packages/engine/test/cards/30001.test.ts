@@ -10,7 +10,7 @@ function withRene() {
   return { ...setup, runner: { ...setup.runner, identityCode: asCardCode("30001") } };
 }
 
-describe("30001 René \"Loup\" Arcemont: Party Animal", () => {
+describe('30001 René "Loup" Arcemont: Party Animal', () => {
   it("the first trash-on-access each turn gains 1 credit and draws 1 card", () => {
     let state = fastForwardToRunnerTurn(newGame(withRene()));
     state = { ...state, runner: { ...state.runner, credits: 10 } };
@@ -40,7 +40,7 @@ describe("30001 René \"Loup\" Arcemont: Party Animal", () => {
     expect(result.error).toBeUndefined();
     expect(result.state.runner.heap).toContain(fermenter.cardId);
     expect(result.state.runner.grip.length).toBe(gripBefore);
-    expect(result.state.cards[result.state.runner.identity]!.flags["usedTrigger:trashed"]).toBeUndefined();
+    expect(result.state.cards[result.state.runner.identity]!.flags.usedTriggers).toBeUndefined();
   });
 
   it("does not trigger a second time in the same turn (once per turn)", () => {
@@ -73,7 +73,7 @@ describe("30001 René \"Loup\" Arcemont: Party Animal", () => {
     state = apply(state, { type: "run", serverId: "rd" }).state;
     state = apply(state, { type: "continue-movement" }).state;
     state = apply(state, { type: "resolve-prompt", optionId: "trash" }).state;
-    expect(state.cards[state.runner.identity]!.flags["usedTrigger:trashed"]).toBe(true);
+    expect(state.cards[state.runner.identity]!.flags.usedTriggers).toEqual([0]);
 
     // Burn remaining clicks to end the Runner's turn, then the Corp's, back to the Runner.
     for (let i = 0; i < 50 && !(state.turn.activePlayer === "corp" && !state.pendingPrompt); i++) {
@@ -92,6 +92,6 @@ describe("30001 René \"Loup\" Arcemont: Party Animal", () => {
     }
 
     expect(state.turn.activePlayer).toBe("runner");
-    expect(state.cards[state.runner.identity]!.flags["usedTrigger:trashed"]).toBeUndefined();
+    expect(state.cards[state.runner.identity]!.flags.usedTriggers).toBeUndefined();
   });
 });

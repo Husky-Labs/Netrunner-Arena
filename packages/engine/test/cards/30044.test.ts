@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import type { GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
-import { installAndPrepareToScore, testSetup } from "../helpers/testGame.js";
+import { installAndPrepareToScore, promptOptionIds, testSetup } from "../helpers/testGame.js";
 
 /** A fresh game with the top 3 cards of R&D moved into Archives, faceup. */
 function withThreeInArchives(): GameState {
@@ -20,8 +20,6 @@ function withThreeInArchives(): GameState {
   };
 }
 
-const optionIds = (s: GameState) => (s.pendingPrompt!.options as { id: string }[]).map((o) => o.id);
-
 describe("30044 Longevity Serum", () => {
   it("trashes the HQ cards the Corp chooses, then shuffles up to 3 chosen Archives cards into R&D", () => {
     const state = withThreeInArchives();
@@ -31,14 +29,14 @@ describe("30044 Longevity Serum", () => {
 
     let s = apply(prepared, { type: "score", cardId }).state;
     expect(s.pendingPrompt?.text).toBe("Longevity Serum: trash any number of cards from HQ");
-    const trashed = optionIds(s)[0]! as InstanceId;
+    const trashed = promptOptionIds(s)[0]! as InstanceId;
     s = apply(s, { type: "resolve-prompt", optionId: trashed }).state;
     expect(s.corp.archivesFaceDown).toContain(trashed);
     s = apply(s, { type: "resolve-prompt", optionId: "done" }).state;
 
     expect(s.pendingPrompt?.text).toBe("Longevity Serum: shuffle up to 3 cards from Archives into R&D");
-    expect(optionIds(s)).toContain(trashed); // just-trashed cards can go back too
-    for (let i = 0; i < 3; i++) s = apply(s, { type: "resolve-prompt", optionId: optionIds(s)[0]! }).state;
+    expect(promptOptionIds(s)).toContain(trashed); // just-trashed cards can go back too
+    for (let i = 0; i < 3; i++) s = apply(s, { type: "resolve-prompt", optionId: promptOptionIds(s)[0]! }).state;
 
     expect(s.pendingPrompt).toBeNull();
     expect(s.corp.hq.length).toBe(hqBefore - 1);

@@ -1,6 +1,16 @@
 import type { CardCode } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
-import { chamferPath, pathLength, pointAlong, SCORE_MOMENT_MS, SCORE_TIMELINE, SCRAMBLE_GLYPHS, scoreMomentText, scrambleText, tracePaths } from "./scoreMoment";
+import {
+  chamferPath,
+  pathLength,
+  pointAlong,
+  SCORE_MOMENT_MS,
+  SCORE_TIMELINE,
+  SCRAMBLE_GLYPHS,
+  scoreMomentText,
+  scrambleText,
+  tracePaths,
+} from "./scoreMoment";
 
 describe("scrambleText", () => {
   const glyph = () => 0; // always the first glyph
@@ -36,7 +46,13 @@ describe("trace paths", () => {
   });
 
   it("finds the point a distance along, clamped to the ends", () => {
-    const path = chamferPath([{ x: 0, y: 0 }, { x: 0, y: 50 }], 18);
+    const path = chamferPath(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 50 },
+      ],
+      18
+    );
     expect(pointAlong(path, 20)).toEqual({ x: 0, y: 20 });
     expect(pointAlong(path, 500)).toEqual({ x: 0, y: 50 });
     expect(pointAlong(path, -5)).toEqual({ x: 0, y: 0 });

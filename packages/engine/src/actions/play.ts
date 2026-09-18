@@ -1,6 +1,7 @@
 import { getCard } from "@netrunner/data";
 import { getCardScript } from "../cards/registry.js";
-import { cardPool, describeCardPool, evaluateCondition, resolveEffect } from "../effects/resolve.js";
+import { cardPool, describeCardPool } from "../effects/cardPool.js";
+import { evaluateCondition, resolveEffect } from "../effects/resolve.js";
 import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { moveCard } from "../state/zones.js";
@@ -45,10 +46,7 @@ export function canPlay(state: GameState, cardId: InstanceId): RuleViolation | n
  * trashes it (CR §8.6.1 — resolve, then trash, in that order). A card with
  * no script (or no `onPlay`) just goes through the cost-pay-and-trash shell.
  */
-export function applyPlay(
-  state: GameState,
-  cardId: InstanceId
-): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
+export function applyPlay(state: GameState, cardId: InstanceId): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const violation = canPlay(state, cardId);
   if (violation) return { state, events: [], error: violation };
   const card = state.cards[cardId]!;

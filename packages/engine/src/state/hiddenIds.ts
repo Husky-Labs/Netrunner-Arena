@@ -73,11 +73,7 @@ export function replaceIds<T>(value: T, renames: ReadonlyMap<string, string>): T
  * card moves to the end of `cards`, since its old place in that order would
  * say which id it had.
  */
-export function rekeyFacedownInstalls(
-  before: GameState,
-  after: GameState,
-  events: GameEvent[]
-): { state: GameState; events: GameEvent[] } {
+export function rekeyFacedownInstalls(before: GameState, after: GameState, events: GameEvent[]): { state: GameState; events: GameEvent[] } {
   if (after.corp.servers === before.corp.servers) return { state: after, events };
   const renames = new Map<string, string>();
   let seq = after.nextInstanceSeq;

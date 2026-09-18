@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { AI_SPEEDS, type AiSpeed } from "../lib/aiPacing";
 
 const roundButton =
-  "focus-ring flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/70 text-base text-[#9aa3b8] backdrop-blur-sm hover:border-accent hover:text-accent";
+  "focus-ring flex h-8 w-8 items-center justify-center rounded-full border border-line bg-ink/70 text-base text-fg-muted backdrop-blur-sm hover:border-accent hover:text-accent";
 
 /**
  * The only chrome on the table: small round buttons in the top-right corner.
@@ -84,7 +84,7 @@ export function TableMenu({
   const item = (label: string, onSelect: () => void) => (
     <button
       type="button"
-      className="focus-ring w-full rounded px-3 py-1.5 text-left text-xs text-[#e7e9ee] hover:bg-ink"
+      className="focus-ring w-full rounded px-3 py-1.5 text-left text-xs text-fg hover:bg-ink"
       onClick={() => {
         setOpen(false);
         onSelect();
@@ -99,7 +99,7 @@ export function TableMenu({
     <button
       type="button"
       aria-pressed={on}
-      className="focus-ring flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-xs text-[#e7e9ee] hover:bg-ink"
+      className="focus-ring flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left text-xs text-fg hover:bg-ink"
       onClick={onToggle}
     >
       <span className="flex items-center gap-2">
@@ -112,7 +112,7 @@ export function TableMenu({
         {label}
       </span>
       {shortcut && (
-        <kbd aria-hidden className="rounded border border-line px-1 font-sans text-[10px] text-[#9aa3b8]">
+        <kbd aria-hidden className="rounded border border-line px-1 font-sans text-[10px] text-fg-muted">
           {shortcut}
         </kbd>
       )}
@@ -145,20 +145,22 @@ export function TableMenu({
         </button>
         {open && (
           <>
-            <div className="fixed inset-0 z-[70]" aria-hidden onClick={() => setOpen(false)} />
-            <div className="absolute right-0 top-10 z-[71] flex w-60 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
-              <span className="px-3 py-1.5 text-[11px] text-[#9aa3b8]">{caption}</span>
+            <div className="fixed inset-0 z-menu-backdrop" aria-hidden onClick={() => setOpen(false)} />
+            <div className="absolute right-0 top-10 z-menu flex w-60 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
+              <span className="px-3 py-1.5 text-[11px] text-fg-muted">{caption}</span>
               {switchItem("Show card key", showCardKey, onToggleCardKey, "K")}
               {switchItem("Show turn recap", showTurnRecap, onToggleTurnRecap)}
-              <div role="group" aria-label="AI speed" className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-[#e7e9ee]">
-                <span aria-hidden className="whitespace-nowrap">AI speed</span>
+              <div role="group" aria-label="AI speed" className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-fg">
+                <span aria-hidden className="whitespace-nowrap">
+                  AI speed
+                </span>
                 <span className="flex overflow-hidden rounded border border-line">
                   {AI_SPEEDS.map((speed) => (
                     <button
                       key={speed}
                       type="button"
                       aria-pressed={aiSpeed === speed}
-                      className={`focus-ring px-2 py-0.5 text-[11px] capitalize ${aiSpeed === speed ? "bg-accent font-semibold text-ink" : "text-[#9aa3b8] hover:bg-ink"}`}
+                      className={`focus-ring px-2 py-0.5 text-[11px] capitalize ${aiSpeed === speed ? "bg-accent font-semibold text-ink" : "text-fg-muted hover:bg-ink"}`}
                       onClick={() => onAiSpeed(speed)}
                     >
                       {speed}
@@ -228,7 +230,7 @@ function RewindConfirm({ onCancel, onConfirm }: { onCancel: () => void; onConfir
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -242,10 +244,10 @@ function RewindConfirm({ onCancel, onConfirm }: { onCancel: () => void; onConfir
         onKeyDown={keepTabInside}
         className="flex max-w-sm flex-col gap-3 rounded-lg border border-accent bg-panel p-4 text-sm"
       >
-        <h2 id={titleId} className="font-semibold text-[#e7e9ee]">
+        <h2 id={titleId} className="font-semibold text-fg">
           Rewind to the start of your turn?
         </h2>
-        <div id={textId} className="flex flex-col gap-2 text-[#c3c9d6]">
+        <div id={textId} className="flex flex-col gap-2 text-fg-soft">
           <p>Everything since your turn began is undone, and play picks up from there.</p>
           <p>Cards you&apos;ve seen since then (accessed, drawn or revealed) stay known to you.</p>
         </div>

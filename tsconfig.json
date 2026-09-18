@@ -1,8 +1,4 @@
 {
   "files": [],
-  "references": [
-    { "path": "packages/data" },
-    { "path": "packages/engine" },
-    { "path": "packages/ai" }
-  ]
+  "references": [{ "path": "packages/data" }, { "path": "packages/engine" }, { "path": "packages/ai" }]
 }

@@ -37,7 +37,7 @@ describe("30061 Clearinghouse", () => {
     const { state } = installAndAdvance(2);
     const s = toNextCorpTurn(state);
     expect(s.pendingPrompt?.kind).toBe("effect-choice");
-    const options = s.pendingPrompt!.options as { id: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["keep", "trash-for-damage"]);
   });
 
@@ -45,7 +45,7 @@ describe("30061 Clearinghouse", () => {
     const { state } = installAndAdvance(2);
     const s = toNextCorpTurn(state);
     expect(s.pendingPrompt?.text).toBe("Clearinghouse: trash it to do 2 meat damage?");
-    const options = s.pendingPrompt!.options as { id: string; label: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string; label: string }[];
     expect(options.find((o) => o.id === "trash-for-damage")?.label).toBe("Trash to do 2 meat damage");
   });
 

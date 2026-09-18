@@ -36,11 +36,9 @@ export function DeckBack({
 }) {
   const action = count > 0 ? offered : null;
   const className = `relative flex aspect-[300/419] w-[var(--card-w,7rem)] flex-shrink-0 items-center justify-center rounded-md border ${
-    count === 0
-      ? "border-dashed border-line bg-transparent"
-      : "bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)]"
+    count === 0 ? "border-dashed border-line bg-transparent" : "bg-[repeating-linear-gradient(45deg,#1a2030,#1a2030_6px,#141924_6px,#141924_12px)]"
   } ${action ? "cursor-pointer border-runner-blue/70 shadow-[0_0_8px_rgba(0,209,255,0.4)] hover:border-accent" : count === 0 ? "" : "border-line"}`;
-  const content = <span className="text-sm font-bold text-[#e7e9ee] [text-shadow:0_1px_3px_#000]">{count}</span>;
+  const content = <span className="text-sm font-bold text-fg [text-shadow:0_1px_3px_#000]">{count}</span>;
 
   return (
     <WithTip tip={tip} placement={tipPlacement}>
@@ -69,7 +67,7 @@ function Pile({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-0.5">
       {children}
-      <span className="text-[9px] uppercase leading-none tracking-widest text-[#9aa3b8]/70">{label}</span>
+      <span className="text-[9px] uppercase leading-none tracking-widest text-fg-muted/70">{label}</span>
     </div>
   );
 }
@@ -85,10 +83,7 @@ export function RunnerPiles({ view, drawAction, compact = false }: { view: Playe
   const stackCount = view.runner.stack.length;
 
   return (
-    <div
-      className="flex items-end gap-2"
-      style={{ "--card-w": compact ? "calc(var(--pile-w, 56px) * 0.7)" : "var(--pile-w, 56px)" } as CSSProperties}
-    >
+    <div className="flex items-end gap-2" style={{ "--card-w": compact ? "calc(var(--pile-w, 56px) * 0.7)" : "var(--pile-w, 56px)" } as CSSProperties}>
       <Pile label={`Heap ${view.runner.heap.length}`}>
         <DiscardPileButton view={view} pile="heap" />
       </Pile>
@@ -138,7 +133,7 @@ export function DiscardPileButton({ view, pile }: { view: PlayerView; pile: Disc
         <div {...anchor} data-pile={pile} tabIndex={canOpen ? undefined : 0} className={`relative ${canOpen ? "" : "focus-ring rounded-md"}`}>
           {face}
           {pile === "archives" && top && (
-            <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-[#e7e9ee]">{size}</span>
+            <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-ink/85 px-1 text-[10px] font-bold text-fg">{size}</span>
           )}
         </div>
       )}

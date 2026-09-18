@@ -15,7 +15,7 @@ describe("30041 Sprint", () => {
     const chosen: InstanceId[] = [];
     for (let i = 0; i < 2; i++) {
       expect(s.pendingPrompt?.kind).toBe("choose-card");
-      const ids = (s.pendingPrompt!.options as { id: string }[]).map((o) => o.id as InstanceId);
+      const ids = (s.pendingPrompt!.options as readonly { id: string }[]).map((o) => o.id as InstanceId);
       expect(ids).not.toContain(cardId); // Sprint itself is never an option
       expect(ids).not.toContain("done"); // exactly 2, no stopping early
       chosen.push(ids[0]!);

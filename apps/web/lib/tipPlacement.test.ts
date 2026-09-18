@@ -35,7 +35,20 @@ describe("placeTip", () => {
   // What `useTip` passes: `DOMRect`s, whose fields are getters that spreading doesn't copy.
   it("reads measured rects, not just plain objects", () => {
     const rect = (r: { left: number; top: number; width: number; height: number }) =>
-      Object.create({ get left() { return r.left; }, get top() { return r.top; }, get width() { return r.width; }, get height() { return r.height; } });
+      Object.create({
+        get left() {
+          return r.left;
+        },
+        get top() {
+          return r.top;
+        },
+        get width() {
+          return r.width;
+        },
+        get height() {
+          return r.height;
+        },
+      });
     const zoom = { left: 150, top: 60, width: 440, height: 500 };
     expect(placeTip(rect(anchor), rect({ left: 0, top: 0, ...tip }), viewport, "left", rect(zoom))).toEqual({ left: 680 + TIP_GAP_PX, top: 130 });
   });

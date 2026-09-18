@@ -1,4 +1,5 @@
 import type { CardCode } from "@netrunner/data";
+import type { GameEventKind } from "../actions/events.js";
 import type { Condition, Effect } from "../effects/types.js";
 import type { Side } from "../state/side.js";
 
@@ -81,7 +82,7 @@ export interface ActivatedAbility {
  * time each turn").
  */
 export interface TriggeredAbility {
-  window: string;
+  window: GameEventKind;
   effect: Effect;
   side?: Side;
   once?: "turn";
@@ -150,4 +151,13 @@ export interface CardScript {
    * alongside every other "once per turn" flag (phases/turn.ts).
    */
   providesInstallDiscount?: { cardTypes?: readonly ("program" | "hardware" | "resource")[]; amount: number };
+  /** Runner cards: the first time each turn the Runner breaches `server`, access `amount` more cards (Docklands Pass). */
+  accessBonus?: { server: "hq" | "rd"; amount: number };
+  /**
+   * Runner cards: "Access, once per turn → trash `gripCost` cards from your
+   * grip: trash the card you are accessing" (Carnivore). Offered beside the
+   * basic trash ability when accessing a card; the Runner picks the grip
+   * cards (a "grip-trash-cost" prompt).
+   */
+  trashWhileAccessing?: { gripCost: number };
 }

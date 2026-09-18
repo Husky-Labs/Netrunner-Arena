@@ -3,6 +3,7 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import type { Action, InstanceId, PlayerView, RedactedCard, ServerId } from "@netrunner/engine";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { hoverCard, unhoverCard } from "../lib/cardHover";
 import { actionTip } from "../lib/controlTips";
 import { describeAction, serverLabel } from "../lib/labels";
 import { approachOrder, cameraPosition, GATE_MOVE_MS, gateCardWidth, gatePose, gateTransform } from "../lib/runCamera";
@@ -90,8 +91,8 @@ function RezButton({ view, action }: { view: PlayerView; action: RezAction }) {
           type="button"
           className="focus-ring whitespace-nowrap rounded-full border-2 border-corp-red bg-ink/90 px-4 py-1.5 text-sm font-bold uppercase tracking-wider text-corp-red shadow-[0_0_22px_rgba(255,59,56,0.35)] hover:bg-corp-red/15"
           onClick={() => store().requestAction(action)}
-          onMouseEnter={() => store().setHoveredCard(action.cardId)}
-          onMouseLeave={() => store().setHoveredCard(null)}
+          onMouseEnter={() => hoverCard(action.cardId)}
+          onMouseLeave={() => unhoverCard(action.cardId)}
         >
           {describeAction(view, action)}
         </button>
@@ -156,7 +157,8 @@ export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; 
   // The gate being faced stands a little left of center, leaving room for the ice ahead to show up and to its right.
   const gateStyle = (index: number): CSSProperties => {
     const pose = gatePose(index - position);
-    if (entry === "below") return { left: `calc(${GATE_X * 100}% - ${width / 2}px)`, top: room.height * 0.56 - height / 2, transform: RISE_FROM, opacity: 0, transition: "none" };
+    if (entry === "below")
+      return { left: `calc(${GATE_X * 100}% - ${width / 2}px)`, top: room.height * 0.56 - height / 2, transform: RISE_FROM, opacity: 0, transition: "none" };
     return {
       left: `calc(${GATE_X * 100}% - ${width / 2}px)`,
       top: room.height * 0.56 - height / 2,
@@ -202,7 +204,7 @@ export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; 
                   <RezButton view={view} action={rez} />
                 </div>
               ) : (
-                <span className="absolute inset-x-0 top-full mt-2 whitespace-nowrap text-center text-xs text-[#9aa3b8]" aria-hidden>
+                <span className="absolute inset-x-0 top-full mt-2 whitespace-nowrap text-center text-xs text-fg-muted" aria-hidden>
                   {title}
                 </span>
               )}
@@ -216,7 +218,7 @@ export function RunTunnel({ view, actions, reserveBottom }: { view: PlayerView; 
             }`}
           >
             <span className="text-lg font-semibold text-accent">{serverLabel(serverId)}</span>
-            <span className="text-xs text-[#9aa3b8]">{serverDetail(view, serverId)}</span>
+            <span className="text-xs text-fg-muted">{serverDetail(view, serverId)}</span>
             {faced(order.length) && rootRezzes.length > 0 && (
               <div className="mt-2 flex flex-col items-center gap-2">
                 {rootRezzes.map((action) => (

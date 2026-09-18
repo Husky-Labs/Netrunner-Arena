@@ -20,9 +20,7 @@ describe("property tests over newGame() (spec §12.4)", () => {
   it("every InstanceId lives in exactly one zone array", () => {
     fc.assert(
       fc.property(arbitrarySetup, ({ seed, deckSize, mulliganCorp, mulliganRunner }) => {
-        const state = newGame(
-          testSetup({ seed, mulligan: { corp: mulliganCorp, runner: mulliganRunner } }, deckSize)
-        );
+        const state = newGame(testSetup({ seed, mulligan: { corp: mulliganCorp, runner: mulliganRunner } }, deckSize));
         expect(findZoneInvariantViolations(state)).toEqual([]);
       })
     );
@@ -52,9 +50,7 @@ describe("property tests over newGame() (spec §12.4)", () => {
   it("serialize -> deserialize -> serialize is stable for any starting state", () => {
     fc.assert(
       fc.property(arbitrarySetup, ({ seed, deckSize, mulliganCorp, mulliganRunner }) => {
-        const state = newGame(
-          testSetup({ seed, mulligan: { corp: mulliganCorp, runner: mulliganRunner } }, deckSize)
-        );
+        const state = newGame(testSetup({ seed, mulligan: { corp: mulliganCorp, runner: mulliganRunner } }, deckSize));
         const once = serialize(state);
         const twice = serialize(deserialize(once));
         expect(twice).toBe(once);

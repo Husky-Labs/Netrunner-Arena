@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
+import { promptOptionIds } from "../helpers/testGame.js";
 
 function encounterBallista() {
   const { state, iceIds, remoteId } = buildIceScenario(["30062"], "30008");
@@ -17,7 +18,7 @@ describe("30062 Ballista", () => {
     expect(s.state.pendingPrompt?.kind).toBe("effect-choice-subroutine");
     expect(s.state.pendingPrompt?.player).toBe("corp");
     expect(s.state.run?.phase).toBe("encounter-ice"); // still mid-encounter until the Corp answers
-    const options = s.state.pendingPrompt!.options as { id: string }[];
+    const options = s.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["end-run", "trash-program"]);
   });
 
@@ -28,7 +29,7 @@ describe("30062 Ballista", () => {
     const chose = apply(afterContinue, { type: "resolve-prompt", optionId: "trash-program" });
     expect(chose.error).toBeUndefined();
     expect(chose.state.pendingPrompt?.kind).toBe("choose-card-subroutine");
-    expect((chose.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([programId]);
+    expect(promptOptionIds(chose.state)).toEqual([programId]);
 
     const resolved = apply(chose.state, { type: "resolve-prompt", optionId: programId });
     expect(resolved.error).toBeUndefined();

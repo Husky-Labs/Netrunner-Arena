@@ -116,11 +116,15 @@ describe("clicks tip", () => {
 
   it("off turn, says how many each side gets", () => {
     expect(clicksTip(tableView({ viewer: "runner", active: "corp" }), "runner")).toMatch(/^You get 4 clicks at the start of your turn\./);
-    expect(clicksTip(tableView({ viewer: "runner", active: "runner" }), "corp")).toMatch(/^The Corp gets 3 clicks at the start of their turn\. .*advancing a card each cost one\.$/);
+    expect(clicksTip(tableView({ viewer: "runner", active: "runner" }), "corp")).toMatch(
+      /^The Corp gets 3 clicks at the start of their turn\. .*advancing a card each cost one\.$/
+    );
   });
 
   it("doesn't offer End Turn on the opponent's readout", () => {
-    expect(clicksTip(tableView({ viewer: "runner", active: "corp", corp: { clicks: 2 } }), "corp")).toMatch(/^The Corp has 2 of 3 clicks left this turn\.[^]*one\.$/);
+    expect(clicksTip(tableView({ viewer: "runner", active: "corp", corp: { clicks: 2 } }), "corp")).toMatch(
+      /^The Corp has 2 of 3 clicks left this turn\.[^]*one\.$/
+    );
   });
 });
 
@@ -159,7 +163,9 @@ describe("tags tip", () => {
   });
 
   it("says tags on the Corp only matter to cards", () => {
-    expect(tagsTip(tableView({ corp: { tags: 2 } }), "corp")).toBe("The Corp has 2 tags. Tags on the Corp do nothing on their own; only cards that mention them care.");
+    expect(tagsTip(tableView({ corp: { tags: 2 } }), "corp")).toBe(
+      "The Corp has 2 tags. Tags on the Corp do nothing on their own; only cards that mention them care."
+    );
   });
 });
 
@@ -172,7 +178,9 @@ describe("link, bad publicity and run credits tips", () => {
   });
 
   it("explains bad publicity from either seat", () => {
-    expect(badPublicityTip(tableView({ viewer: "corp" }))).toBe("You have no bad publicity. Each point gives the Runner 1 credit to spend during each of their runs.");
+    expect(badPublicityTip(tableView({ viewer: "corp" }))).toBe(
+      "You have no bad publicity. Each point gives the Runner 1 credit to spend during each of their runs."
+    );
     expect(badPublicityTip(tableView({ viewer: "runner", corp: { badPublicity: 2 } }))).toBe(
       "The Corp has 2 bad publicity. Each point gives you 1 credit to spend during each of your runs."
     );
@@ -180,7 +188,9 @@ describe("link, bad publicity and run credits tips", () => {
 
   it("says run credits are lost when the run ends", () => {
     expect(runCreditsTip(tableView({ runCredits: 5 }))).toBe("5 credits you can spend only during this run. Any left are lost when it ends.");
-    expect(runCreditsTip(tableView({ viewer: "corp", runCredits: 1 }))).toBe("1 credit the Runner can spend only during this run. Any left are lost when it ends.");
+    expect(runCreditsTip(tableView({ viewer: "corp", runCredits: 1 }))).toBe(
+      "1 credit the Runner can spend only during this run. Any left are lost when it ends."
+    );
   });
 });
 

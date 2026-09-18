@@ -3,7 +3,7 @@ import { apply } from "../../src/actions/apply.js";
 import { explainCardUnavailable } from "../../src/actions/explain.js";
 import { legalActions } from "../../src/actions/legal.js";
 import { newGame } from "../../src/state/game.js";
-import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 describe("30040 Seamless Launch", () => {
   it("places 2 advancement counters on the installed card the Corp chooses, among those not installed this turn", () => {
@@ -22,7 +22,7 @@ describe("30040 Seamless Launch", () => {
     const played = apply(withCard, { type: "play", cardId });
     expect(played.error).toBeUndefined();
     expect(played.state.pendingPrompt?.kind).toBe("choose-card");
-    expect((played.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([targetId]);
+    expect(promptOptionIds(played.state)).toEqual([targetId]);
 
     const result = apply(played.state, { type: "resolve-prompt", optionId: targetId });
     expect(result.error).toBeUndefined();
@@ -40,9 +40,7 @@ describe("30040 Seamless Launch", () => {
 
     const { state: withCard, cardId } = putInHand(s, "corp", "30040");
     expect(legalActions(withCard, "corp")).not.toContainEqual({ type: "play", cardId });
-    expect(explainCardUnavailable(withCard, "corp", cardId)).toBe(
-      "No legal target: needs an installed card you didn't install this turn"
-    );
+    expect(explainCardUnavailable(withCard, "corp", cardId)).toBe("No legal target: needs an installed card you didn't install this turn");
     const result = apply(withCard, { type: "play", cardId });
     expect(result.error).toBeDefined();
     expect(result.state).toBe(withCard);

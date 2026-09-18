@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 
 function install() {
   let state = newGame(testSetup());
@@ -41,7 +41,7 @@ describe("30053 Spin Doctor", () => {
     for (const server of Object.values(used.state.corp.servers)) {
       expect(server.root).not.toContain(cardId);
     }
-    expect((used.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([archivesCardId, "done"]);
+    expect(promptOptionIds(used.state)).toEqual([archivesCardId, "done"]);
 
     const result = apply(used.state, { type: "resolve-prompt", optionId: archivesCardId });
     expect(result.error).toBeUndefined();

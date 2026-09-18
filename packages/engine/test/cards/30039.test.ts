@@ -6,7 +6,7 @@ import type { GameState } from "../../src/state/game.js";
 import type { InstanceId } from "../../src/state/ids.js";
 import { moveCard } from "../../src/state/zones.js";
 import { buildIceScenario } from "../helpers/runScenario.js";
-import { installedId, putInHand } from "../helpers/testGame.js";
+import { installedId, promptOptionIds, putInHand } from "../helpers/testGame.js";
 
 /** Encounters a rezzed Brân 1.0 outside a Palisade on a remote, with a Ping (ice) in HQ. */
 function encounter() {
@@ -26,10 +26,6 @@ function breakEndTheRuns(state: GameState, iceId: InstanceId): GameState {
     s = result.state;
   }
   return s;
-}
-
-function optionIds(state: GameState): string[] {
-  return ((state.pendingPrompt?.options ?? []) as { id: string }[]).map((o) => o.id);
 }
 
 describe("30039 Brân 1.0", () => {
@@ -82,7 +78,7 @@ describe("30039 Brân 1.0", () => {
     const s = apply(moveCard(archived.state, archived.cardId, { kind: "archives", faceup: true }), { type: "continue-encounter" }).state;
     expect(s.pendingPrompt?.kind).toBe("choose-card-subroutine");
     expect(s.pendingPrompt?.player).toBe("corp");
-    const ids = optionIds(s);
+    const ids = promptOptionIds(s);
     expect(ids).toEqual(expect.arrayContaining([hqIceId, archived.cardId, "done"]));
     expect(ids).not.toContain(agenda.cardId);
     for (const id of ids.filter((i) => i !== "done")) expect(getCard(s.cards[id as InstanceId]!.code).typeCode).toBe("ice");

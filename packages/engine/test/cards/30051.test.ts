@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
 import { fireTriggers } from "../../src/effects/triggers.js";
-import { testSetup } from "../helpers/testGame.js";
+import { promptOptionIds, testSetup } from "../helpers/testGame.js";
 
 function withNBN() {
   const setup = testSetup();
@@ -15,7 +15,7 @@ describe("30051 NBN: Reality Plus", () => {
     const state = newGame(withNBN());
     const tagged = fireTriggers(state, [{ kind: "tagged", amount: 1 }]).state;
     expect(tagged.pendingPrompt?.kind).toBe("effect-choice");
-    expect((tagged.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual(["credits", "draw"]);
+    expect(promptOptionIds(tagged)).toEqual(["credits", "draw"]);
 
     const credits = apply(tagged, { type: "resolve-prompt", optionId: "credits" }).state;
     expect(credits.corp.credits).toBe(state.corp.credits + 2);

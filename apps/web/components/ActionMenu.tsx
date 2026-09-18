@@ -130,12 +130,10 @@ export function ActionMenu({
    * double-click that opened the menu can't press one. Buttons that only open or close part of the menu (Close,
    * Install ▴) act at once: a stray click on them is harmless, and ignoring a deliberate one feels broken.
    */
-  const guardAction =
-    (handler: (event: MouseEvent<HTMLButtonElement>) => void) =>
-    (event: MouseEvent<HTMLButtonElement>) => {
-      if (isStrayMenuClick(arming.current, event.detail, performance.now())) return;
-      handler(event);
-    };
+  const guardAction = (handler: (event: MouseEvent<HTMLButtonElement>) => void) => (event: MouseEvent<HTMLButtonElement>) => {
+    if (isStrayMenuClick(arming.current, event.detail, performance.now())) return;
+    handler(event);
+  };
 
   useEffect(() => {
     if (!listOpen) return;
@@ -214,14 +212,17 @@ export function ActionMenu({
 
   return (
     // A set width: the card is sized from the height left, so it gives the menu no width of its own.
-    <div data-card-menu className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg">
+    <div
+      data-card-menu
+      className="mx-auto flex max-h-[var(--menu-max-h,52vh)] w-[min(24rem,calc(100vw_-_2rem))] flex-col rounded-lg border border-accent/60 bg-panel shadow-lg"
+    >
       <div className="relative flex min-h-0 flex-col">
         <div className="flex flex-shrink-0 items-start justify-between gap-2 p-3 pb-2">
           <div className="flex flex-col">
             <span className="text-sm font-semibold">{def?.title ?? "Selected card"}</span>
             {def && <span className="text-xs uppercase tracking-wide text-accent">{statLine(def)}</span>}
           </div>
-          <button type="button" className="focus-ring flex-shrink-0 text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+          <button type="button" className="focus-ring flex-shrink-0 text-xs text-fg-muted hover:text-accent" onClick={onClose}>
             Close
           </button>
         </div>
@@ -246,13 +247,13 @@ export function ActionMenu({
                     className={`focus-ring flex items-baseline justify-between gap-2 rounded-md border bg-panel px-2.5 py-1 text-left text-sm shadow-md transition-colors ${
                       actionTarget(action)?.trashes
                         ? "border-corp-red/60 text-corp-red hover:border-corp-red hover:bg-corp-red/15"
-                        : "border-accent/50 text-[#e7e9ee] hover:border-accent hover:bg-[#322e25] hover:text-accent"
+                        : "border-accent/50 text-fg hover:border-accent hover:bg-[#322e25] hover:text-accent"
                     }`}
                     onClick={button.onClick}
                     {...previewHandlers(actionTarget(action))}
                   >
                     <span>{action.type === "click-install" ? installChoiceLabel(view, action) : button.title}</span>
-                    {credits !== null && <span className="flex-shrink-0 text-xs text-[#9aa3b8]">{priceLabel(credits)}</span>}
+                    {credits !== null && <span className="flex-shrink-0 text-xs text-fg-muted">{priceLabel(credits)}</span>}
                   </button>
                 ))}
               </div>
@@ -262,7 +263,7 @@ export function ActionMenu({
       </div>
       {items.length === 0 ? (
         <div className="flex flex-shrink-0 flex-col gap-0.5 border-t border-line p-3">
-          <span className="text-xs text-[#7a8296]">No actions available for this card right now.</span>
+          <span className="text-xs text-fg-faint">No actions available for this card right now.</span>
           {noActionsReason && <span className="text-xs text-red-400">{noActionsReason}</span>}
         </div>
       ) : installList ? (

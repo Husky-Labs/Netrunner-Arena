@@ -4,16 +4,7 @@ import type { Side } from "@netrunner/engine";
 import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef } from "react";
 import type { RunBeat } from "../lib/runBeats";
-import {
-  pathLength,
-  pointAlong,
-  SCORE_MOMENT_MS,
-  SCORE_TIMELINE as T,
-  scoreMomentText,
-  scrambleText,
-  tracePaths,
-  type TracePath,
-} from "../lib/scoreMoment";
+import { pathLength, pointAlong, SCORE_MOMENT_MS, SCORE_TIMELINE as T, scoreMomentText, scrambleText, tracePaths, type TracePath } from "../lib/scoreMoment";
 import { useGameStore } from "../lib/store";
 
 type ScoreBeat = Extract<RunBeat, { kind: "score" }> & { id: number };
@@ -35,7 +26,16 @@ function spawnSparks(x: number, y: number, count: number): Spark[] {
   return Array.from({ length: count }, () => {
     const angle = Math.random() * Math.PI * 2;
     const speed = 4 * (0.35 + Math.random());
-    return { x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2, life: 0, max: 40 + Math.random() * 40, hot: Math.random() < 0.35, width: 1 + Math.random() * 1.5 };
+    return {
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      life: 0,
+      max: 40 + Math.random() * 40,
+      hot: Math.random() < 0.35,
+      width: 1 + Math.random() * 1.5,
+    };
   });
 }
 
@@ -136,12 +136,7 @@ function Moment({ beat }: { beat: ScoreBeat }) {
         const el = tile();
         const box = textEl.getBoundingClientRect();
         traces = el
-          ? tracePaths(
-              { x: box.left + box.width / 2, y: box.top + box.height / 2 },
-              el.getBoundingClientRect(),
-              beat.byHuman ? 3 : 2,
-              box.height / 2 + 12
-            )
+          ? tracePaths({ x: box.left + box.width / 2, y: box.top + box.height / 2 }, el.getBoundingClientRect(), beat.byHuman ? 3 : 2, box.height / 2 + 12)
           : [];
       }
       const fade = t < T.fadeOutMs ? 1 : Math.max(0, 1 - (t - T.fadeOutMs) / (SCORE_MOMENT_MS - T.fadeOutMs));
@@ -262,7 +257,7 @@ function Moment({ beat }: { beat: ScoreBeat }) {
         </span>
         <span
           ref={captionRef}
-          className="mt-3 rounded-full border border-line bg-panel/95 px-3 py-1 text-xs font-normal tracking-normal text-[#e7e9ee] transition-opacity duration-300"
+          className="mt-3 rounded-full border border-line bg-panel/95 px-3 py-1 text-xs font-normal tracking-normal text-fg transition-opacity duration-300"
           style={{ opacity: 0, textShadow: "none" }}
         >
           {text.caption}
@@ -288,7 +283,7 @@ export function ScoreMoment() {
   const head = useGameStore((s) => s.runBeats[0]);
   const beat = head?.kind === "score" ? head : null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[55]">
+    <div className="pointer-events-none fixed inset-0 z-score-moment">
       {beat && <Moment key={beat.id} beat={beat} />}
       {/* Always there, so screen readers announce the caption when it arrives. */}
       <div role="status" className="sr-only">

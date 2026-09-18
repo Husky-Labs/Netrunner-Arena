@@ -1,9 +1,8 @@
 "use client";
 
-import { decidingSide, explainCardUnavailable, legalActions, view, type InstanceId, type Side } from "@netrunner/engine";
+import { decidingSide, explainCardUnavailable, legalActions, revealedView, view, type InstanceId, type Side } from "@netrunner/engine";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { actionsForCard, globalActions, handPickPrompt, handPicks, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
-import { revealedView } from "../lib/reveal";
+import { actionsForCard, handPickPrompt, handPicks, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { loadSavedGame } from "../lib/savedGame";
 import { canRewind, useGameStore } from "../lib/store";
 import { BOARD_CARD_MAX, tableCssVars, tableMetrics } from "../lib/tableLayout";
@@ -27,6 +26,7 @@ import { RunResult } from "../components/RunResult";
 import { ScoreMoment } from "../components/ScoreMoment";
 import { RunScene } from "../components/RunScene";
 import { useRunZoom } from "../lib/useRunZoom";
+import { tableModes } from "../lib/tableModes";
 import { TableMenu } from "../components/TableMenu";
 import { Toasts } from "../components/Toasts";
 import { TurnBanner } from "../components/TurnBanner";
@@ -127,14 +127,14 @@ export default function Page() {
   }
 
   const isHumanTurn = decidingSide(gameState) === humanSide;
-  const showPrompt = !gameOver && humanView.pendingPrompt !== null && humanView.pendingPrompt.player === humanSide;
-  const showAccessPanel = showPrompt && humanView.pendingPrompt?.kind === "access-trash-decision";
-  const showEncounter = !gameOver && humanView.run !== null && isHumanTurn && !showPrompt;
-  // The run scene stays up for the whole run, even while the AI decides or a prompt is up, so it never blinks away mid-run. Its controls only work when `showEncounter`.
-  const sceneOpen = !gameOver && humanView.run !== null;
-  const menuOpen = !showPrompt && !sceneOpen && selectedCardId !== null;
-  const basicActions = !showPrompt && !showEncounter ? globalActions(actions) : [];
-  const canEndTurn = !showPrompt && !showEncounter && actions.some((a) => a.type === "click-credit");
+  const { showPrompt, showAccessPanel, showEncounter, sceneOpen, menuOpen, basicActions, canEndTurn } = tableModes({
+    view: humanView,
+    humanSide,
+    humanDecides: isHumanTurn,
+    gameOver,
+    selectedCardId,
+    actions,
+  });
   const opponentSide: Side = humanSide === "corp" ? "runner" : "corp";
   const drawAction = basicActions.find((a) => a.type === "click-draw") ?? null;
   const creditAction = basicActions.find((a) => a.type === "click-credit") ?? null;
@@ -168,14 +168,7 @@ export default function Page() {
     legalCardIds: glowingIds,
   };
   const servers = (facing: "down" | "up") => (
-    <ServerRow
-      {...zone}
-      actions={actions}
-      facing={facing}
-      drawAction={humanSide === "corp" ? drawAction : null}
-      cardWidthCap={rigFit}
-      onFit={onServerFit}
-    />
+    <ServerRow {...zone} actions={actions} facing={facing} drawAction={humanSide === "corp" ? drawAction : null} cardWidthCap={rigFit} onFit={onServerFit} />
   );
   const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} cardWidthCap={serverFit} onFit={onRigFit} />;
 
@@ -225,7 +218,7 @@ export default function Page() {
       {/* Click-through except for its contents: the band spans the full width
           above the selected card's menu, and its empty middle used to swallow
           clicks on that menu's Close button. */}
-      <div className="pointer-events-none relative z-[25] row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
+      <div className="pointer-events-none relative z-top-band row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
         {/* On a narrow window the readout gives way (`min-w-0`: its name truncates, then its tiles run under the buttons) and the buttons never do, so History and ⚙ stay on screen. */}
         <div className="pointer-events-auto min-w-0">
           <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
@@ -247,11 +240,11 @@ export default function Page() {
           />
         </div>
       </div>
-      <div className={`pointer-events-none absolute left-1/2 top-0 z-[5] -translate-x-1/2 transition-opacity ${humanView.run ? "opacity-40" : ""}`}>
+      <div className={`pointer-events-none absolute left-1/2 top-0 z-hand-peek -translate-x-1/2 transition-opacity ${humanView.run ? "opacity-40" : ""}`}>
         <HandPeek view={humanView} side={opponentSide} />
       </div>
 
-      <div className="relative z-[30] row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
+      <div className="relative z-bottom-band row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
         <div className="mb-3 flex-shrink-0">
           <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />
         </div>
@@ -283,7 +276,7 @@ export default function Page() {
           Right after the hand in the page, so Tab reaches it from a hand card. */}
       {menuOpen && selectedCardId && (
         <div
-          className={`pointer-events-none fixed inset-0 z-20 flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
+          className={`pointer-events-none fixed inset-0 z-card-menu flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
         >
           <div className="pointer-events-auto">
             <ActionMenu
@@ -297,7 +290,7 @@ export default function Page() {
         </div>
       )}
 
-      <div className="absolute bottom-3 right-3 z-[60] flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
+      <div className="absolute bottom-3 right-3 z-controls flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
         {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
         {!gameOver && (
           <TurnControls
@@ -317,13 +310,7 @@ export default function Page() {
       {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge="left" />}
 
       {/* Before the table, so Tab reaches the run's controls first; the table's halves are inert behind it. */}
-      {sceneOpen && (
-        <RunScene
-          view={humanView}
-          actions={showEncounter ? actions : []}
-          reserveRight={controlsReserve}
-        />
-      )}
+      {sceneOpen && <RunScene view={humanView} actions={showEncounter ? actions : []} reserveRight={controlsReserve} />}
 
       <section data-run-zoom inert={sceneOpen} className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
         {humanSide === "runner" ? servers("down") : rig("down")}
@@ -354,12 +341,11 @@ export default function Page() {
       <TargetReticle />
 
       {runConfirm && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-dialog flex items-center justify-center bg-black/60 p-4">
           <div className="flex max-w-sm flex-col gap-3 rounded-lg border border-accent bg-panel p-4 text-sm">
             <p>
-              The Corp's rezzed ice on this server can deal <strong>{runConfirm.damage}</strong> damage that none of your icebreakers
-              can break — more than the {runConfirm.gripSize} card{runConfirm.gripSize === 1 ? "" : "s"} in your grip. This run could
-              flatline you.
+              The Corp's rezzed ice on this server can deal <strong>{runConfirm.damage}</strong> damage that none of your icebreakers can break — more than the{" "}
+              {runConfirm.gripSize} card{runConfirm.gripSize === 1 ? "" : "s"} in your grip. This run could flatline you.
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" className="focus-ring rounded border border-line px-3 py-1 text-xs" onClick={cancelPendingRun}>
@@ -373,17 +359,11 @@ export default function Page() {
         </div>
       )}
 
-      {gameOver && !reviewingTable && !runBeatsShowing && (
-        <GameOverScreen
-          state={gameState}
-          log={log}
-          onReview={() => setReviewingTable(true)}
-        />
-      )}
+      {gameOver && !reviewingTable && !runBeatsShowing && <GameOverScreen state={gameState} log={log} onReview={() => setReviewingTable(true)} />}
       {gameOver && reviewingTable && (
         <button
           type="button"
-          className="focus-ring fixed left-1/2 top-3 z-[90] -translate-x-1/2 rounded-full border border-accent bg-panel px-4 py-2 text-sm font-semibold text-accent shadow-lg hover:bg-accent/15"
+          className="focus-ring fixed left-1/2 top-3 z-game-over -translate-x-1/2 rounded-full border border-accent bg-panel px-4 py-2 text-sm font-semibold text-accent shadow-lg hover:bg-accent/15"
           onClick={() => setReviewingTable(false)}
         >
           Game over · show the result

@@ -1,10 +1,11 @@
 import { getCardScript } from "../cards/registry.js";
+import { eventField } from "../actions/events.js";
 import type { GameEvent } from "../actions/types.js";
 import type { GameState, PendingTrigger } from "../state/game.js";
 import type { InstanceId, ServerId } from "../state/ids.js";
 import type { PersistentTriggerRecord } from "../state/run.js";
 import type { Side } from "../state/side.js";
-import { updateCard } from "../state/zones.js";
+import { rigCardIds, updateCard } from "../state/zones.js";
 import { evaluateCondition, resolveEffect } from "./resolve.js";
 
 /**
@@ -20,8 +21,7 @@ function activeCardIds(state: GameState, side: Side): InstanceId[] {
       .filter((id) => state.cards[id]?.rezzed);
     return [state.corp.identity, ...installed, ...state.corp.scoreArea];
   }
-  const rig = [...state.runner.rig.programs, ...state.runner.rig.hardware, ...state.runner.rig.resources];
-  return [state.runner.identity, ...rig, ...state.runner.scoreArea];
+  return [state.runner.identity, ...rigCardIds(state), ...state.runner.scoreArea];
 }
 
 /**
@@ -34,8 +34,9 @@ function activeCardIds(state: GameState, side: Side): InstanceId[] {
  */
 function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId: InstanceId): boolean {
   return Object.entries(filter).every(([key, value]) => {
-    if (Array.isArray(value)) return value.includes(event[key]);
-    return event[key] === (value === "$self" ? selfId : value);
+    const field = eventField(event, key);
+    if (Array.isArray(value)) return value.includes(field);
+    return field === (value === "$self" ? selfId : value);
   });
 }
 
@@ -47,7 +48,7 @@ function matchesEvent(event: GameEvent, filter: Record<string, unknown>, selfId:
  * by it.
  */
 function persistentMatches(state: GameState, event: GameEvent): PendingTrigger[] {
-  const records = Array.isArray(event["persistentTriggers"]) ? (event["persistentTriggers"] as PersistentTriggerRecord[]) : [];
+  const records: readonly PersistentTriggerRecord[] = event.kind === "run-complete" ? event.persistentTriggers : [];
   const matches: PendingTrigger[] = [];
   for (const record of records) {
     const card = state.cards[record.cardId];
@@ -56,7 +57,14 @@ function persistentMatches(state: GameState, event: GameEvent): PendingTrigger[]
     if (!trigger || trigger.window !== event.kind) continue;
     if (trigger.side && trigger.side !== record.owner) continue;
     if (trigger.matchEvent && !matchesEvent(event, trigger.matchEvent, record.cardId)) continue;
-    matches.push({ event, cardId: record.cardId, owner: record.owner, triggerIndex: record.triggerIndex, bypassActiveCheck: true, frozenServerId: record.serverId });
+    matches.push({
+      event,
+      cardId: record.cardId,
+      owner: record.owner,
+      triggerIndex: record.triggerIndex,
+      bypassActiveCheck: true,
+      frozenServerId: record.serverId,
+    });
   }
   return matches;
 }
@@ -110,12 +118,13 @@ function resolveTrigger(state: GameState, pending: PendingTrigger): { state: Gam
   if (!pending.bypassActiveCheck && !activeCardIds(state, owner).includes(cardId)) return null;
   const trigger = getCardScript(card.code)?.triggers?.[pending.triggerIndex];
   if (!trigger) return null;
-  const usedFlag = `usedTrigger:${trigger.window}`;
-  if (trigger.once === "turn" && card.flags[usedFlag]) return null;
+  if (trigger.once === "turn" && card.flags.usedTriggers?.includes(pending.triggerIndex)) return null;
 
-  const eventCardId = typeof event["cardId"] === "string" ? (event["cardId"] as InstanceId) : undefined;
-  const eventServerId = typeof event["serverId"] === "string" ? (event["serverId"] as ServerId) : undefined;
-  const eventAccessCount = typeof event["accessCount"] === "number" ? event["accessCount"] : undefined;
+  const cardField = eventField(event, "cardId");
+  const serverField = eventField(event, "serverId");
+  const eventCardId = typeof cardField === "string" ? (cardField as InstanceId) : undefined;
+  const eventServerId = typeof serverField === "string" ? (serverField as ServerId) : undefined;
+  const eventAccessCount = event.kind === "run-complete" ? event.accessCount : undefined;
   const context = {
     selfId: cardId,
     ...(eventCardId ? { eventCardId } : {}),
@@ -127,7 +136,7 @@ function resolveTrigger(state: GameState, pending: PendingTrigger): { state: Gam
   const result = resolveEffect(state, trigger.effect, context);
   let next = result.state;
   if (trigger.once === "turn") {
-    next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, [usedFlag]: true } }));
+    next = updateCard(next, cardId, (c) => ({ ...c, flags: { ...c.flags, usedTriggers: [...(c.flags.usedTriggers ?? []), pending.triggerIndex] } }));
   }
   return { state: next, events: result.events };
 }

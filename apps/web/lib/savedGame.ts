@@ -2,7 +2,7 @@ import type { Difficulty } from "@netrunner/ai";
 import type { RngState, Side } from "@netrunner/engine";
 import { CORP_IDENTITIES, DEFAULT_IDENTITIES, RUNNER_IDENTITIES, type IdentityChoice } from "./deck";
 import { browserStorage } from "./preferences";
-import type { LogEntry } from "./store";
+import type { LogEntry } from "./storeTypes";
 
 /**
  * The game in progress, kept in this browser's `localStorage` so a reload or a

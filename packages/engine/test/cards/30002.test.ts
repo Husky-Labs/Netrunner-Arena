@@ -18,7 +18,7 @@ describe("30002 Wildcat Strike", () => {
     const state = playWildcatStrike();
     expect(state.pendingPrompt?.kind).toBe("effect-choice");
     expect(state.pendingPrompt?.player).toBe("corp");
-    const options = state.pendingPrompt!.options as { id: string; label: string }[];
+    const options = state.pendingPrompt!.options as readonly { id: string; label: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["credits", "draw"]);
   });
 

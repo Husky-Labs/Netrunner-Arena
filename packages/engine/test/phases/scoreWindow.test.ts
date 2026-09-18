@@ -45,7 +45,10 @@ function discardToHandSize(state: GameState): GameState {
 
 describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   it("scores an agenda advanced with the last click, then the Runner's turn begins", () => {
-    const { state, ids: [agenda] } = corpTurn(1, [{ code: AGENDA, ready: false }]);
+    const {
+      state,
+      ids: [agenda],
+    } = corpTurn(1, [{ code: AGENDA, ready: false }]);
     const window = act(state, { type: "click-advance", cardId: agenda! });
     expect(window.turn).toMatchObject({ activePlayer: "corp", phase: "corp-action" });
     expect(window.corp.clicks).toBe(0);
@@ -58,7 +61,10 @@ describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   });
 
   it("stays open while another agenda can be scored, and passing ends the turn without scoring it", () => {
-    const { state, ids: [first, second] } = corpTurn(1, [
+    const {
+      state,
+      ids: [first, second],
+    } = corpTurn(1, [
       { code: AGENDA, ready: false },
       { code: AGENDA, ready: true },
     ]);
@@ -73,7 +79,10 @@ describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   });
 
   it("isn't offered when nothing can be scored, even with a card the Corp could rez", () => {
-    const { state, ids: [agenda] } = corpTurn(3, [{ code: AGENDA, ready: false }]);
+    const {
+      state,
+      ids: [agenda],
+    } = corpTurn(3, [{ code: AGENDA, ready: false }]);
     const nico = putInHand(state, "corp", "30037"); // Nico Campaign, rez cost 2
     const nicoInstall = apply(nico.state, { type: "click-install", cardId: nico.cardId, destination: { newRemote: true } });
     expect(nicoInstall.error).toBeUndefined();
@@ -87,7 +96,10 @@ describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   });
 
   it("keeps Luminal Transubstantiation's lock: scoring it gives 3 clicks back, and no window opens after them", () => {
-    const { state, ids: [luminal, other] } = corpTurn(1, [
+    const {
+      state,
+      ids: [luminal, other],
+    } = corpTurn(1, [
       { code: LUMINAL, ready: false },
       { code: AGENDA, ready: true },
     ]);
@@ -106,7 +118,10 @@ describe("the scoring window after the Corp's last click (CR §5.6.2a)", () => {
   });
 
   it("comes before the discard phase: the Corp scores first, then discards to hand size", () => {
-    const { state: base, ids: [agenda] } = corpTurn(1, [{ code: AGENDA, ready: false }]);
+    const {
+      state: base,
+      ids: [agenda],
+    } = corpTurn(1, [{ code: AGENDA, ready: false }]);
     let state = base;
     while (state.corp.hq.length <= maxHandSize(state.corp) + 1) state = putInHand(state, "corp", "30037").state;
 

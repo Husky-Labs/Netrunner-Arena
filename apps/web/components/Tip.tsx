@@ -46,12 +46,7 @@ export interface TipAnchorProps {
  * a "Learn more ›" button; otherwise it takes no pointer events, so it never
  * covers the next control over, and says to press ?.
  */
-export function useTip(
-  text: ReactNode,
-  placement: TipPlacement,
-  learnMore?: GlossaryId,
-  interactive = true
-): { anchor: TipAnchorProps; tip: ReactNode } {
+export function useTip(text: ReactNode, placement: TipPlacement, learnMore?: GlossaryId, interactive = true): { anchor: TipAnchorProps; tip: ReactNode } {
   const id = useId();
   const anchorRef = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -183,7 +178,7 @@ export function useTip(
           style={style}
           onPointerEnter={interactive ? clearTimer : undefined}
           onPointerLeave={interactive ? scheduleClose : undefined}
-          className={`fixed z-[60] max-w-[18rem] cursor-default select-none rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs leading-snug text-[#e7e9ee] shadow-[0_8px_24px_rgba(0,0,0,0.6)] ${
+          className={`fixed z-tip max-w-[18rem] cursor-default select-none rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs leading-snug text-fg shadow-[0_8px_24px_rgba(0,0,0,0.6)] ${
             interactive ? "" : "pointer-events-none"
           }`}
         >
@@ -197,7 +192,7 @@ export function useTip(
                   Learn more ›
                 </button>
               ) : (
-                <span aria-hidden className="text-[#9aa3b8]">
+                <span aria-hidden className="text-fg-muted">
                   Press ? to learn more
                 </span>
               )}

@@ -2,7 +2,7 @@ import { getCard } from "@netrunner/data";
 import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { newGame } from "../../src/state/game.js";
-import { installedId, putInHand, testSetup } from "../helpers/testGame.js";
+import { installedId, promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 import type { InstanceId, ServerId } from "../../src/state/ids.js";
 
 function installIntoRemote(state: ReturnType<typeof newGame>, code: string, remoteId: ServerId | null) {
@@ -36,7 +36,7 @@ describe("30066 Malapert Data Vault", () => {
     const rdBefore = prepared.corp.rd.length;
     const scored = apply(prepared, { type: "score", cardId: agenda.cardId });
     expect(scored.error).toBeUndefined();
-    const options = (scored.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id);
+    const options = promptOptionIds(scored.state);
     expect(options[options.length - 1]).toBe("done");
     const found = options.slice(0, -1) as InstanceId[];
     expect(found.every((id) => getCard(scored.state.cards[id]!.code).typeCode !== "agenda")).toBe(true);

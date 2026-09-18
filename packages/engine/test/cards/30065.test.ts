@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply } from "../../src/actions/apply.js";
 import { legalActions } from "../../src/actions/legal.js";
 import { newGame } from "../../src/state/game.js";
-import { putInHand, testSetup } from "../helpers/testGame.js";
+import { promptOptionIds, putInHand, testSetup } from "../helpers/testGame.js";
 import { fastForwardToRunnerTurn } from "../helpers/runScenario.js";
 
 describe("30065 Retribution", () => {
@@ -39,7 +39,7 @@ describe("30065 Retribution", () => {
     expect(withRetribution.runner.rig.programs).toContain(programId);
     const played = apply(withRetribution, { type: "play", cardId });
     expect(played.error).toBeUndefined();
-    expect((played.state.pendingPrompt!.options as { id: string }[]).map((o) => o.id)).toEqual([programId]);
+    expect(promptOptionIds(played.state)).toEqual([programId]);
 
     const result = apply(played.state, { type: "resolve-prompt", optionId: programId });
     expect(result.state.runner.rig.programs).not.toContain(programId);

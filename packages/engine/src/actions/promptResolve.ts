@@ -4,7 +4,7 @@ import type { GameState } from "../state/game.js";
 import type { InstanceId } from "../state/ids.js";
 import { isEffectPrompt } from "../state/prompt.js";
 import { moveCard } from "../state/zones.js";
-import { resolveAccessOrder, resolveAccessTrashDecision, resolveCarnivoreGripCost } from "../phases/breach.js";
+import { resolveAccessOrder, resolveAccessTrashDecision, resolveGripTrashCost } from "../phases/breach.js";
 import { resolveMulligan } from "../phases/mulligan.js";
 import { resumeSubroutines } from "../phases/run.js";
 import type { GameEvent, RuleViolation } from "./types.js";
@@ -16,7 +16,7 @@ import type { GameEvent, RuleViolation } from "./types.js";
  *   still needed, since hand size vs. max hand size is recomputed each time
  *   rather than tracked as a counter.
  * - "access-trash-decision" (CR §7.2.2) — pay-to-trash during a breach.
- * - "carnivore-grip-cost" — one grip card toward Carnivore's cost.
+ * - "grip-trash-cost" — one grip card toward a `trashWhileAccessing` cost (Carnivore).
  * - "mulligan" (CR §1.6.6) — keep the opening hand or redraw it.
  * - "access-order" (CR §7.3.4) — the next card a breach accesses.
  * - "effect-choice" / "choose-card" (spec §6.6, generalized) — an option's
@@ -25,15 +25,12 @@ import type { GameEvent, RuleViolation } from "./types.js";
  *   answered with nothing further to ask, the ice's remaining subroutines
  *   resolve (`resumeSubroutines`).
  */
-export function applyResolvePrompt(
-  state: GameState,
-  optionId: string | null
-): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
+export function applyResolvePrompt(state: GameState, optionId: string | null): { state: GameState; events: GameEvent[]; error?: RuleViolation } {
   const prompt = state.pendingPrompt;
   if (!prompt) return { state, events: [], error: { message: "No pending prompt" } };
 
   if (prompt.kind === "discard-to-hand-size") {
-    if (optionId === null || !prompt.options.includes(optionId)) {
+    if (optionId === null || !prompt.options.some((id) => id === optionId)) {
       return { state, events: [], error: { message: "Must choose one of the offered cards to discard" } };
     }
     const cardId = optionId as InstanceId;
@@ -53,23 +50,22 @@ export function applyResolvePrompt(
 
   if (prompt.kind === "mulligan") return resolveMulligan(state, optionId);
 
-  if (prompt.kind === "carnivore-grip-cost") {
-    if (optionId === null || !prompt.options.includes(optionId)) {
+  if (prompt.kind === "grip-trash-cost") {
+    if (optionId === null || !prompt.options.some((id) => id === optionId)) {
       return { state, events: [], error: { message: "Must choose a card from the grip" } };
     }
-    return resolveCarnivoreGripCost(state, optionId as InstanceId);
+    return resolveGripTrashCost(state, optionId as InstanceId);
   }
 
   if (prompt.kind === "access-order") {
-    if (optionId === null || !(prompt.options as { id: string }[]).some((o) => o.id === optionId)) {
+    if (optionId === null || !prompt.options.some((o) => o.id === optionId)) {
       return { state, events: [], error: { message: "Must choose one of the offered cards to access" } };
     }
     return resolveAccessOrder(state, optionId);
   }
 
   if (isEffectPrompt(prompt)) {
-    const options = prompt.options as readonly { id: string; effect: Effect }[];
-    const chosen = options.find((o) => o.id === optionId);
+    const chosen = prompt.options.find((o) => o.id === optionId);
     if (!chosen) return { state, events: [], error: { message: "Must choose one of the offered options" } };
 
     const fromSubroutine = prompt.kind.endsWith("-subroutine");

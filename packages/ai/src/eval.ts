@@ -1,5 +1,6 @@
 import { getCard, type CardCode } from "@netrunner/data";
 import { maxHandSize, type InstanceId, type PlayerView, type RedactedCard, type Side } from "@netrunner/engine";
+import { printedStrength } from "./cardFacts.js";
 import type { Difficulty } from "./types.js";
 
 /**
@@ -81,9 +82,7 @@ export function remoteIsSafe(view: PlayerView, ice: readonly RedactedCard[]): bo
   const runnerPumpBudget = Math.floor(view.runner.credits / 2);
   for (const card of ice) {
     if (!card.rezzed) return true; // unknown ice reads as a credible threat
-    const def = cardDef(card.code);
-    const strength = def && "strength" in def ? (def.strength ?? 0) : 0;
-    if (strength > runnerPumpBudget) return true;
+    if (card.code && printedStrength(card.code) > runnerPumpBudget) return true;
   }
   return false;
 }
@@ -101,7 +100,10 @@ function rezCost(card: RedactedCard): number {
 function affordableUnrezzedIce(view: PlayerView, ice: readonly RedactedCard[]): number {
   let budget = view.corp.credits;
   let count = 0;
-  for (const cost of ice.filter((c) => !c.rezzed).map(rezCost).sort((a, b) => a - b)) {
+  for (const cost of ice
+    .filter((c) => !c.rezzed)
+    .map(rezCost)
+    .sort((a, b) => a - b)) {
     if (cost > budget) break;
     budget -= cost;
     count += 1;
@@ -121,9 +123,7 @@ function corpFeatures(view: PlayerView): number {
   score += view.runner.rig.resources.length * WEIGHTS.corpRunnerResource;
   if (view.runner.tags > 0) score -= WEIGHTS.tagged; // a corp benefits from the runner being tagged
 
-  const archivesHoldsAgenda = cardsFor(view, [...view.corp.archivesFaceUp, ...view.corp.archivesFaceDown]).some(
-    (c) => cardDef(c.code)?.typeCode === "agenda"
-  );
+  const archivesHoldsAgenda = cardsFor(view, [...view.corp.archivesFaceUp, ...view.corp.archivesFaceDown]).some((c) => cardDef(c.code)?.typeCode === "agenda");
   for (const [serverId, server] of Object.entries(view.corp.servers)) {
     const ice = cardsFor(view, server.ice);
     const rezzedCount = ice.filter((c) => c.rezzed).length;
@@ -185,9 +185,9 @@ function runnerFeatures(view: PlayerView): number {
         estimatedRunCost += 3; // unknown ice: assume a moderate tax
         continue;
       }
-      const def = cardDef(card.code);
-      if (!def) continue;
-      estimatedRunCost += "strength" in def ? (def.strength ?? 0) : 0;
+      if (!card.code) continue;
+      const def = getCard(card.code);
+      estimatedRunCost += printedStrength(card.code);
       for (const subtype of def.subtypes) {
         if (!ICE_SUBTYPES.includes(subtype as (typeof ICE_SUBTYPES)[number])) continue;
         rezzedIceSubtypeCount += 1;

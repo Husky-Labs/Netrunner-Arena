@@ -9,8 +9,37 @@ const anoeticVoid: CardScript = {
       window: "approached-server",
       effect: {
         kind: "ifThen",
-        condition: { kind: "selfServerIsRunTarget" },
-        then: { kind: "corpMayPayAndTrashHQToEndRun", credits: 2, trashCount: 2 },
+        // Only asked when the Corp can pay both parts of the cost.
+        condition: {
+          kind: "all",
+          conditions: [{ kind: "selfServerIsRunTarget" }, { kind: "corpCreditsAtLeast", amount: 2 }, { kind: "hqCardsAtLeast", amount: 2 }],
+        },
+        then: {
+          kind: "choice",
+          side: "corp",
+          options: [
+            {
+              id: "pay",
+              label: "Pay 2c, trash 2 from HQ, end the run",
+              effect: {
+                kind: "sequence",
+                effects: [
+                  { kind: "loseCredits", side: "corp", amount: 2 },
+                  {
+                    kind: "chooseCards",
+                    side: "corp",
+                    pool: { zone: "hq" },
+                    action: { kind: "trash" },
+                    count: 2,
+                    text: "Choose a card in HQ to trash",
+                    afterwards: { kind: "endTheRun" },
+                  },
+                ],
+              },
+            },
+            { id: "decline", label: "Decline", effect: { kind: "sequence", effects: [] } },
+          ],
+        },
       },
     },
   ],

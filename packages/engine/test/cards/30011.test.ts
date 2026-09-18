@@ -28,7 +28,7 @@ describe("30011 Mutual Favor", () => {
     const result = apply(state, { type: "play", cardId });
     expect(result.error).toBeUndefined();
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(new Set(options.map((o) => result.state.cards[o.id as never]!.code))).toEqual(distinctInStack);
   });
 
@@ -36,7 +36,7 @@ describe("30011 Mutual Favor", () => {
     const base = fastForwardToRunnerTurn(newGame(testSetup()));
     const { state, cardId } = putInHand(base, "runner", "30011");
     const played = apply(state, { type: "play", cardId }).state;
-    const pick = (played.pendingPrompt!.options as { id: string }[])[0]!.id;
+    const pick = (played.pendingPrompt!.options as readonly { id: string }[])[0]!.id;
 
     const result = apply(played, { type: "resolve-prompt", optionId: pick });
     expect(result.error).toBeUndefined();
@@ -51,9 +51,9 @@ describe("30011 Mutual Favor", () => {
     const { state, cardId } = putInHand(base, "runner", "30011");
     let s = afterSuccessfulRun({ ...state, runner: { ...state.runner, credits: 20 } });
     s = apply(s, { type: "play", cardId }).state;
-    const pick = (s.pendingPrompt!.options as { id: string }[])[0]!.id as never;
+    const pick = (s.pendingPrompt!.options as readonly { id: string }[])[0]!.id as never;
     s = apply(s, { type: "resolve-prompt", optionId: pick }).state;
-    const options = s.pendingPrompt!.options as { id: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id)).toEqual(["install", "grip"]);
 
     const cost = installCost(s, s.cards[pick]!.code);
@@ -71,7 +71,7 @@ describe("30011 Mutual Favor", () => {
     let s = afterSuccessfulRun(state);
     s = { ...s, runner: { ...s.runner, credits: 0 } };
     s = apply(s, { type: "play", cardId }).state;
-    const options = s.pendingPrompt!.options as { id: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string }[];
     const free = options.find((o) => installCost(s, s.cards[o.id as never]!.code) === 0);
     const paid = options.find((o) => installCost(s, s.cards[o.id as never]!.code) > 0)!;
     void free;

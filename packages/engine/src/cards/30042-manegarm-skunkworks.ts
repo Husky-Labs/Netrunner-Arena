@@ -10,7 +10,25 @@ const manegarmSkunkworks: CardScript = {
       effect: {
         kind: "ifThen",
         condition: { kind: "selfServerIsRunTarget" },
-        then: { kind: "endRunUnlessRunnerPaysClicksOrCredits", clicks: 2, credits: 5 },
+        then: {
+          kind: "choice",
+          side: "runner",
+          options: [
+            {
+              id: "pay-clicks",
+              label: "Spend 2 clicks",
+              effect: { kind: "loseClicks", side: "runner", amount: 2 },
+              availableWhen: { kind: "clicksRemaining", side: "runner", atLeast: 2 },
+            },
+            {
+              id: "pay-credits",
+              label: "Pay 5 credits",
+              effect: { kind: "payRunnerCredits", amount: 5 },
+              availableWhen: { kind: "runnerCanPayCredits", amount: 5 },
+            },
+            { id: "decline", label: "End the run", effect: { kind: "endTheRun" } },
+          ],
+        },
       },
     },
   ],

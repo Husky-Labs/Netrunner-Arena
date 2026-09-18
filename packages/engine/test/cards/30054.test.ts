@@ -14,7 +14,7 @@ describe("30054 Funhouse", () => {
     const { state } = encounter();
     expect(state.pendingPrompt?.kind).toBe("effect-choice");
     expect(state.pendingPrompt?.player).toBe("runner");
-    const options = state.pendingPrompt!.options as { id: string }[];
+    const options = state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["decline", "take-tag"]);
   });
 
@@ -40,7 +40,7 @@ describe("30054 Funhouse", () => {
     const rich = { ...s, runner: { ...s.runner, credits: 10 } };
     s = apply(rich, { type: "continue-encounter" }).state;
     expect(s.pendingPrompt?.kind).toBe("effect-choice-subroutine");
-    const options = s.pendingPrompt!.options as { id: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["pay", "take-tag"]);
   });
 
@@ -49,7 +49,7 @@ describe("30054 Funhouse", () => {
     let s = apply(state, { type: "resolve-prompt", optionId: "take-tag" }).state;
     const poor = { ...s, runner: { ...s.runner, credits: 2 } };
     s = apply(poor, { type: "continue-encounter" }).state;
-    const options = s.pendingPrompt!.options as { id: string }[];
+    const options = s.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id)).toEqual(["take-tag"]);
   });
 });

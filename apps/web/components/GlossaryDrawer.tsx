@@ -17,17 +17,7 @@ import { CardText } from "./CardText";
  * `openId` changes on every opening. Reopened while still animating closed,
  * the panel isn't mounted again, so it's what moves focus in a second time.
  */
-export function GlossaryDrawer({
-  open,
-  entryId,
-  openId,
-  onClose,
-}: {
-  open: boolean;
-  entryId: GlossaryId | null;
-  openId: number;
-  onClose: () => void;
-}) {
+export function GlossaryDrawer({ open, entryId, openId, onClose }: { open: boolean; entryId: GlossaryId | null; openId: number; onClose: () => void }) {
   const reduceMotion = useReducedMotion();
   return (
     <AnimatePresence>
@@ -35,7 +25,7 @@ export function GlossaryDrawer({
         <>
           <motion.div
             key="backdrop"
-            className="fixed inset-0 z-[72] bg-black/50"
+            className="fixed inset-0 z-drawer-backdrop bg-black/50"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -44,7 +34,7 @@ export function GlossaryDrawer({
           />
           <motion.div
             key="panel"
-            className="fixed inset-y-0 right-0 z-[73] flex w-[min(400px,100vw)] flex-col border-l border-line bg-panel shadow-lg"
+            className="fixed inset-y-0 right-0 z-drawer flex w-[min(400px,100vw)] flex-col border-l border-line bg-panel shadow-lg"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
@@ -105,10 +95,10 @@ function GlossaryPanel({ entryId, openId, onClose }: { entryId: GlossaryId | nul
   return (
     <div ref={panelRef} role="dialog" inert={!isPresent} aria-labelledby={titleId} className="flex min-h-0 flex-1 flex-col gap-2 p-3">
       <div className="flex flex-shrink-0 items-center justify-between">
-        <h2 id={titleId} className="text-xs font-semibold uppercase tracking-wide text-[#9aa3b8]">
+        <h2 id={titleId} className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
           Glossary
         </h2>
-        <button type="button" className="focus-ring text-xs text-[#9aa3b8] hover:text-accent" onClick={onClose}>
+        <button type="button" className="focus-ring text-xs text-fg-muted hover:text-accent" onClick={onClose}>
           Close
         </button>
       </div>
@@ -119,10 +109,10 @@ function GlossaryPanel({ entryId, openId, onClose }: { entryId: GlossaryId | nul
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search terms"
         aria-label="Search the glossary"
-        className="focus-ring flex-shrink-0 rounded border border-line bg-ink px-2 py-1.5 text-sm text-[#e7e9ee] placeholder:text-[#6b7385]"
+        className="focus-ring flex-shrink-0 rounded border border-line bg-ink px-2 py-1.5 text-sm text-fg placeholder:text-fg-dim"
       />
       <div data-testid="glossary-list" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-3">
-        {results.length === 0 && <p className="px-2.5 py-2 text-xs text-[#9aa3b8]">Nothing matches “{query.trim()}”.</p>}
+        {results.length === 0 && <p className="px-2.5 py-2 text-xs text-fg-muted">Nothing matches “{query.trim()}”.</p>}
         {searching ? (
           <div className="flex flex-col gap-1">
             {results.map((entry) => (
@@ -158,13 +148,13 @@ function Entry({ entry, highlighted, showGroup }: { entry: GlossaryEntry; highli
       className={`focus-ring scroll-mt-8 rounded-md border px-2.5 py-2 ${highlighted ? "border-accent bg-accent/10" : "border-transparent"}`}
     >
       <div className="flex items-baseline gap-1.5">
-        <h4 id={nameId} className="text-sm font-semibold text-[#e7e9ee]">
+        <h4 id={nameId} className="text-sm font-semibold text-fg">
           {entry.name}
         </h4>
         {entry.symbol && <CardText text={entry.symbol} className="text-xs" />}
-        {showGroup && <span className="ml-auto text-[10px] uppercase tracking-wider text-[#6b7385]">{entry.group}</span>}
+        {showGroup && <span className="ml-auto text-[10px] uppercase tracking-wider text-fg-dim">{entry.group}</span>}
       </div>
-      <CardText text={entry.text} className="mt-0.5 text-xs leading-relaxed text-[#c3c9d6]" />
+      <CardText text={entry.text} className="mt-0.5 text-xs leading-relaxed text-fg-soft" />
     </article>
   );
 }

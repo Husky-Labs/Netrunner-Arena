@@ -112,7 +112,8 @@ function rowsFor(def: CardDef, currentStrength: number | null): KeyRow[] {
   const cost = (label: string, amount: number | null, text: string) =>
     rows.push({ label, value: amount === null ? "X" : `${amount}c`, text: amount === null ? `${text} The card's text sets it.` : text });
   const trashCost = (amount: number | null) => {
-    if (amount !== null) rows.push({ label: "Trash cost", value: `${amount}c`, symbol: "[trash]", text: "What the Runner pays to trash it when they access it." });
+    if (amount !== null)
+      rows.push({ label: "Trash cost", value: `${amount}c`, symbol: "[trash]", text: "What the Runner pays to trash it when they access it." });
   };
   const memory = (amount: number | null) => {
     if (amount !== null) rows.push({ label: "Memory cost", value: `${amount}`, symbol: "[mu]", text: "Memory units (MU) it uses while installed." });

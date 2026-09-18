@@ -1,4 +1,4 @@
-import { apply, resolveEffect, serialize, type Effect, type Side } from "@netrunner/engine";
+import { apply, eventField, resolveEffect, serialize, type Effect, type Side } from "@netrunner/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiLeadMs } from "./aiPacing";
 import { loadSavedGame, type SaveStorage } from "./savedGame";
@@ -64,7 +64,7 @@ describe("mulligans", () => {
     keepHand();
     store().skipAiPlayback();
 
-    const kinds = store().log.map((entry) => `${entry.event.kind}:${String(entry.event.side)}`);
+    const kinds = store().log.map((entry) => `${entry.event.kind}:${String(eventField(entry.event, "side"))}`);
     expect(kinds.slice(0, 2)).toEqual(["hand-kept:corp", expect.stringMatching(/^(hand-kept|mulligan-taken):runner$/)]);
     expect(store().gameState!.turn).toMatchObject({ activePlayer: "corp", turnNumber: 1, phase: "corp-action" });
     expect(store().turnStartSnapshot).toBe(snapshot());
@@ -75,7 +75,7 @@ describe("mulligans", () => {
     expect(store().pendingAiSteps).toHaveLength(1);
     store().skipAiPlayback();
     expect(store().gameState!.pendingPrompt).toMatchObject({ player: "runner", kind: "mulligan" });
-    expect(store().log.map((entry) => entry.event.side)).toEqual(["corp"]);
+    expect(store().log.map((entry) => eventField(entry.event, "side"))).toEqual(["corp"]);
   });
 });
 

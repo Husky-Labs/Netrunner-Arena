@@ -34,7 +34,7 @@ function FlowStrip({ view, phase }: { view: PlayerView; phase: RunPhase }) {
           role="img"
           tabIndex={0}
           aria-label={`Run step: ${FLOW_STEPS[activeIndex]?.label ?? phase}`}
-          className="focus-ring flex items-center gap-1 rounded-sm text-[10px] uppercase tracking-wide text-[#7a8296]"
+          className="focus-ring flex items-center gap-1 rounded-sm text-[10px] uppercase tracking-wide text-fg-faint"
         >
           {FLOW_STEPS.map((step, i) => (
             <span
@@ -76,7 +76,7 @@ function IceTrack({ view }: { view: PlayerView }) {
             key={stop.key}
             aria-current={state === "current" ? "step" : undefined}
             className={`relative flex min-w-[4.5rem] flex-col items-center gap-1 text-[11px] ${
-              state === "current" ? "font-semibold text-[#e7e9ee]" : state === "passed" ? "text-[#9aa3b8]" : "text-[#7a8296]"
+              state === "current" ? "font-semibold text-fg" : state === "passed" ? "text-fg-muted" : "text-fg-faint"
             }`}
           >
             {i > 0 && (
@@ -198,8 +198,8 @@ function PhaseNote({ view }: { view: PlayerView }) {
   }
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs uppercase tracking-wide text-[#9aa3b8]">{heading}</span>
-      <span className="text-xs text-[#9aa3b8]">{text}</span>
+      <span className="text-xs uppercase tracking-wide text-fg-muted">{heading}</span>
+      <span className="text-xs text-fg-muted">{text}</span>
     </div>
   );
 }
@@ -232,17 +232,17 @@ export function RunScene({ view, actions, reserveRight }: { view: PlayerView; ac
 
   return (
     <>
-      <div className="run-backdrop-enter pointer-events-none fixed inset-0 z-[22] bg-ink/90 backdrop-blur-md" aria-hidden />
+      <div className="run-backdrop-enter pointer-events-none fixed inset-0 z-run-backdrop bg-ink/90 backdrop-blur-md" aria-hidden />
       {/* Absolute over the table's rows, not a grid item: an in-flow item there
           would push the table's halves into a second column and squeeze the
           board, your hand and the controls. */}
       <section
         aria-label={`Run on ${server}`}
-        className="run-scene-enter absolute inset-0 z-[24] col-start-1 row-start-2 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2"
+        className="run-scene-enter absolute inset-0 z-run-scene col-start-1 row-start-2 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2"
       >
         <div className="flex flex-shrink-0 flex-wrap items-start gap-x-6 gap-y-2">
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-[0.12em] text-[#7a8296]">Run on</span>
+            <span className="text-[10px] uppercase tracking-[0.12em] text-fg-faint">Run on</span>
             <span className="text-lg font-semibold leading-tight text-accent">{server}</span>
           </div>
           <IceTrack view={view} />

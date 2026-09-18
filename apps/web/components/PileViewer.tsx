@@ -16,7 +16,7 @@ function closeViewer() {
 }
 
 function SectionLabel({ children }: { children: ReactNode }) {
-  return <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#9aa3b8]">{children}</h3>;
+  return <h3 className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">{children}</h3>;
 }
 
 /**
@@ -89,7 +89,7 @@ export function PileViewer({ view, pile, zoomEdge }: { view: PlayerView; pile: D
       <CardGridOverlay
         heading={pileHeading(view, pile)}
         detail="Most recently discarded first."
-        layer="z-[75]"
+        layer="z-pile-viewer"
         onDismiss={closeViewer}
         dialogRef={dialogRef}
         controls={
@@ -103,7 +103,7 @@ export function PileViewer({ view, pile, zoomEdge }: { view: PlayerView; pile: D
           </button>
         }
       >
-        {faceUp.length === 0 && faceDown.length === 0 && <p className="text-xs text-[#9aa3b8]">Empty.</p>}
+        {faceUp.length === 0 && faceDown.length === 0 && <p className="text-xs text-fg-muted">Empty.</p>}
         {grouped && <SectionLabel>Face up · {faceUp.length}</SectionLabel>}
         {faceUp.length > 0 && (
           <CardGrid>
@@ -123,7 +123,7 @@ export function PileViewer({ view, pile, zoomEdge }: { view: PlayerView; pile: D
           </>
         )}
       </CardGridOverlay>
-      <div className="pointer-events-none fixed inset-0 z-[76]">
+      <div className="pointer-events-none fixed inset-0 z-pile-viewer-zoom">
         <HoverZoom view={view} place={zoomEdge} />
       </div>
     </>

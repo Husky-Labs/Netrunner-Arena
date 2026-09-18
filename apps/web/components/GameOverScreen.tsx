@@ -1,7 +1,7 @@
 "use client";
 
 import type { GameState } from "@netrunner/engine";
-import { matchupLabel, seedNote, winReason } from "../lib/labels";
+import { matchupLabel, seedNote, winReason } from "../lib/eventText";
 import { useGameStore, type LogEntry } from "../lib/store";
 
 /**
@@ -24,7 +24,7 @@ export function GameOverScreen({ state, log, onReview }: { state: GameState; log
   const winner = state.winner;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-game-over flex items-center justify-center bg-black/70 p-4">
       <div
         role="dialog"
         aria-labelledby="game-over-title"
@@ -33,16 +33,13 @@ export function GameOverScreen({ state, log, onReview }: { state: GameState; log
         <h1 id="game-over-title" className="text-2xl font-bold text-accent">
           {winner === "draw" ? "Game drawn" : `${winner === "corp" ? "Corp" : "Runner"} wins`}
         </h1>
-        <p className="text-sm text-[#e7e9ee]">{winReason(state, log)}</p>
-        <p className="text-sm text-[#9aa3b8]">
-          Corp {state.corp.agendaPoints}/7 agenda points — Runner {state.runner.agendaPoints}/7 agenda points, turn{" "}
-          {state.turn.turnNumber}.
+        <p className="text-sm text-fg">{winReason(state, log)}</p>
+        <p className="text-sm text-fg-muted">
+          Corp {state.corp.agendaPoints}/7 agenda points — Runner {state.runner.agendaPoints}/7 agenda points, turn {state.turn.turnNumber}.
         </p>
         <div className="flex flex-col items-center gap-1">
-          <p className="text-sm text-[#e7e9ee]">{matchupLabel(identities)}</p>
-          <code className="rounded border border-line bg-ink px-3 py-2 text-xs text-[#c3c9d6]">
-            {seedNote({ seed, humanSide, difficulty, identities })}
-          </code>
+          <p className="text-sm text-fg">{matchupLabel(identities)}</p>
+          <code className="rounded border border-line bg-ink px-3 py-2 text-xs text-fg-soft">{seedNote({ seed, humanSide, difficulty, identities })}</code>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" className="focus-ring rounded bg-accent px-4 py-3 font-semibold text-ink hover:brightness-110" onClick={rematch}>

@@ -33,7 +33,7 @@ export function TurnRecap() {
   return (
     // Right edge, growing up from the midline: below it are the piles and
     // turn controls.
-    <div className="pointer-events-none fixed bottom-1/2 right-3 z-40 w-72 pb-3">
+    <div className="pointer-events-none fixed bottom-1/2 right-3 z-turn-recap w-72 pb-3">
       <AnimatePresence>
         {recap && (
           <motion.section
@@ -43,7 +43,7 @@ export function TurnRecap() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.2 }}
-            className={`pointer-events-auto flex flex-col gap-2 rounded-lg border-l-4 border-y border-r border-y-line border-r-line bg-panel/95 p-3 text-xs text-[#c3c9d6] shadow-lg backdrop-blur-sm ${
+            className={`pointer-events-auto flex flex-col gap-2 rounded-lg border-l-4 border-y border-r border-y-line border-r-line bg-panel/95 p-3 text-xs text-fg-soft shadow-lg backdrop-blur-sm ${
               recap.side === "corp" ? "border-l-corp-red" : "border-l-runner-blue"
             }`}
           >
@@ -55,17 +55,17 @@ export function TurnRecap() {
                 <li key={i}>{line}</li>
               ))}
             </ul>
-            {recap.more > 0 && <p className="text-[#7a8296]">…and {recap.more} more in History.</p>}
+            {recap.more > 0 && <p className="text-fg-faint">…and {recap.more} more in History.</p>}
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 title="Turn it back on with Show turn recap in the ⚙ menu"
-                className="focus-ring rounded px-1 py-1 text-[11px] text-[#7a8296] underline-offset-2 hover:text-[#c3c9d6] hover:underline"
+                className="focus-ring rounded px-1 py-1 text-[11px] text-fg-faint underline-offset-2 hover:text-fg-soft hover:underline"
                 onClick={() => setShowTurnRecap(false)}
               >
                 Don't show again
               </button>
-              <button type="button" className="focus-ring rounded border border-line px-3 py-1 text-xs text-[#e7e9ee] hover:border-accent" onClick={dismiss}>
+              <button type="button" className="focus-ring rounded border border-line px-3 py-1 text-xs text-fg hover:border-accent" onClick={dismiss}>
                 Got it
               </button>
             </div>

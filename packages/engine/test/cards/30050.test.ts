@@ -34,7 +34,7 @@ describe("30050 Anoetic Void", () => {
     expect(result.error).toBeUndefined();
     expect(result.state.pendingPrompt?.kind).toBe("effect-choice");
     expect(result.state.pendingPrompt?.player).toBe("corp");
-    const options = result.state.pendingPrompt!.options as { id: string }[];
+    const options = result.state.pendingPrompt!.options as readonly { id: string }[];
     expect(options.map((o) => o.id).sort()).toEqual(["decline", "pay"]);
   });
 
@@ -62,7 +62,7 @@ describe("30050 Anoetic Void", () => {
     for (let i = 0; i < 2; i++) {
       expect(s.pendingPrompt?.kind).toBe("choose-card");
       expect(s.run).not.toBeNull(); // the run only ends once both are chosen
-      s = apply(s, { type: "resolve-prompt", optionId: (s.pendingPrompt!.options as { id: string }[])[0]!.id }).state;
+      s = apply(s, { type: "resolve-prompt", optionId: (s.pendingPrompt!.options as readonly { id: string }[])[0]!.id }).state;
     }
     expect(s.corp.hq.length).toBe(hqBefore - 2);
     expect(s.corp.archivesFaceDown.length).toBe(facedownBefore + 2); // unseen cards from HQ stay facedown

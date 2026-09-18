@@ -87,7 +87,11 @@ describe("30038 Ansel 1.0", () => {
     s = apply(s, { type: "resolve-prompt", optionId: assetId }).state;
     expect(s.pendingPrompt?.kind).toBe("effect-choice-subroutine");
     // An asset goes in a remote's root: the one Ansel protects (its root is empty) or a new one.
-    expect(options(s).map((o) => o.id).sort()).toEqual([remoteId, "new-remote"].sort());
+    expect(
+      options(s)
+        .map((o) => o.id)
+        .sort()
+    ).toEqual([remoteId, "new-remote"].sort());
 
     const credits = s.corp.credits;
     const result = apply(s, { type: "resolve-prompt", optionId: "new-remote" });
@@ -108,7 +112,11 @@ describe("30038 Ansel 1.0", () => {
     let s = reachInstall(moveCard(ice.state, ice.cardId, { kind: "archives", faceup: false }), iceId);
     s = apply(s, { type: "resolve-prompt", optionId: ice.cardId }).state;
     // Ice can protect any server, or a new remote.
-    expect(options(s).map((o) => o.id).sort()).toEqual(["archives", "hq", "new-remote", "rd", remoteId].sort());
+    expect(
+      options(s)
+        .map((o) => o.id)
+        .sort()
+    ).toEqual(["archives", "hq", "new-remote", "rd", remoteId].sort());
     expect(options(s).find((o) => o.id === remoteId)?.label).toBe("Install in Remote 1 (1c)");
 
     const credits = s.corp.credits;
