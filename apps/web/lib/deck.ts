@@ -1,5 +1,5 @@
 import { ALL_CARDS, asCardCode, deckCodes, deckForIdentity, type CardCode } from "@netrunner/data";
-import type { GameSetup } from "@netrunner/engine";
+import type { GameSetup, Side } from "@netrunner/engine";
 
 /**
  * The System Gateway tutorial identities (no ability), which play the
@@ -19,6 +19,17 @@ export const DEFAULT_IDENTITIES: IdentityChoice = { corp: CORP_IDENTITY, runner:
 /** Every identity in the card pool, per side — what the home screen offers. */
 export const CORP_IDENTITIES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "corp" && c.typeCode === "identity").map((c) => c.code);
 export const RUNNER_IDENTITIES: CardCode[] = ALL_CARDS.filter((c) => c.sideCode === "runner" && c.typeCode === "identity").map((c) => c.code);
+
+/**
+ * A side's identities in the order the home screen's roster shows them: the
+ * starter identity first (it's the default and the one a first game should
+ * land on), then the rest in card-code order.
+ */
+export function identityRoster(side: Side): CardCode[] {
+  const all = side === "corp" ? CORP_IDENTITIES : RUNNER_IDENTITIES;
+  const starter = DEFAULT_IDENTITIES[side];
+  return [starter, ...all.filter((code) => code !== starter)];
+}
 
 /**
  * The game for `seed` with the chosen identities. Each identity plays its own

@@ -15,7 +15,10 @@ import { expect, test, type Page } from "@playwright/test";
  * accessible name is still "Run on X" (a real `<button>` rather than the
  * column itself — see ServerTile.tsx's own comment on why). The full log
  * lives in a `HistoryDrawer`, opened by the History button beside the ⚙
- * menu. The opponent's actions surface as toasts, but the human's own
+ * menu. The home screen is a character-select (`HomeScreen`): the side and
+ * difficulty toggles are title-cased buttons and the start button is "Jack
+ * in"; each side's identity is a radiogroup of portraits, left on its default
+ * (the starter identities) here. The opponent's actions surface as toasts, but the human's own
  * (turn-begins, draw, run-ends/complete) never do, so those are checked in
  * the drawer.
  *
@@ -32,10 +35,10 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "Netrunner vs. AI" })).toBeVisible();
-  await page.getByRole("button", { name: "runner", exact: true }).click();
-  await page.getByRole("button", { name: "normal", exact: true }).click();
+  await page.getByRole("button", { name: "Runner", exact: true }).click();
+  await page.getByRole("button", { name: "Normal", exact: true }).click();
   await page.getByPlaceholder("random").fill("29");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Jack in" }).click();
 
   await expect(page.getByRole("button", { name: "Game menu" })).toBeVisible();
   // Before turn 1 the Corp AI answers its mulligan (it keeps on this seed),
@@ -86,9 +89,9 @@ test("play as Runner: draw, run into an encounter, resolve it, and see the log/b
 
 test("a selected card's menu closes from its Close button", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByRole("button", { name: "Runner", exact: true }).click();
   await page.getByPlaceholder("random").fill("1");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Jack in" }).click();
   await page.getByRole("button", { name: "Keep hand" }).click();
   await expect(page.getByText("Choose an action")).toBeVisible();
 
@@ -110,9 +113,9 @@ test("a selected card's menu closes from its Close button", async ({ page }) => 
 
 test("the glossary opens from the table, searches, and opens at a readout's term", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "runner", exact: true }).click();
+  await page.getByRole("button", { name: "Runner", exact: true }).click();
   await page.getByPlaceholder("random").fill("1");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Jack in" }).click();
   await page.getByRole("button", { name: "Keep hand" }).click();
   await expect(page.getByText("Choose an action")).toBeVisible();
 
@@ -144,10 +147,10 @@ test("the glossary opens from the table, searches, and opens at a readout's term
 test("a card shown large has a key beside it, and ? opens the glossary at its type", async ({ page }) => {
   // Seed 29 as in the first test: Remote 1's Whitespace is rezzed when the run approaches it.
   await page.goto("/");
-  await page.getByRole("button", { name: "runner", exact: true }).click();
-  await page.getByRole("button", { name: "normal", exact: true }).click();
+  await page.getByRole("button", { name: "Runner", exact: true }).click();
+  await page.getByRole("button", { name: "Normal", exact: true }).click();
   await page.getByPlaceholder("random").fill("29");
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Jack in" }).click();
   await page.getByRole("button", { name: "Keep hand" }).click();
   await expect(page.getByText("Choose an action")).toBeVisible();
   const key = page.getByText("Press ? for the glossary").locator("..");
@@ -213,7 +216,19 @@ test("a card shown large has a key beside it, and ? opens the glossary at its ty
 
 test("home screen renders and offers the core new-game controls", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "corp", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "runner", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Corp", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Runner", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Jack in" })).toBeVisible();
+
+  // Each side picks its identity from a roster of every identity for that
+  // side, opening on the starter one (lib/deck.ts's `identityRoster`).
+  const runnerRoster = page.getByRole("radiogroup", { name: "Runner identity" });
+  await expect(runnerRoster.getByRole("radio", { name: "The Catalyst: Convention Breaker" })).toBeChecked();
+  await expect(page.getByRole("radiogroup", { name: "Corp identity" }).getByRole("radio", { name: "The Syndicate: Profit over Principle" })).toBeChecked();
+
+  // Picking another identity swaps in its ability and the deck it plays.
+  await runnerRoster.getByRole("radio", { name: "Zahya Sadeghi: Versatile Smuggler" }).click();
+  await expect(runnerRoster.getByRole("radio", { name: "Zahya Sadeghi: Versatile Smuggler" })).toBeChecked();
+  await expect(page.getByRole("heading", { name: "Zahya Sadeghi" })).toBeVisible();
+  await expect(page.getByText("Stolen Goods")).toBeVisible();
 });

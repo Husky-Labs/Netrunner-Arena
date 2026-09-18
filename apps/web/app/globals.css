@@ -235,3 +235,145 @@ body {
   -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent);
   mask-image: radial-gradient(closest-side, #000 60%, transparent);
 }
+
+/* ── Home screen ───────────────────────────────────────────────────────────
+   The character-select main menu (`HomeScreen`): Runner on the left, Corp on
+   the right, each half tinted with the chosen identity's faction colour
+   (`--tint`, set per side from lib/factions.ts). Tailwind handles the layout;
+   these are the parts it can't express — clipped corners, the 3D card tilt,
+   the drifting art layer and the outlined nameplate. */
+
+.home {
+  --home-tilt: 22deg;
+  --home-persp: 700px;
+  --home-art-blur: 3.2px;
+  --home-art-drift: 15s;
+  --home-art-zoom: 1.14;
+  /* The VS diamond is a rotated square, so its tips reach (√2 − 1) / 2 of its
+     width past its layout box. The margin adds that back, minus the column's
+     own gap, so `--home-vs-gap` is the clearance you actually see at the tips. */
+  --home-vs-size: clamp(64px, 7vw, 96px);
+  --home-vs-gap: 50px;
+}
+
+/* A notched panel corner, the cheap "this is a HUD" tell. */
+.home-cut {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.home-scanlines {
+  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+}
+
+/* The blown-up identity art behind each half. The negative inset gives the
+   slow zoom room to run without ever exposing an edge. */
+.home-art {
+  inset: -14% -12%;
+  background-size: 150%;
+  background-position: center 14%;
+  filter: saturate(0.55) contrast(1.1) blur(var(--home-art-blur));
+  animation: home-drift var(--home-art-drift) cubic-bezier(0.4, 0.1, 0.6, 0.9) infinite alternate;
+  will-change: transform;
+}
+/* Half a cycle apart, so the two halves breathe independently; in sync the
+   whole screen pulses as one and reads as a rendering fault. */
+.home-art-offset {
+  animation-delay: calc(var(--home-art-drift) / -2);
+}
+@keyframes home-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(var(--home-art-zoom));
+  }
+}
+
+/* Each identity card turns on its vertical axis with its outer edge toward
+   the viewer, so the two halves splay apart around the VS; hovering levels it
+   to face you. `--tilt-dir` (+1 left, -1 right) keeps this one rule for both
+   sides, so the hover can't lose a specificity race with a per-side override. */
+.home-card {
+  transform: perspective(var(--home-persp)) rotateY(calc(var(--home-tilt) * var(--tilt-dir, 1)));
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.home-card:hover,
+.home-card:focus-within {
+  transform: perspective(var(--home-persp)) rotateY(0deg);
+}
+
+/* Bracket frame around the selected card, drawn just outside it. */
+.home-brackets::before,
+.home-brackets::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--tint);
+}
+.home-brackets::before {
+  top: -14px;
+  left: -14px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.home-brackets::after {
+  bottom: -14px;
+  right: -14px;
+  border-left: 0;
+  border-top: 0;
+}
+
+.home-vs {
+  width: var(--home-vs-size);
+  margin: calc(var(--home-vs-gap) - 14px + var(--home-vs-size) * 0.2071) 0;
+}
+
+/* The side's name as a bottom nameplate: outlined for the AI, solid and lit
+   for the side you're playing. */
+.home-nameplate {
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--tint) 70%, transparent);
+}
+.home-nameplate-you {
+  color: var(--tint);
+  -webkit-text-stroke: 0;
+  text-shadow: 0 0 26px color-mix(in srgb, var(--tint) 55%, transparent);
+}
+
+/* A new identity glitches in rather than cutting. */
+@keyframes home-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    filter: brightness(2.4) saturate(0);
+  }
+  55% {
+    filter: brightness(1.1);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.home-swap {
+  animation: home-swap 340ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The blanket rule above collapses every animation to 0.001ms, which would
+     spin this infinite loop rather than stop it. */
+  .home-art {
+    animation: none !important;
+  }
+}
+
+/* Stacked on a narrow window, where there's no centre axis to splay around. */
+@media (max-width: 900px) {
+  .home-card {
+    transform: none;
+  }
+}

@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Main Menu Prototype — Character Select</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #07090e; --panel: #101521; --line: #2a3240; --text: #e7e9ee; --muted: #9aa3b8;
+    --dim: #737c92;
+    --accent: #e0a72e; --blue: #00d1ff; --red: #ff3b38;
+    --tilt: 22deg; --persp: 700px;   /* selected-card perspective */
+    --art-blur: 3.2px; --art-drift: 15s; --art-zoom: 1.14;   /* background art */
+    --vs-size: clamp(64px, 7vw, 96px); --vs-gap: 50px;   /* VS diamond + clearance at its tips */
+    --runner: #00d1ff;      /* left side base */
+    --corp: #ff3b38;        /* right side base */
+    --runner-f: #00d1ff;    /* faction tint, set per selection */
+    --corp-f: #ff3b38;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--ink); color: var(--text); overflow: hidden;
+    font: 14px/1.45 "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  img { display: block; }
+  .mono { font-family: "Share Tech Mono", ui-monospace, monospace; }
+
+  /* ───────── chrome: scanlines, vignette, grid ───────── */
+  .fx { position: fixed; inset: 0; pointer-events: none; z-index: 90; }
+  .fx.scan { background: repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
+  .fx.vig { background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0,0,0,.75) 100%); }
+
+  /* ───────── layout ───────── */
+  .shell { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; }
+
+  /* top bar */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 26px 10px; position: relative; z-index: 40; }
+  .lockup { display: flex; align-items: baseline; gap: 12px; }
+  .lockup h1 { margin: 0; font-size: clamp(16px, 2vw, 24px); font-weight: 700; letter-spacing: .26em; text-transform: uppercase; }
+  .lockup h1 em { font-style: normal; color: var(--accent); }
+  .lockup .build { font-size: 10px; letter-spacing: .22em; color: var(--dim); text-transform: uppercase; }
+  .topbar nav { display: flex; gap: 4px; }
+  .navbtn { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); padding: 7px 14px; border: 1px solid transparent; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  .navbtn:hover { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.03); }
+
+  /* the two halves + the seam */
+  .stage { position: relative; display: grid; grid-template-columns: 1fr clamp(210px, 20vw, 290px) 1fr; min-height: 0; }
+
+  .side { position: relative; display: grid; grid-template-rows: auto auto auto; align-content: center; min-height: 0; padding: 10px 0 14px; overflow: hidden; gap: clamp(10px, 1.8vh, 22px); }
+  .side .wash { position: absolute; inset: 0; z-index: 0; transition: background 420ms ease; }
+  .side.runner .wash {
+    background:
+      radial-gradient(ellipse at 18% 40%, color-mix(in srgb, var(--runner-f) 26%, transparent), transparent 62%),
+      linear-gradient(105deg, color-mix(in srgb, var(--runner-f) 10%, transparent), transparent 58%);
+  }
+  .side.corp .wash {
+    background:
+      radial-gradient(ellipse at 82% 40%, color-mix(in srgb, var(--corp-f) 26%, transparent), transparent 62%),
+      linear-gradient(-105deg, color-mix(in srgb, var(--corp-f) 10%, transparent), transparent 58%);
+  }
+  /* blown-up art bleeding behind each half */
+  .side .bleed { position: absolute; inset: -14% -12%; z-index: 0; background-size: 150%; background-position: center 14%;
+    opacity: .2; filter: saturate(.55) contrast(1.1) blur(var(--art-blur)); transition: opacity 320ms ease;
+    animation: drift var(--art-drift) cubic-bezier(.4,.1,.6,.9) infinite alternate; will-change: transform; }
+  .side.corp .bleed { animation-delay: calc(var(--art-drift) / -2); }
+  @keyframes drift { from { transform: scale(1); } to { transform: scale(var(--art-zoom)); } }
+  .side.runner .bleed { mask-image: linear-gradient(100deg, #000 8%, transparent 78%); }
+  .side.corp .bleed { mask-image: linear-gradient(-100deg, #000 8%, transparent 78%); }
+  .side > * { position: relative; z-index: 1; }
+
+  /* side header */
+  .side-head { display: flex; align-items: flex-end; gap: 14px; padding: 0 clamp(26px, 3.4vw, 60px);
+    border-top: 1px solid color-mix(in srgb, var(--tint) 35%, transparent); padding-top: 10px; }
+  .side.corp .side-head { flex-direction: row-reverse; }
+  .side-head .label { font-size: clamp(22px, 3.4vw, 46px); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; line-height: 1;
+    color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--tint) 70%, #fff 0%); }
+  .side.runner { --tint: var(--runner-f); }
+  .side.corp { --tint: var(--corp-f); }
+  .side.is-you .side-head .label { color: var(--tint); -webkit-text-stroke: 0; text-shadow: 0 0 26px color-mix(in srgb, var(--tint) 55%, transparent); }
+  .pill { font-size: 10px; margin-bottom: 6px; letter-spacing: .2em; text-transform: uppercase; padding: 4px 10px; border: 1px solid var(--line); color: var(--dim);
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  .side.is-you .pill { border-color: var(--tint); color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); }
+
+  /* hero: card + dossier */
+  .hero { display: flex; align-items: center; gap: clamp(14px, 2vw, 30px); padding: 0 clamp(26px, 3.4vw, 60px); min-height: 0; }
+  .side.corp .hero { flex-direction: row-reverse; }
+  .side.corp .cardframe img { box-shadow: -26px 28px 64px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08), 0 0 40px color-mix(in srgb, var(--corp-f) 30%, transparent); }
+
+  .cardframe { position: relative; flex: none; height: clamp(190px, 38vh, 350px); aspect-ratio: 300/419;
+    transform: perspective(var(--persp)) rotateY(var(--tilt)); transform-style: preserve-3d;
+    transition: transform 420ms cubic-bezier(.22,.61,.36,1); }
+  .side.corp .cardframe { transform: perspective(var(--persp)) rotateY(calc(var(--tilt) * -1)); }
+  .side .cardframe:hover, .side.corp .cardframe:hover { transform: perspective(var(--persp)) rotateY(0deg); }
+  .cardframe img { width: 100%; height: 100%; object-fit: cover; border-radius: 3px;
+    box-shadow: 26px 28px 64px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08), 0 0 40px color-mix(in srgb, var(--tint) 30%, transparent); }
+  .cardframe::before { content: ""; position: absolute; inset: -9px; border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent);
+    clip-path: polygon(0 0, 34% 0, 34% 2px, 66% 2px, 66% 0, 100% 0, 100% 34%, calc(100% - 2px) 34%, calc(100% - 2px) 66%, 100% 66%, 100% 100%, 66% 100%, 66% calc(100% - 2px), 34% calc(100% - 2px), 34% 100%, 0 100%, 0 66%, 2px 66%, 2px 34%, 0 34%); }
+  .cardframe .corner { position: absolute; width: 14px; height: 14px; border: 2px solid var(--tint); }
+  .cardframe .c1 { top: -14px; left: -14px; border-right: 0; border-bottom: 0; }
+  .cardframe .c2 { top: -14px; right: -14px; border-left: 0; border-bottom: 0; }
+  .cardframe .c3 { bottom: -14px; left: -14px; border-right: 0; border-top: 0; }
+  .cardframe .c4 { bottom: -14px; right: -14px; border-left: 0; border-top: 0; }
+
+  .dossier { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+  .side.corp .dossier { text-align: right; align-items: flex-end; }
+  .faction { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--tint); }
+  .faction .chip { width: 9px; height: 9px; background: var(--tint); transform: rotate(45deg); }
+  .who { margin: 0; font-size: clamp(17px, 2.1vw, 28px); font-weight: 700; line-height: 1.08; letter-spacing: .01em; }
+  .who small { display: block; font-size: .56em; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+  .ability { margin: 0; font-size: clamp(12px, 1.05vw, 14px); color: #cfd5e4; max-width: 42ch; border-left: 2px solid color-mix(in srgb, var(--tint) 60%, transparent); padding-left: 11px; }
+  .side.corp .ability { border-left: 0; border-right: 2px solid color-mix(in srgb, var(--corp-f) 60%, transparent); padding-left: 0; padding-right: 11px; }
+  .flavor { margin: 0; font-size: 12px; font-style: italic; color: var(--dim); max-width: 42ch; }
+  .sym { color: var(--accent); font-family: "Share Tech Mono", monospace; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .meta span { border: 1px solid var(--line); padding: 4px 9px; background: rgba(0,0,0,.35); }
+  .meta b { color: var(--text); font-weight: 600; }
+
+  /* roster strip */
+  .roster { display: flex; gap: 10px; padding: 0 clamp(26px, 3.4vw, 60px); margin-top: clamp(22px, 5vh, 50px); }
+  .side.corp .roster { justify-content: flex-end; }
+  .slot { position: relative; width: clamp(58px, 6.2vw, 86px); aspect-ratio: 1; flex: none; overflow: hidden; border: 1px solid var(--line);
+    background: var(--panel); filter: saturate(.35) brightness(.62); transition: filter 180ms ease, transform 180ms ease, border-color 180ms ease;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  .slot img { width: 100%; height: 100%; object-fit: cover; object-position: center 16%; }
+  .slot .tag { position: absolute; inset: auto 0 0 0; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; text-align: center;
+    padding: 4px 3px; background: linear-gradient(to top, rgba(0,0,0,.95) 55%, transparent); color: #e7e9ee;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot:hover { filter: none; transform: translateY(-3px); border-color: color-mix(in srgb, var(--tint) 70%, transparent); }
+  .slot[aria-pressed="true"] { filter: none; border-color: var(--tint); box-shadow: 0 0 0 1px var(--tint), 0 0 22px color-mix(in srgb, var(--tint) 45%, transparent); }
+  .slot[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--tint); }
+
+  /* ───────── center column ───────── */
+  .center { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 10px 6px 16px; }
+  .center::before, .center::after { content: ""; position: absolute; top: -1px; bottom: -1px; width: 22px;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--edge) 60%, transparent) 14%, color-mix(in srgb, var(--edge) 60%, transparent) 86%, transparent); }
+  .center::before { --edge: var(--runner-f); left: -22px; clip-path: polygon(100% 0, 100% 1px, 1px 100%, 0 100%, 0 calc(100% - 1px), calc(100% - 1px) 0); }
+  .center::after { --edge: var(--corp-f); right: -22px; clip-path: polygon(0 0, 1px 0, 100% calc(100% - 1px), 100% 100%, calc(100% - 1px) 100%, 0 1px); }
+  .seam { position: absolute; inset: 0 -22px; background: linear-gradient(to bottom, rgba(7,9,14,0), rgba(7,9,14,.9) 22%, rgba(7,9,14,.9) 78%, rgba(7,9,14,0));
+    clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
+  .center > * { position: relative; z-index: 1; }
+
+  .vs { display: grid; place-items: center; width: var(--vs-size); aspect-ratio: 1; transform: rotate(45deg);
+    margin: calc(var(--vs-gap) - 14px + var(--vs-size) * 0.2071) 0;
+    border: 1px solid var(--line); background: linear-gradient(135deg, rgba(0,209,255,.14), rgba(255,59,56,.14)); }
+  .vs span { transform: rotate(-45deg); font-size: clamp(20px, 2.4vw, 32px); font-weight: 700; letter-spacing: .06em; color: var(--text); text-shadow: 0 0 20px rgba(255,255,255,.35); }
+
+  .block { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .block > h3 { margin: 0; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: var(--dim); }
+  .seg { display: flex; width: 100%; border: 1px solid var(--line); }
+  .seg button { flex: 1; padding: 8px 4px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+  .seg.play button[aria-pressed="true"][data-v="runner"] { background: var(--runner); }
+  .seg.play button[aria-pressed="true"][data-v="corp"] { background: var(--corp); }
+  .seg.diff button[aria-pressed="true"] { background: var(--accent); }
+
+  .seedrow { display: flex; width: 100%; border: 1px solid var(--line); background: rgba(0,0,0,.4); }
+  .seedrow label { display: grid; place-items: center; padding: 0 9px; font-size: 10px; letter-spacing: .16em; color: var(--dim); border-right: 1px solid var(--line); }
+  .seedrow input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); padding: 8px; font-family: "Share Tech Mono", monospace; font-size: 12px; }
+
+  .jack { position: relative; width: 100%; padding: 15px 8px; margin-top: 4px; font-size: 14px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--ink); background: var(--accent);
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); transition: filter 140ms ease, transform 140ms ease; }
+  .jack:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  .jack:active { transform: translateY(1px); }
+  .hint { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); text-align: center; }
+
+  /* bottom bar */
+  .footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 26px 12px; border-top: 1px solid rgba(42,50,64,.6);
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); position: relative; z-index: 40; }
+  .keys { display: flex; gap: 14px; }
+  .keys b { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--line); color: var(--muted); font-weight: 400; }
+  .hazard { height: 5px; background: repeating-linear-gradient(-45deg, var(--accent) 0 9px, #0b0e14 9px 18px); opacity: .5; }
+
+  /* select glitch */
+  @keyframes swapin { 0% { opacity: 0; transform: translateY(6px) scale(.985); filter: brightness(2.4) saturate(0); } 55% { filter: brightness(1.1); } 100% { opacity: 1; transform: none; filter: none; } }
+  .swapping .cardframe img, .swapping .dossier { animation: swapin 340ms ease-out; }
+  @keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
+  .sweep { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+  .sweep i { position: absolute; top: 0; bottom: 0; width: 36%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tint) 35%, transparent), transparent); animation: sweep 420ms ease-out forwards; }
+
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+    .side .bleed { animation: none !important; } }
+
+  /* narrow: stack the halves */
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .shell { position: static; }
+    .stage { grid-template-columns: 1fr; }
+    .center { order: 3; padding: 20px; }
+    .side.corp .hero, .side.corp .side-head { flex-direction: row; }
+    .side.corp .dossier { text-align: left; align-items: flex-start; }
+    .side.corp .roster { justify-content: flex-start; }
+    .cardframe, .side.corp .cardframe { transform: none; }
+    .side.corp .ability { border-right: 0; padding-right: 0; border-left: 2px solid color-mix(in srgb, var(--corp-f) 60%, transparent); padding-left: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="fx scan"></div>
+<div class="fx vig"></div>
+
+<div class="shell">
+  <header class="topbar">
+    <div class="lockup">
+      <h1>Netrunner <em>vs.</em> AI</h1>
+      <span class="build mono">Select combatants // sys.gateway</span>
+    </div>
+    <nav>
+      <button class="navbtn">Continue</button>
+      <button class="navbtn">How to play</button>
+      <button class="navbtn">Card list</button>
+      <button class="navbtn">Settings</button>
+    </nav>
+  </header>
+
+  <div class="stage">
+    <!-- ───── RUNNER ───── -->
+    <section class="side runner is-you" id="side-runner">
+      <div class="wash"></div>
+      <div class="bleed" id="bleed-runner"></div>
+      <div class="hero">
+        <div class="cardframe">
+          <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+          <img id="card-runner" alt="">
+        </div>
+        <div class="dossier">
+          <div class="faction"><i class="chip"></i><span id="faction-runner"></span></div>
+          <h2 class="who" id="name-runner"></h2>
+          <p class="ability" id="ability-runner"></p>
+          <p class="flavor" id="flavor-runner"></p>
+          <div class="meta">
+            <span>Deck <b id="deck-runner"></b></span>
+            <span>Cards <b id="size-runner"></b></span>
+          </div>
+        </div>
+      </div>
+      <div class="roster" id="roster-runner"></div>
+      <div class="side-head">
+        <span class="label">Runner</span>
+        <span class="pill" id="pill-runner">You</span>
+      </div>
+    </section>
+
+    <!-- ───── CENTER ───── -->
+    <div class="center">
+      <div class="seam"></div>
+      <div class="block">
+        <h3>You play</h3>
+        <div class="seg play" id="seg-play">
+          <button data-v="runner" aria-pressed="true">Runner</button>
+          <button data-v="corp" aria-pressed="false">Corp</button>
+        </div>
+      </div>
+
+      <div class="vs"><span>VS</span></div>
+
+      <div class="block">
+        <h3><span id="ai-label">Corp</span> AI</h3>
+        <div class="seg diff" id="seg-diff">
+          <button data-v="easy" aria-pressed="false">Easy</button>
+          <button data-v="normal" aria-pressed="true">Normal</button>
+          <button data-v="hard" aria-pressed="false">Hard</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="seedrow">
+          <label class="mono" for="seed">Seed</label>
+          <input id="seed" class="mono" placeholder="random" inputmode="numeric">
+        </div>
+      </div>
+
+      <button class="jack" id="jack">Jack in</button>
+      <p class="hint" id="hint"></p>
+    </div>
+
+    <!-- ───── CORP ───── -->
+    <section class="side corp" id="side-corp">
+      <div class="wash"></div>
+      <div class="bleed" id="bleed-corp"></div>
+      <div class="hero">
+        <div class="cardframe">
+          <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+          <img id="card-corp" alt="">
+        </div>
+        <div class="dossier">
+          <div class="faction"><i class="chip"></i><span id="faction-corp"></span></div>
+          <h2 class="who" id="name-corp"></h2>
+          <p class="ability" id="ability-corp"></p>
+          <p class="flavor" id="flavor-corp"></p>
+          <div class="meta">
+            <span>Deck <b id="deck-corp"></b></span>
+            <span>Cards <b id="size-corp"></b></span>
+          </div>
+        </div>
+      </div>
+      <div class="roster" id="roster-corp"></div>
+      <div class="side-head">
+        <span class="label">Corp</span>
+        <span class="pill" id="pill-corp">AI · Normal</span>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <div class="keys">
+      <span><b>←</b><b>→</b> Select</span>
+      <span><b>Tab</b> Switch side</span>
+      <span><b>↵</b> Jack in</span>
+    </div>
+    <span>Unofficial fan project · Null Signal Games</span>
+  </footer>
+  <div class="hazard"></div>
+</div>
+
+<script>
+const IMG = (code) => `https://card-images.netrunnerdb.com/v2/large/${code}.jpg`;
+
+const FACTION = {
+  "anarch":             { name: "Anarch",         color: "#ff6a1f" },
+  "criminal":           { name: "Criminal",       color: "#2f7ff0" },
+  "shaper":             { name: "Shaper",         color: "#3fb950" },
+  "neutral-runner":     { name: "Neutral",        color: "#00d1ff" },
+  "haas-bioroid":       { name: "Haas-Bioroid",   color: "#9b6cf0" },
+  "jinteki":            { name: "Jinteki",        color: "#e23b4a" },
+  "nbn":                { name: "NBN",            color: "#ffcc2f" },
+  "weyland-consortium": { name: "Weyland",        color: "#1fa87a" },
+  "neutral-corp":       { name: "Neutral",        color: "#ff3b38" },
+};
+
+const RUNNERS = [
+  { code: "30076", title: "The Catalyst", sub: "Convention Breaker", faction: "neutral-runner", text: "Starter game only.", flavor: "Are you ready to start something big?", deck: "System Gateway Starter Runner", size: 30 },
+  { code: "30001", title: "René “Loup” Arcemont", sub: "Party Animal", faction: "anarch", text: "The first time each turn you trash a card you are accessing, gain 1[credit] and draw 1 card.", flavor: "Run wyld.", deck: "Party Hard", size: 40 },
+  { code: "30010", title: "Zahya Sadeghi", sub: "Versatile Smuggler", faction: "criminal", text: "Once per turn → When a run on HQ or R&D ends, you may gain 1[credit] for each time you accessed a card during that run.", flavor: "I obtain your desire.", deck: "Stolen Goods", size: 40 },
+  { code: "30019", title: "Tāo Salonga", sub: "Telepresence Magician", faction: "shaper", text: "Whenever an agenda is scored or stolen, you may swap 2 installed pieces of ice.", flavor: "Sufficient skill is indistinguishable from magic.", deck: "Planning Ahead", size: 40 },
+];
+
+const CORPS = [
+  { code: "30077", title: "The Syndicate", sub: "Profit over Principle", faction: "neutral-corp", text: "Starter game only.", flavor: "You work for us. You just donʼt know it yet.", deck: "System Gateway Starter Corp", size: 30 },
+  { code: "30035", title: "Haas-Bioroid", sub: "Precision Design", faction: "haas-bioroid", text: "You get +1 maximum hand size.\nWhenever you score an agenda, you may add 1 card from Archives to HQ.", flavor: "Not an Atom Misplaced.", deck: "Discretion Advised", size: 44 },
+  { code: "30043", title: "Jinteki", sub: "Restoring Humanity", faction: "jinteki", text: "When your discard phase ends, if there is a facedown card in Archives, gain 1[credit].", flavor: "An End to Suffering.", deck: "Advanced Yomi", size: 44 },
+  { code: "30051", title: "NBN", sub: "Reality Plus", faction: "nbn", text: "The first time each turn the Runner takes a tag, gain 2[credit] or draw 2 cards.", flavor: "Why Settle for Real?", deck: "Hyper Velocity", size: 44 },
+  { code: "30059", title: "Weyland Consortium", sub: "Built to Last", faction: "weyland-consortium", text: "Whenever you advance a card, gain 2[credit] if it had no advancement counters.", flavor: "Here to Stay.", deck: "Quick and Dirty", size: 44 },
+];
+
+const state = { runner: 0, corp: 0, you: "runner", diff: "normal", focus: "runner" };
+
+/** [credit]/[click] as glyphs — the real screen uses <CardText>. */
+function symbols(text) {
+  return text
+    .replace(/\[credit\]/g, '<span class="sym">₡</span>')
+    .replace(/\[click\]/g, '<span class="sym">▷</span>')
+    .replace(/\n/g, "<br>");
+}
+
+function buildRoster(side, list) {
+  const host = document.getElementById(`roster-${side}`);
+  host.innerHTML = "";
+  list.forEach((id, i) => {
+    const b = document.createElement("button");
+    b.className = "slot";
+    b.setAttribute("aria-pressed", String(i === state[side]));
+    b.title = `${id.title}: ${id.sub}`;
+    b.innerHTML = `<img src="${IMG(id.code)}" alt=""><span class="tag">${id.title}</span>`;
+    b.onclick = () => { state.focus = side; select(side, i); };
+    host.appendChild(b);
+  });
+}
+
+function select(side, index) {
+  const list = side === "runner" ? RUNNERS : CORPS;
+  state[side] = (index + list.length) % list.length;
+  const id = list[state[side]];
+  const panel = document.getElementById(`side-${side}`);
+  const fac = FACTION[id.faction];
+
+  document.documentElement.style.setProperty(side === "runner" ? "--runner-f" : "--corp-f", fac.color);
+  document.getElementById(`card-${side}`).src = IMG(id.code);
+  document.getElementById(`card-${side}`).alt = `${id.title}: ${id.sub}`;
+  document.getElementById(`bleed-${side}`).style.backgroundImage = `url(${IMG(id.code)})`;
+  document.getElementById(`faction-${side}`).textContent = fac.name;
+  document.getElementById(`name-${side}`).innerHTML = `${id.title}<small>${id.sub}</small>`;
+  document.getElementById(`ability-${side}`).innerHTML = symbols(id.text);
+  document.getElementById(`flavor-${side}`).textContent = `“${id.flavor}”`;
+  document.getElementById(`deck-${side}`).textContent = id.deck;
+  document.getElementById(`size-${side}`).textContent = id.size;
+
+  panel.querySelectorAll(".slot").forEach((el, i) => el.setAttribute("aria-pressed", String(i === state[side])));
+
+  // glitch-in
+  panel.classList.remove("swapping");
+  void panel.offsetWidth;
+  panel.classList.add("swapping");
+  const sweep = document.createElement("div");
+  sweep.className = "sweep";
+  sweep.innerHTML = "<i></i>";
+  panel.appendChild(sweep);
+  setTimeout(() => sweep.remove(), 460);
+  updateHint();
+}
+
+function updateRoles() {
+  const ai = state.you === "runner" ? "corp" : "runner";
+  document.getElementById("side-runner").classList.toggle("is-you", state.you === "runner");
+  document.getElementById("side-corp").classList.toggle("is-you", state.you === "corp");
+  const d = state.diff[0].toUpperCase() + state.diff.slice(1);
+  document.getElementById(`pill-${state.you}`).textContent = "You";
+  document.getElementById(`pill-${ai}`).textContent = `AI · ${d}`;
+  document.getElementById("ai-label").textContent = ai === "corp" ? "Corp" : "Runner";
+  document.querySelectorAll("#seg-play button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === state.you)));
+  document.querySelectorAll("#seg-diff button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === state.diff)));
+  updateHint();
+}
+
+function updateHint() {
+  const r = RUNNERS[state.runner], c = CORPS[state.corp];
+  document.getElementById("hint").textContent = state.you === "runner" ? `${r.title} vs. ${c.title} AI` : `${c.title} vs. ${r.title} AI`;
+}
+
+document.getElementById("seg-play").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.you = b.dataset.v; updateRoles();
+};
+document.getElementById("seg-diff").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.diff = b.dataset.v; updateRoles();
+};
+document.getElementById("jack").onclick = () => {
+  const r = RUNNERS[state.runner], c = CORPS[state.corp];
+  const seed = document.getElementById("seed").value.trim() || "random";
+  alert(`Mockup only.\n\nYou: ${state.you}\nRunner: ${r.title} (${r.deck})\nCorp: ${c.title} (${c.deck})\nAI: ${state.diff}\nSeed: ${seed}`);
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft") { select(state.focus, state[state.focus] - 1); e.preventDefault(); }
+  if (e.key === "ArrowRight") { select(state.focus, state[state.focus] + 1); e.preventDefault(); }
+  if (e.key === "Tab") { state.focus = state.focus === "runner" ? "corp" : "runner"; document.getElementById(`side-${state.focus}`).scrollIntoView({ block: "nearest" }); e.preventDefault(); }
+  if (e.key === "Enter") document.getElementById("jack").click();
+});
+
+buildRoster("runner", RUNNERS);
+buildRoster("corp", CORPS);
+select("runner", 0);
+select("corp", 0);
+updateRoles();
+</script>
+</body>
+</html>
