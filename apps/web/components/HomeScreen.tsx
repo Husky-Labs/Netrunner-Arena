@@ -6,6 +6,7 @@ import type { Side } from "@netrunner/engine";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { identityRoster, type IdentityChoice } from "../lib/deck";
 import { FACTION_STYLE } from "../lib/factions";
+import { jackInHandoffMs, prefersReducedMotion } from "../lib/jackIn";
 import { invalidSeedLabel } from "../lib/labels";
 import { loadGameSetup } from "../lib/savedGame";
 import { MAX_SEED, parseSeed } from "../lib/seed";
@@ -140,7 +141,8 @@ function SidePanel({
 
   return (
     <section
-      className="relative grid min-h-0 grid-rows-[auto_auto_auto] content-center gap-[clamp(10px,1.8vh,22px)] overflow-clip pb-4 pt-2.5"
+      className="home-side relative grid min-h-0 grid-rows-[auto_auto_auto] content-center gap-[clamp(10px,1.8vh,22px)] overflow-clip pb-4 pt-2.5"
+      data-side={side}
       style={{ "--tint": faction.color, "--tilt-dir": corp ? -1 : 1 } as CSSProperties}
     >
       <div
@@ -275,7 +277,19 @@ export function HomeScreen() {
   const [difficulty, setDifficulty] = useState<Difficulty>("normal");
   const [seedText, setSeedText] = useState("");
   const [identities, setIdentities] = useState<IdentityChoice>(() => useGameStore.getState().identities);
+  // Whether the jack-in sequence is playing; the game starts when it lands.
+  const [jacking, setJacking] = useState(false);
+  const handoff = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startGame = useGameStore((s) => s.startGame);
+
+  // The screen unmounts the moment the game starts, so the pending handoff has
+  // to be dropped if anything else takes us away first.
+  useEffect(
+    () => () => {
+      if (handoff.current) clearTimeout(handoff.current);
+    },
+    []
+  );
 
   // Read from this browser's storage once mounted, not while rendering, so the prerendered page matches the first render.
   useEffect(() => {
@@ -290,13 +304,19 @@ export function HomeScreen() {
   const aiSide: Side = side === "runner" ? "corp" : "runner";
 
   function handleStart() {
-    if (seedInput.kind === "invalid") return;
+    if (seedInput.kind === "invalid" || jacking) return;
+    // Rolled once, here: a random seed picked after the sequence would be a
+    // different game from the one the screen just committed to.
     const seed = seedInput.kind === "seed" ? seedInput.seed : Math.floor(Math.random() * 1_000_000);
-    startGame(side, difficulty, seed, identities);
+    setJacking(true);
+    handoff.current = setTimeout(() => startGame(side, difficulty, seed, identities), jackInHandoffMs(prefersReducedMotion()));
   }
 
   return (
-    <main className="home font-display relative grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip">
+    <main
+      className={`home font-display relative grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip ${jacking ? "jacking pointer-events-none" : ""}`}
+      aria-busy={jacking}
+    >
       <div aria-hidden className="home-scanlines pointer-events-none fixed inset-0 z-[90]" />
       <div
         aria-hidden
@@ -304,7 +324,7 @@ export function HomeScreen() {
         style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0,0,0,.75) 100%)" }}
       />
 
-      <header className="relative z-40 flex items-center justify-between gap-4 px-6 pb-2.5 pt-3.5">
+      <header className="home-chrome relative z-40 flex items-center justify-between gap-4 px-6 pb-2.5 pt-3.5">
         <div className="flex items-baseline gap-3">
           <h1 className="text-[clamp(16px,2vw,24px)] font-bold uppercase tracking-[0.26em]">
             Netrunner <span className="text-accent">vs.</span> AI
@@ -333,13 +353,15 @@ export function HomeScreen() {
           />
 
           <div className="relative z-[1] flex w-full flex-col items-center gap-3.5">
-            <Segmented
-              label="You play"
-              options={["runner", "corp"] as const}
-              value={side}
-              onChange={setSide}
-              tone={(v) => (v === "runner" ? "bg-runner-blue" : "bg-corp-red")}
-            />
+            <div className="home-chrome w-full">
+              <Segmented
+                label="You play"
+                options={["runner", "corp"] as const}
+                value={side}
+                onChange={setSide}
+                tone={(v) => (v === "runner" ? "bg-runner-blue" : "bg-corp-red")}
+              />
+            </div>
 
             <div
               aria-hidden
@@ -349,43 +371,45 @@ export function HomeScreen() {
               <span className="-rotate-45 text-[clamp(20px,2.4vw,32px)] font-bold tracking-wide drop-shadow-[0_0_20px_rgba(255,255,255,.35)]">VS</span>
             </div>
 
-            <Segmented label={`${titleCase(aiSide)} AI`} options={DIFFICULTIES} value={difficulty} onChange={setDifficulty} tone={() => "bg-accent"} />
+            <div className="home-chrome flex w-full flex-col items-center gap-3.5">
+              <Segmented label={`${titleCase(aiSide)} AI`} options={DIFFICULTIES} value={difficulty} onChange={setDifficulty} tone={() => "bg-accent"} />
 
-            <div className="flex w-full flex-col items-center gap-1.5">
-              <div className={`flex w-full border bg-black/40 ${seedError ? "border-red-400" : "border-line"}`}>
-                <label htmlFor="seed" className="grid place-items-center border-r border-line px-2.5 text-[10px] uppercase tracking-[0.16em] text-fg-dim">
-                  Seed
-                </label>
-                <input
-                  id="seed"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="random"
-                  value={seedText}
-                  onChange={(e) => setSeedText(e.target.value)}
-                  aria-invalid={seedError !== null}
-                  aria-describedby={seedError ? "seed-error" : undefined}
-                  className="focus-ring min-w-0 flex-1 bg-transparent p-2 text-xs text-fg placeholder:text-fg-dim"
-                />
+              <div className="flex w-full flex-col items-center gap-1.5">
+                <div className={`flex w-full border bg-black/40 ${seedError ? "border-red-400" : "border-line"}`}>
+                  <label htmlFor="seed" className="grid place-items-center border-r border-line px-2.5 text-[10px] uppercase tracking-[0.16em] text-fg-dim">
+                    Seed
+                  </label>
+                  <input
+                    id="seed"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="random"
+                    value={seedText}
+                    onChange={(e) => setSeedText(e.target.value)}
+                    aria-invalid={seedError !== null}
+                    aria-describedby={seedError ? "seed-error" : undefined}
+                    className="focus-ring min-w-0 flex-1 bg-transparent p-2 text-xs text-fg placeholder:text-fg-dim"
+                  />
+                </div>
+                {seedError && (
+                  <span id="seed-error" className="text-center text-[11px] text-red-400">
+                    {seedError}
+                  </span>
+                )}
               </div>
-              {seedError && (
-                <span id="seed-error" className="text-center text-[11px] text-red-400">
-                  {seedError}
-                </span>
-              )}
-            </div>
 
-            <button
-              type="button"
-              onClick={handleStart}
-              disabled={seedError !== null}
-              className="home-cut focus-ring mt-1 w-full bg-accent px-2 py-4 text-sm font-bold uppercase tracking-[0.22em] text-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
-            >
-              Jack in
-            </button>
-            <p className="text-center text-[10px] uppercase tracking-wider text-fg-dim">
-              {getCard(identities[side]).title.split(":")[0]} vs. {getCard(identities[aiSide]).title.split(":")[0]} AI
-            </p>
+              <button
+                type="button"
+                onClick={handleStart}
+                disabled={seedError !== null}
+                className="home-jack home-cut focus-ring mt-1 w-full bg-accent px-2 py-4 text-sm font-bold uppercase tracking-[0.22em] text-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100"
+              >
+                Jack in
+              </button>
+              <p className="text-center text-[10px] uppercase tracking-wider text-fg-dim">
+                {getCard(identities[side]).title.split(":")[0]} vs. {getCard(identities[aiSide]).title.split(":")[0]} AI
+              </p>
+            </div>
           </div>
         </div>
 
@@ -398,7 +422,7 @@ export function HomeScreen() {
         />
       </div>
 
-      <footer className="relative z-40 flex items-center justify-between gap-4 border-t border-line/60 px-6 pb-3 pt-2.5 text-[10px] uppercase tracking-wider text-fg-dim">
+      <footer className="home-chrome relative z-40 flex items-center justify-between gap-4 border-t border-line/60 px-6 pb-3 pt-2.5 text-[10px] uppercase tracking-wider text-fg-dim">
         <span className="hidden sm:inline">← → Select · ↵ Jack in</span>
         <span className="normal-case tracking-normal">
           Unofficial fan project. Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast. Netrunner is currently developed by Null Signal Games.
@@ -413,7 +437,24 @@ export function HomeScreen() {
           , never monetized.
         </span>
       </footer>
-      <div aria-hidden className="h-[5px] opacity-50" style={{ background: "repeating-linear-gradient(-45deg, #e0a72e 0 9px, #0b0e14 9px 18px)" }} />
+      {jacking && (
+        <div aria-hidden className="home-jackfx">
+          <div className="home-jf-black" />
+          <div className="home-jf-grid" />
+          <div className="home-jf-status font-mono">
+            <p>Link established</p>
+            <p>Uploading {deckForIdentity(identities[side]).name}</p>
+            <p>Handshake ok</p>
+          </div>
+          <div className="home-jf-flash" />
+        </div>
+      )}
+
+      <div
+        aria-hidden
+        className="home-chrome h-[5px] opacity-50"
+        style={{ background: "repeating-linear-gradient(-45deg, #e0a72e 0 9px, #0b0e14 9px 18px)" }}
+      />
     </main>
   );
 }

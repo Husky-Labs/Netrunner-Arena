@@ -201,6 +201,65 @@
     .cardframe, .side.corp .cardframe { transform: none; }
     .side.corp .ability { border-right: 0; padding-right: 0; border-left: 2px solid color-mix(in srgb, var(--corp-f) 60%, transparent); padding-left: 11px; }
   }
+
+  /* ---------- Jack-in sequence ---------- */
+  /* Four beats over ~1.3s: CHARGE (the cards level and flare), SLAM (the VS
+     swallows the screen, white flash), TUNNEL (the halves wipe outward, a
+     grid rushes past), LINK (status lines on black). */
+  #jackfx { position: fixed; inset: 0; z-index: 100; pointer-events: none; display: none; }
+  body.jacking #jackfx { display: block; }
+  #jackfx > * { position: absolute; inset: 0; }
+
+  .jf-black, .jf-grid, .jf-flash { opacity: 0; }
+  .jf-black { background: var(--ink); }
+  body.jacking .jf-black { animation: jf-black 420ms 380ms ease-in forwards; }
+  @keyframes jf-black { to { opacity: 1; } }
+
+  .jf-grid { background-image: linear-gradient(rgba(0,209,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(0,209,255,.4) 1px, transparent 1px);
+    background-size: 64px 64px; background-position: center; }
+  body.jacking .jf-grid { animation: jf-grid 900ms 480ms cubic-bezier(.35,0,.75,.6) forwards; }
+  @keyframes jf-grid { from { opacity: 0; transform: scale(.15); } 30% { opacity: .85; } to { opacity: 0; transform: scale(3.4); } }
+
+  .jf-status { display: grid; place-content: center; gap: 10px; text-align: center; }
+  .jf-status p { margin: 0; font-family: "Share Tech Mono", monospace; font-size: 13px; letter-spacing: .26em; text-transform: uppercase;
+    color: var(--blue); opacity: 0; text-shadow: 0 0 18px rgba(0,209,255,.7); }
+  body.jacking .jf-status p { animation: jf-line 900ms ease-out forwards; }
+  body.jacking .jf-status p:nth-child(1) { animation-delay: 700ms; }
+  body.jacking .jf-status p:nth-child(2) { animation-delay: 880ms; }
+  body.jacking .jf-status p:nth-child(3) { animation-delay: 1060ms; color: var(--accent); text-shadow: 0 0 18px rgba(224,167,46,.7); }
+  @keyframes jf-line { from { opacity: 0; letter-spacing: .5em; } to { opacity: 1; letter-spacing: .26em; } }
+
+  .jf-flash { background: #fff; }
+  body.jacking .jf-flash { animation: jf-flash 520ms 360ms ease-out forwards; }
+  @keyframes jf-flash { 0% { opacity: 0; } 16% { opacity: .9; } 100% { opacity: 0; } }
+
+  /* CHARGE: both cards snap flat and surge toward the viewer. */
+  body.jacking .cardframe { animation: jf-card 400ms cubic-bezier(.3,.8,.4,1) forwards; }
+  @keyframes jf-card { to { transform: perspective(var(--persp)) rotateY(0deg) scale(1.09); filter: brightness(1.7) contrast(1.1); } }
+
+  /* SLAM: the diamond opens up and takes the screen with it. */
+  body.jacking .vs { animation: jf-vs 640ms 160ms cubic-bezier(.6,0,.2,1) forwards; }
+  @keyframes jf-vs { to { transform: rotate(45deg) scale(30); opacity: 0; } }
+
+  /* TUNNEL: the two halves part and leave. */
+  body.jacking .side.runner { animation: jf-part-l 760ms 300ms cubic-bezier(.7,0,.3,1) forwards; }
+  body.jacking .side.corp { animation: jf-part-r 760ms 300ms cubic-bezier(.7,0,.3,1) forwards; }
+  @keyframes jf-part-l { to { transform: translateX(-104%); opacity: 0; } }
+  @keyframes jf-part-r { to { transform: translateX(104%); opacity: 0; } }
+
+  /* everything else just gets out of the way */
+  body.jacking .topbar, body.jacking .footer, body.jacking .hazard,
+  body.jacking .center .block, body.jacking .jack, body.jacking .hint { animation: jf-dim 260ms ease-in forwards; }
+  @keyframes jf-dim { to { opacity: 0; } }
+  body.jacking .jack { animation: jf-fire 260ms ease-out forwards; }
+  @keyframes jf-fire { 0% { filter: brightness(1); } 30% { filter: brightness(2.6); } 100% { filter: brightness(1); opacity: 0; } }
+
+  /* Reduced motion: no rush, no flash — just go dark. */
+  @media (prefers-reduced-motion: reduce) {
+    body.jacking .cardframe, body.jacking .vs, body.jacking .side.runner, body.jacking .side.corp,
+    body.jacking .jf-grid, body.jacking .jf-flash { animation: none !important; }
+    body.jacking .jf-black { animation: jf-black 200ms linear forwards !important; }
+  }
 </style>
 </head>
 <body>
@@ -321,6 +380,17 @@
   <div class="hazard"></div>
 </div>
 
+<div id="jackfx" aria-hidden="true">
+  <div class="jf-black"></div>
+  <div class="jf-grid"></div>
+  <div class="jf-status">
+    <p>Link established</p>
+    <p>Uploading rig</p>
+    <p>Handshake ok</p>
+  </div>
+  <div class="jf-flash"></div>
+</div>
+
 <script>
 const IMG = (code) => `https://card-images.netrunnerdb.com/v2/large/${code}.jpg`;
 
@@ -433,10 +503,34 @@ document.getElementById("seg-diff").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.diff = b.dataset.v; updateRoles();
 };
+/**
+ * The jack-in sequence. In the app this runs while the game is being built,
+ * and the table takes over underneath it; here it plays out and resets so it
+ * can be watched again. HANDOFF_MS is when the real screen would swap.
+ */
+const HANDOFF_MS = 900;
+const SEQUENCE_MS = 2100;
+let jacking = false;
+
 document.getElementById("jack").onclick = () => {
+  if (jacking) return;
+  jacking = true;
+  document.body.classList.add("jacking");
+
   const r = RUNNERS[state.runner], c = CORPS[state.corp];
   const seed = document.getElementById("seed").value.trim() || "random";
-  alert(`Mockup only.\n\nYou: ${state.you}\nRunner: ${r.title} (${r.deck})\nCorp: ${c.title} (${c.deck})\nAI: ${state.diff}\nSeed: ${seed}`);
+  document.querySelector(".jf-status p:nth-child(2)").textContent =
+    `Uploading ${state.you === "runner" ? r.deck : c.deck}`;
+
+  setTimeout(() => {
+    console.log("[mockup] the table would take over here", { you: state.you, runner: r.title, corp: c.title, ai: state.diff, seed });
+  }, HANDOFF_MS);
+
+  // Mockup only: rewind so the sequence can be replayed.
+  setTimeout(() => {
+    document.body.classList.remove("jacking");
+    jacking = false;
+  }, SEQUENCE_MS);
 };
 
 document.addEventListener("keydown", (e) => {

@@ -377,3 +377,209 @@ body {
     transform: none;
   }
 }
+
+/* ── Jack-in sequence ──────────────────────────────────────────────────────
+   Starting a game from the menu plays out in four beats over ~1.25s, after
+   which the table takes over (`lib/jackIn.ts` holds the handoff timing):
+     CHARGE  the two identity cards snap flat out of their tilt and flare
+     SLAM    the VS diamond expands off-screen, peaking in a white flash
+     TUNNEL  the halves part and wipe off their own edges, a grid rushes past
+     LINK    status lines settle on black
+   Every selector here is class-only and self-contained: an id or a per-side
+   override would outrank the shared rules it has to cooperate with. */
+
+.home-jackfx {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  pointer-events: none;
+}
+.home.jacking .home-jackfx {
+  display: block;
+}
+.home-jackfx > * {
+  position: absolute;
+  inset: 0;
+}
+/* Only the layers that fade themselves in start hidden — the status block
+   stays visible and its lines carry their own opacity. */
+.home-jf-black,
+.home-jf-grid,
+.home-jf-flash {
+  opacity: 0;
+}
+
+.home-jf-black {
+  background: #07090e;
+}
+.home.jacking .home-jf-black {
+  animation: home-jf-black 420ms 380ms ease-in forwards;
+}
+@keyframes home-jf-black {
+  to {
+    opacity: 1;
+  }
+}
+
+.home-jf-grid {
+  background-image: linear-gradient(rgba(0, 209, 255, 0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 209, 255, 0.4) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: center;
+}
+.home.jacking .home-jf-grid {
+  animation: home-jf-grid 900ms 480ms cubic-bezier(0.35, 0, 0.75, 0.6) forwards;
+}
+@keyframes home-jf-grid {
+  from {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+.home-jf-status {
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.home-jf-status p {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #00d1ff;
+  opacity: 0;
+  text-shadow: 0 0 18px rgba(0, 209, 255, 0.7);
+}
+.home.jacking .home-jf-status p {
+  animation: home-jf-line 400ms ease-out forwards;
+}
+.home.jacking .home-jf-status p:nth-child(1) {
+  animation-delay: 560ms;
+}
+.home.jacking .home-jf-status p:nth-child(2) {
+  animation-delay: 690ms;
+}
+.home.jacking .home-jf-status p:nth-child(3) {
+  animation-delay: 820ms;
+  color: #e0a72e;
+  text-shadow: 0 0 18px rgba(224, 167, 46, 0.7);
+}
+@keyframes home-jf-line {
+  from {
+    opacity: 0;
+    letter-spacing: 0.5em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.26em;
+  }
+}
+
+.home-jf-flash {
+  background: #fff;
+}
+.home.jacking .home-jf-flash {
+  animation: home-jf-flash 520ms 360ms ease-out forwards;
+}
+@keyframes home-jf-flash {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* CHARGE */
+.home.jacking .home-card {
+  animation: home-jf-card 400ms cubic-bezier(0.3, 0.8, 0.4, 1) forwards;
+}
+@keyframes home-jf-card {
+  to {
+    transform: perspective(var(--home-persp)) rotateY(0deg) scale(1.09);
+    filter: brightness(1.7) contrast(1.1);
+  }
+}
+
+/* SLAM */
+.home.jacking .home-vs {
+  animation: home-jf-vs 640ms 160ms cubic-bezier(0.6, 0, 0.2, 1) forwards;
+}
+@keyframes home-jf-vs {
+  to {
+    transform: rotate(45deg) scale(30);
+    opacity: 0;
+  }
+}
+
+/* TUNNEL */
+.home.jacking .home-side[data-side="runner"] {
+  animation: home-jf-part-l 760ms 300ms cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+.home.jacking .home-side[data-side="corp"] {
+  animation: home-jf-part-r 760ms 300ms cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+@keyframes home-jf-part-l {
+  to {
+    transform: translateX(-104%);
+    opacity: 0;
+  }
+}
+@keyframes home-jf-part-r {
+  to {
+    transform: translateX(104%);
+    opacity: 0;
+  }
+}
+
+/* Everything else gets out of the way. */
+.home.jacking .home-chrome {
+  animation: home-jf-dim 260ms ease-in forwards;
+}
+@keyframes home-jf-dim {
+  to {
+    opacity: 0;
+  }
+}
+.home.jacking .home-jack {
+  animation: home-jf-fire 260ms ease-out forwards;
+}
+@keyframes home-jf-fire {
+  0% {
+    filter: brightness(1);
+  }
+  30% {
+    filter: brightness(2.6);
+  }
+  100% {
+    filter: brightness(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No rush and no flash — just go dark. The handoff shortens to match
+     (`jackInHandoffMs`), so nobody waits out an animation they can't see. */
+  .home.jacking .home-card,
+  .home.jacking .home-vs,
+  .home.jacking .home-side,
+  .home.jacking .home-jf-grid,
+  .home.jacking .home-jf-flash {
+    animation: none !important;
+  }
+  .home.jacking .home-jf-black {
+    animation: home-jf-black 200ms linear forwards !important;
+  }
+}
