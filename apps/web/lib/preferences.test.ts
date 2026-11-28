@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { loadAiSpeed, loadShowCardKey, loadShowTurnRecap, saveAiSpeed, saveShowCardKey, saveShowTurnRecap, type PreferenceStorage } from "./preferences";
+import {
+  loadAiSpeed,
+  loadDismissedHints,
+  loadShowCardKey,
+  loadShowHints,
+  loadShowTurnRecap,
+  saveAiSpeed,
+  saveDismissedHints,
+  saveShowCardKey,
+  saveShowHints,
+  saveShowTurnRecap,
+  type PreferenceStorage,
+} from "./preferences";
 
 function memoryStorage(): PreferenceStorage {
   const values = new Map<string, string>();
@@ -72,5 +84,31 @@ describe("AI speed preference", () => {
     expect(loadAiSpeed(storage)).toBe("normal");
     expect(() => saveAiSpeed("slow", blocked)).not.toThrow();
     expect(loadAiSpeed(blocked)).toBe("normal");
+  });
+});
+
+describe("first-game hint preferences", () => {
+  it("show hints until they're turned off", () => {
+    const storage = memoryStorage();
+    expect(loadShowHints(storage)).toBe(true);
+    saveShowHints(false, storage);
+    expect(loadShowHints(storage)).toBe(false);
+  });
+
+  it("remember which hints were dismissed, and ignore anything unreadable", () => {
+    const storage = memoryStorage();
+    expect(loadDismissedHints(storage)).toEqual([]);
+    saveDismissedHints(["runner-turn", "mulligan"], storage);
+    expect(loadDismissedHints(storage)).toEqual(["runner-turn", "mulligan"]);
+    storage.setItem("netrunner:dismissedHints", "{not json");
+    expect(loadDismissedHints(storage)).toEqual([]);
+    storage.setItem("netrunner:dismissedHints", JSON.stringify(["ok", 3]));
+    expect(loadDismissedHints(storage)).toEqual(["ok"]);
+  });
+
+  it("fall back to defaults, without throwing, when storage is blocked", () => {
+    expect(() => saveDismissedHints(["x"], blocked)).not.toThrow();
+    expect(loadDismissedHints(blocked)).toEqual([]);
+    expect(loadShowHints(blocked)).toBe(true);
   });
 });

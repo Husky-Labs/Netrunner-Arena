@@ -6,14 +6,14 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 
 ## Screens
 
-- **Home** (`HomeScreen`): a character-select screen — Runner on the left, Corp on the right, each showing its identity's card, ability, flavour and deck over a roster of every identity for that side (`identityRoster`, starter first). Picking one retints that whole half with its faction colour (`lib/factions.ts`). On a narrow window (below `lg`) the halves and centre column stack and the page scrolls. The centre column holds which side you play, the AI's difficulty (labelled for whichever side the AI takes), an optional seed and Jack in. Starts at the last game's choices. Jack in plays a four-beat transition (`lib/jackIn.ts` times the handoff, `.home.jacking` in globals.css draws it) and the table takes over once the screen is covered; with reduced motion it's a short fade and the wait shortens to match. The display face is `next/font`'s Chakra Petch, self-hosted and used only here; the table keeps the system stack.
+- **Home** (`HomeScreen`): a character-select screen — Runner on the left, Corp on the right, each showing its identity's card, ability, flavour and deck over a roster of every identity for that side (`identityRoster`, starter first). Picking one retints that whole half with its faction colour (`lib/factions.ts`). On a narrow window (below `lg`) the halves and centre column stack and the page scrolls. The centre column holds which side you play, the AI's difficulty (labelled for whichever side the AI takes), an optional seed and Jack in, and a How to play button. Starts at the last game's choices. Jack in plays a four-beat transition (`lib/jackIn.ts` times the handoff, `.home.jacking` in globals.css draws it) and the table takes over once the screen is covered; with reduced motion it's a short fade and the wait shortens to match. The display face is `next/font`'s Chakra Petch, self-hosted and used only here; the table keeps the system stack.
 - **Saved game** (`lib/savedGame.ts`): the game in progress is saved to `localStorage` after each action, rewind and game start. Reopening the page resumes it, replaying the AI's reply identically. Leaving mid-game asks first. The save is removed on game over or Quit.
 - **Table** (`app/page.tsx`): one full-window table modeled on MTG Arena, with no side panels and no page scroll. Your side is always at the bottom.
 - **Game over** (`GameOverScreen`): after the last run result plays. How the game was won, the score, Rematch, Review the table, New game, and a copyable seed/side/difficulty string. Hidden cards are then shown (the engine's `revealedView`), except R&D and the Stack.
 
 ## The table
 
-- **Top band:** the opponent's readout, their hand face down (`HandPeek`), and `TableMenu`: ? (glossary), History (log), ⚙ (card key, turn recap, AI speed, Rewind, Quit). Rewind confirms first and goes back to the start of your latest turn; the AI replays the same from there. Nothing limits rewinds.
+- **Top band:** the opponent's readout, their hand face down (`HandPeek`), and `TableMenu`: ? (glossary), History (log), ⚙ (How to play, card key, turn recap, hints, AI speed, Rewind, Quit). Rewind confirms first and goes back to the start of your latest turn; the AI replays the same from there. Nothing limits rewinds.
 - **Corp half** (`ServerRow` → `ServerTile`): a column per server (remotes, HQ, R&D, Archives), root at the Corp's edge, ice toward the Runner, a Run button at the Runner's end.
 - **Runner half** (`RigArea`): programs, hardware and resources in labeled groups.
 - **Bottom band:** your readout, your hand (`HandFan`), piles (`Piles`) and `TurnControls`.
@@ -39,6 +39,8 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Scoring** (`ScoreMoment`, `lib/scoreMoment.ts`): a score or steal shows the points mid-table, traces them to the scorer's Agenda tile, then counts them. It shares the run-result queue; Escape skips it.
 - **Log** (`HistoryDrawer`, `describeEvent` in `lib/eventText.ts`): events newest first, one sentence each, with time and turn. Card names follow your current view.
 - **Glossary** (`GlossaryDrawer`, `lib/glossary.ts`): every term in plain words, grouped, searchable by name, alias or text. Opened from a tip, it jumps to that term.
+- **How to play** (`HowToPlay`, text in `lib/firstGame.ts`): the game in five short parts, each linking to its glossary terms, from the home screen, the ⚙ menu or a hint.
+- **First-game hints** (`FirstGameHint`, `currentHint` in `lib/firstGame.ts`): a small card at the table's left edge saying what to do now (your turn, a run, defending a run, an installed agenda). None while a prompt is up. It takes no input beyond itself and nothing waits for it. "Got it" retires that hint; "No more hints" or the ⚙ switch turns them off, and turning them back on starts them over (`lib/helpStore.ts`, remembered in `lib/preferences.ts`).
 - **Reduced motion:** animation is dropped, but AI pacing, run results and scores keep their timing. Subroutine reveals are skipped.
 
 ## Decks
@@ -48,7 +50,7 @@ Each identity plays its own preconstructed deck (`lib/deck.ts` → `deckForIdent
 ## Not built
 
 - AI in a Web Worker: it runs on the main thread, fast enough not to block.
-- Tutorial mode (spec §10.4); the glossary doesn't link to the Comprehensive Rules.
+- A scripted tutorial game (spec §10.4): there's How to play and first-game hints instead. The glossary doesn't link to the Comprehensive Rules.
 - IndexedDB image cache and preload toggle (spec §10.2). Images need the CDN; the text fallback always works.
 - Action-log export at game over.
 - Counters on scored agendas (the score area is a list of names).
