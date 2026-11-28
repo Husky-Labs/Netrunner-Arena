@@ -18,8 +18,10 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Runner half** (`RigArea`): programs, hardware and resources in labeled groups.
 - **Bottom band:** your readout, your hand (`HandFan`), piles (`Piles`) and `TurnControls`.
 - **Sizing** (`lib/tableLayout.ts`): both halves draw cards at the largest size where both fit, so the table shrinks as it fills; bands, hand and readouts scale with the window. On a row too wide even at the smallest size, that row scrolls sideways with ‹ › buttons.
+- **Phones** (`tableMetrics`' `compact` and `short`): on a narrow window (a phone held upright) the turn controls become one row, then your readout with your Runner piles, then your hand across the full width; a selected hand card stays in the fan (its menu shows it large), the menu starts below the top band, an opponent Runner's piles move into their half, and the run scene's side panel goes under the tunnel. On a short window (a phone on its side) the usual layout keeps going with smaller hand cards, readouts and turn buttons, and a run also covers the top band. Five or more servers still scroll sideways on a phone.
+- **Touch** (`lib/touch.ts`, `lib/cardHover.ts`): a long press does what hovering does: shows a card large, or opens a tip, without pressing the button underneath. A tap does it too on things that aren't buttons (a stat tile, an opponent's card, a portrait). The next touch elsewhere puts it away.
 - **Readouts** (`PlayerAvatar`): portrait, credit badge, stat tiles (clicks, agenda, MU/tags/link for the Runner, bad publicity/tags for the Corp), scored agendas, and an Overclock pill. Warnings (tags, bad publicity) are red. Every element has a tip (`Tip`, wording in `lib/glossary.ts`) ending in "Learn more", which opens the glossary.
-- **Cards** (`CardView`): NetrunnerDB images, a text card if the image fails, a card back when hidden. Token pills, hosted-card badges, and an icebreaker's current strength. Hovering or focusing shows the card large (`HoverZoom`) with a key of what its stats, types and keywords mean (`CardKeyPanel`, built by `lib/cardKey.ts`). K or the ⚙ menu toggles the key (`lib/preferences.ts`).
+- **Cards** (`CardView`): NetrunnerDB images, a text card if the image fails, a card back when hidden. Token pills, hosted-card badges, and an icebreaker's current strength. Hovering or keyboard focus shows the card large (`HoverZoom`) with a key (under the card on a phone) of what its stats, types and keywords mean (`CardKeyPanel`, built by `lib/cardKey.ts`). K or the ⚙ menu toggles the key (`lib/preferences.ts`).
 
 ## Acting
 
@@ -54,7 +56,6 @@ Each identity plays its own preconstructed deck (`lib/deck.ts` → `deckForIdent
 - Counters on scored agendas (the score area is a list of names).
 - Animated changes to readout stats other than agenda points and click pips.
 - A full accessibility pass (spec §10.5): a card menu opened from the keyboard doesn't take focus, and during a card-choice prompt clicking a glowing card chooses it at once.
-- A phone layout: below about 600px wide your readout, hand and turn controls overlap, and the run panel crowds the tunnel.
 
 ## Testing
 

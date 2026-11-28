@@ -8,11 +8,18 @@ import { CardText } from "./CardText";
  * means, then its type, subtypes and keywords, explained. Like the zoom it's
  * only to read, so it takes no pointer events; ? opens the glossary at the
  * card's type. Each name runs straight into its explanation, to stay short
- * enough to fit beside the card.
+ * enough to fit beside the card. `stacked` puts it under the card instead,
+ * on a phone, where it gets the height the card leaves.
  */
-export function CardKeyPanel({ cardKey }: { cardKey: CardKey }) {
+export function CardKeyPanel({ cardKey, stacked = false }: { cardKey: CardKey; stacked?: boolean }) {
   return (
-    <div className="flex max-h-[calc(100dvh-1.5rem)] w-72 max-w-[calc(100vw-var(--zoom-w,18rem)-2.5rem)] flex-col gap-2 overflow-hidden rounded-lg border border-line bg-panel/95 p-2.5 text-[11px] leading-snug text-fg-soft shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
+    <div
+      className={`flex w-72 flex-col ${
+        stacked
+          ? "max-h-[calc(100dvh-var(--zoom-w,18rem)*1.4-2.5rem)] max-w-[calc(100vw-1.5rem)]"
+          : "max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-var(--zoom-w,18rem)-2.5rem)]"
+      } gap-2 overflow-hidden rounded-lg border border-line bg-panel/95 p-2.5 text-[11px] leading-snug text-fg-soft shadow-[0_12px_40px_rgba(0,0,0,0.75)]`}
+    >
       {cardKey.rows.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {cardKey.rows.map((row) => (

@@ -221,10 +221,26 @@ function PhaseNote({ view }: { view: PlayerView }) {
  * forward. The Corp's rez buttons are on the cards in the tunnel.
  *
  * `reserveRight` keeps the footer clear of the piles and turn controls in
- * the bottom-right corner.
+ * the bottom-right corner. On a `compact` table (a phone held upright) the
+ * panel spans the width under the tunnel instead of standing at its side,
+ * and the gates stand in what's left above it.
  */
-export function RunScene({ view, actions, reserveRight }: { view: PlayerView; actions: Action[]; reserveRight: number }) {
+export function RunScene({
+  view,
+  actions,
+  reserveRight,
+  compact = false,
+  fromTop = false,
+}: {
+  view: PlayerView;
+  actions: Action[];
+  reserveRight: number;
+  compact?: boolean;
+  /** Cover the top band's row too, for a short window; `page.tsx` hides the band meanwhile. */
+  fromTop?: boolean;
+}) {
   const [footerRef, footerSize] = useElementSize<HTMLDivElement>();
+  const [panelRef, panelSize] = useElementSize<HTMLDivElement>();
   const run = view.run;
   if (!run) return null;
   const server = serverLabel(run.attackedServer);
@@ -238,7 +254,7 @@ export function RunScene({ view, actions, reserveRight }: { view: PlayerView; ac
           board, your hand and the controls. */}
       <section
         aria-label={`Run on ${server}`}
-        className="run-scene-enter absolute inset-0 z-run-scene col-start-1 row-start-2 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2"
+        className={`run-scene-enter absolute inset-0 z-run-scene col-start-1 row-end-5 flex min-h-0 flex-col gap-2 px-3 py-2 ${fromTop ? "row-start-1" : "row-start-2"}`}
       >
         <div className="flex flex-shrink-0 flex-wrap items-start gap-x-6 gap-y-2">
           <div className="flex flex-col">
@@ -256,16 +272,25 @@ export function RunScene({ view, actions, reserveRight }: { view: PlayerView; ac
             takes the pointer on its own panels, leaving the gates hoverable. */}
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0">
-            <RunTunnel view={view} actions={actions} reserveBottom={footerSize.height} />
+            <RunTunnel view={view} actions={actions} reserveBottom={footerSize.height + (compact ? panelSize.height + 8 : 0)} />
           </div>
           <div className="pointer-events-none relative flex h-full flex-col">
-            <div className="flex min-h-0 flex-1 items-center justify-end py-2">
-              <div className="pointer-events-auto flex max-h-full min-h-0 w-[min(24rem,38%)] flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel/85 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm">
+            <div className={`flex min-h-0 flex-1 justify-end py-2 ${compact ? "items-end" : "items-center"}`}>
+              <div
+                ref={panelRef}
+                className={`pointer-events-auto flex min-h-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel/85 p-3 text-sm shadow-[0_10px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm ${
+                  compact ? "max-h-[45%] w-full" : "max-h-full w-[min(24rem,38%)]"
+                }`}
+              >
                 {atIce ? <EncounterView view={view} /> : <PhaseNote view={view} />}
               </div>
             </div>
-            <div ref={footerRef} className="flex flex-shrink-0 items-end gap-4" style={{ paddingRight: reserveRight }}>
-              <div className="pointer-events-auto min-w-0 flex-1">
+            <div
+              ref={footerRef}
+              className={`flex flex-shrink-0 items-end ${compact ? "flex-wrap justify-end gap-2" : "gap-4"}`}
+              style={{ paddingRight: reserveRight }}
+            >
+              <div className={`pointer-events-auto min-w-0 ${compact ? "basis-full" : "flex-1"}`}>
                 <RunRig view={view} actions={actions} />
               </div>
               <div className="pointer-events-auto">

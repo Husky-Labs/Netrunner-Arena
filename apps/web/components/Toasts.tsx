@@ -49,7 +49,7 @@ function actorSide(entry: LogEntry): Side {
   const side = eventField(entry.event, "side");
   return typeof side === "string" ? (side as Side) : entry.side;
 }
-export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEntry[]; humanSide: Side }) {
+export function Toasts({ view, log, humanSide, compact = false }: { view: PlayerView; log: LogEntry[]; humanSide: Side; compact?: boolean }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seenCountRef = useRef(log.length);
   // Outstanding dismiss timers, keyed by toast id. A new log entry re-runs
@@ -61,7 +61,7 @@ export function Toasts({ view, log, humanSide }: { view: PlayerView; log: LogEnt
   // keeps each toast's dismissal independent of how often the effect reruns.
   const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const reduceMotion = useReducedMotion();
-  const placement = toastPlacement(view.run !== null);
+  const placement = toastPlacement(view.run !== null, compact);
 
   useEffect(() => {
     const newEntries = log.slice(seenCountRef.current);

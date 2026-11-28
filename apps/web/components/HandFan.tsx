@@ -33,6 +33,7 @@ export function HandFan({
   cardWidth,
   visibleHeight,
   availableWidth,
+  raiseSelected = true,
 }: {
   view: PlayerView;
   cardIds: readonly InstanceId[];
@@ -47,6 +48,8 @@ export function HandFan({
   /** How much of each card shows above the bottom edge while resting. */
   visibleHeight: number;
   availableWidth: number;
+  /** Whether a selected card rises fully into view. Off on a compact table, where the rows above the hand would cover it and its menu shows it large anyway; it's nudged up like a picked card instead. */
+  raiseSelected?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   const count = cardIds.length;
@@ -77,7 +80,7 @@ export function HandFan({
             className="absolute bottom-0"
             style={{ left: i * overlap, zIndex: isSelected ? 40 : i, transformOrigin: "50% 100%" }}
             initial={false}
-            animate={{ rotate: isSelected ? 0 : rotate, y: isSelected ? lift : isPicked ? restY - PICKED_NUDGE : restY }}
+            animate={{ rotate: isSelected ? 0 : rotate, y: isSelected && raiseSelected ? lift : isPicked || isSelected ? restY - PICKED_NUDGE : restY }}
             whileHover={reduceMotion ? {} : { y: lift, rotate: 0, scale: HAND_HOVER_SCALE, zIndex: 50 }}
             transition={{ duration: reduceMotion ? 0 : 0.15 }}
           >

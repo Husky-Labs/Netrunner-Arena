@@ -16,7 +16,8 @@ import {
   tagsTip,
   type GlossaryId,
 } from "../lib/glossary";
-import { hoverCard, unhoverCard } from "../lib/cardHover";
+import { cardPointerHandlers, hoverCard, unhoverCard } from "../lib/cardHover";
+import { joinHandlers } from "../lib/touch";
 import { scoresInFlight } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
@@ -135,11 +136,9 @@ function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: 
   return (
     <>
       <span
-        {...anchor}
         tabIndex={0}
         className="focus-ring flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-fg"
-        onMouseEnter={() => hoverCard(id)}
-        onMouseLeave={() => unhoverCard(id)}
+        {...joinHandlers(cardPointerHandlers(id, true), anchor)}
         onFocus={(event) => {
           anchor.onFocus(event);
           hoverCard(id, event);
@@ -312,11 +311,7 @@ export function PlayerAvatar({
     >
       {/* The padding makes room in the flow for the badge hanging below the portrait. */}
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
-        <div
-          className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]"
-          onMouseEnter={() => identity?.code && hoverCard(identity.id)}
-          onMouseLeave={() => identity && unhoverCard(identity.id)}
-        >
+        <div className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]" {...(identity?.code ? cardPointerHandlers(identity.id, true) : {})}>
           {/* Focusable, so the keyboard can read the identity's ability in the zoom as hovering does. Not the outer box: an image's contents are hidden from screen readers, and that holds the credit button. */}
           <div
             role="img"

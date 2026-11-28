@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { actionsForCard, handPickPrompt, handPicks, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { loadSavedGame } from "../lib/savedGame";
 import { canRewind, useGameStore } from "../lib/store";
-import { BOARD_CARD_MAX, tableCssVars, tableMetrics } from "../lib/tableLayout";
+import { BOARD_CARD_MAX, compactPilesWidth, tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { AccessPanel } from "../components/AccessPanel";
 import { ActionMenu } from "../components/ActionMenu";
@@ -139,7 +139,12 @@ export default function Page() {
   const drawAction = basicActions.find((a) => a.type === "click-draw") ?? null;
   const creditAction = basicActions.find((a) => a.type === "click-credit") ?? null;
   const metrics = tableMetrics(tableSize.width, tableSize.height);
-  const controlsReserve = metrics.controlsWidth + 24;
+  const { compact } = metrics;
+  // Room kept clear at the right for the controls column; a compact table puts the controls in a row of their own instead.
+  const controlsReserve = compact ? 12 : metrics.controlsWidth + 24;
+  // On a short window (a phone on its side) the tunnel needs the top band's height too.
+  const runFromTop = sceneOpen && metrics.short;
+  const opponentPilesInHalf = compact && opponentSide === "runner";
 
   // While a prompt asks you to choose cards (a discard, Sprint, Carnivore's
   // cost), the cards you can choose glow wherever they are, and clicking one
@@ -171,6 +176,25 @@ export default function Page() {
     <ServerRow {...zone} actions={actions} facing={facing} drawAction={humanSide === "corp" ? drawAction : null} cardWidthCap={rigFit} onFit={onServerFit} />
   );
   const rig = (facing: "down" | "up") => <RigArea {...zone} facing={facing} cardWidthCap={serverFit} onFit={onRigFit} />;
+  const ownReadout = <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />;
+  const hand = (
+    <div ref={handSlotRef} className="relative h-full min-w-0 flex-1">
+      <HandFan
+        view={humanView}
+        cardIds={humanSide === "corp" ? humanView.corp.hq : humanView.runner.grip}
+        selectedCardId={selectedCardId}
+        onSelectCard={onTableCardClick}
+        pickedCardIds={pickedIds}
+        highlightedCardIds={highlighted}
+        legalCardIds={glowingIds}
+        tone={humanSide}
+        cardWidth={metrics.handCardWidth}
+        visibleHeight={metrics.bottomBandHeight}
+        availableWidth={handSlotSize.width}
+        raiseSelected={!compact}
+      />
+    </div>
+  );
 
   // An Arena-style table filling the whole window, with no scrolling and no
   // side panels. Five rows:
@@ -183,6 +207,11 @@ export default function Page() {
   // and bottom band are padded on the right so nothing slides underneath it.
   // Each half picks its own card size to fit what's in it (see ServerRow/
   // RigArea); everything else is sized from the window by `tableMetrics`.
+  //
+  // A `compact` table (a phone held upright) has no room for the controls
+  // column, so under the own half it has three rows instead of the bottom
+  // band: the turn controls, the dock (your readout and Runner piles), and
+  // your hand across the full width.
   //
   // Each row is placed by `row-start-*`, since the page order is the Tab
   // order rather than the rows': the top band, your hand, an open card menu,
@@ -211,20 +240,23 @@ export default function Page() {
       style={
         {
           ...tableCssVars(metrics),
-          gridTemplateRows: `${metrics.topBandHeight}px minmax(0,1fr) auto minmax(0,1fr) ${metrics.bottomBandHeight}px`,
+          gridTemplateRows: compact
+            ? `${metrics.topBandHeight}px minmax(0,1fr) auto minmax(0,1fr) auto ${metrics.dockHeight}px ${metrics.bottomBandHeight}px`
+            : `${metrics.topBandHeight}px minmax(0,1fr) auto minmax(0,1fr) ${metrics.bottomBandHeight}px`,
         } as CSSProperties
       }
     >
       {/* Click-through except for its contents: the band spans the full width
           above the selected card's menu, and its empty middle used to swallow
           clicks on that menu's Close button. */}
-      <div className="pointer-events-none relative z-top-band row-start-1 flex items-start justify-between gap-3 px-3 pt-2">
+      {/* On a short window a run takes this row too (`RunScene`'s `fromTop`), so the band steps aside. */}
+      <div className={`pointer-events-none relative z-top-band row-start-1 flex items-start justify-between gap-3 px-3 pt-2 ${runFromTop ? "invisible" : ""}`}>
         {/* On a narrow window the readout gives way (`min-w-0`: its name truncates, then its tiles run under the buttons) and the buttons never do, so History and ⚙ stay on screen. */}
         <div className="pointer-events-auto min-w-0">
           <PlayerAvatar view={humanView} side={opponentSide} size={metrics.opponentReadout} placement="top" />
         </div>
         <div className="pointer-events-auto flex flex-shrink-0 items-start gap-3">
-          {opponentSide === "runner" && <RunnerPiles view={humanView} compact />}
+          {opponentSide === "runner" && !compact && <RunnerPiles view={humanView} compact />}
           <TableMenu
             caption={`You are ${titleCase(humanSide)} · ${titleCase(difficulty)} AI`}
             onGlossary={() => openGlossary(null)}
@@ -240,30 +272,31 @@ export default function Page() {
           />
         </div>
       </div>
-      <div className={`pointer-events-none absolute left-1/2 top-0 z-hand-peek -translate-x-1/2 transition-opacity ${humanView.run ? "opacity-40" : ""}`}>
+      {/* A compact table's top band has no free middle, so the peek goes under the menu buttons. */}
+      <div
+        className={`pointer-events-none absolute z-hand-peek transition-opacity ${compact ? "right-3 top-11" : "left-1/2 top-0 -translate-x-1/2"} ${humanView.run ? "opacity-40" : ""} ${runFromTop ? "invisible" : ""}`}
+      >
         <HandPeek view={humanView} side={opponentSide} />
       </div>
 
-      <div className="relative z-bottom-band row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
-        <div className="mb-3 flex-shrink-0">
-          <PlayerAvatar view={humanView} side={humanSide} size={metrics.readout} placement="bottom" creditAction={creditAction} />
+      {compact ? (
+        <>
+          <div className="relative z-bottom-band row-start-6 flex min-w-0 items-center justify-between gap-3 px-3">
+            <div className="min-w-0">{ownReadout}</div>
+            {humanSide === "runner" && (
+              <div className="flex-shrink-0">
+                <RunnerPiles view={humanView} drawAction={drawAction} compact />
+              </div>
+            )}
+          </div>
+          <div className="relative z-bottom-band row-start-7 min-h-0 px-3">{hand}</div>
+        </>
+      ) : (
+        <div className="relative z-bottom-band row-start-5 flex min-h-0 items-end gap-3 pl-3" style={{ paddingRight: controlsReserve }}>
+          <div className="mb-3 flex-shrink-0">{ownReadout}</div>
+          {hand}
         </div>
-        <div ref={handSlotRef} className="relative h-full min-w-0 flex-1">
-          <HandFan
-            view={humanView}
-            cardIds={humanSide === "corp" ? humanView.corp.hq : humanView.runner.grip}
-            selectedCardId={selectedCardId}
-            onSelectCard={onTableCardClick}
-            pickedCardIds={pickedIds}
-            highlightedCardIds={highlighted}
-            legalCardIds={glowingIds}
-            tone={humanSide}
-            cardWidth={metrics.handCardWidth}
-            visibleHeight={metrics.bottomBandHeight}
-            availableWidth={handSlotSize.width}
-          />
-        </div>
-      </div>
+      )}
 
       {/* A selected card's contextual menu floats over the whole table,
           pinned to the top of the viewport with a capped height so it never
@@ -276,7 +309,8 @@ export default function Page() {
           Right after the hand in the page, so Tab reaches it from a hand card. */}
       {menuOpen && selectedCardId && (
         <div
-          className={`pointer-events-none fixed inset-0 z-card-menu flex items-start justify-center p-4 pt-10 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
+          className={`pointer-events-none fixed inset-0 z-card-menu flex items-start justify-center p-4 transition-colors ${previewingTarget ? "bg-transparent" : "bg-black/40"}`}
+          style={{ paddingTop: metrics.menuTop }}
         >
           <div className="pointer-events-auto">
             <ActionMenu
@@ -290,8 +324,13 @@ export default function Page() {
         </div>
       )}
 
-      <div className="absolute bottom-3 right-3 z-controls flex flex-col items-end gap-3" style={{ width: metrics.controlsWidth }}>
-        {humanSide === "runner" && <RunnerPiles view={humanView} drawAction={drawAction} />}
+      <div
+        className={
+          compact ? "relative z-controls row-start-5 px-3 pb-1.5 pt-1 empty:hidden" : "absolute bottom-3 right-3 z-controls flex flex-col items-end gap-3"
+        }
+        style={compact ? undefined : { width: metrics.controlsWidth }}
+      >
+        {humanSide === "runner" && !compact && <RunnerPiles view={humanView} drawAction={drawAction} />}
         {!gameOver && (
           <TurnControls
             view={humanView}
@@ -301,6 +340,8 @@ export default function Page() {
             showEncounter={showEncounter}
             basicActions={basicActions}
             canEndTurn={canEndTurn}
+            layout={compact ? "row" : "column"}
+            small={metrics.short}
           />
         )}
       </div>
@@ -310,10 +351,23 @@ export default function Page() {
       {openPile && <PileViewer view={humanView} pile={openPile} zoomEdge="left" />}
 
       {/* Before the table, so Tab reaches the run's controls first; the table's halves are inert behind it. */}
-      {sceneOpen && <RunScene view={humanView} actions={showEncounter ? actions : []} reserveRight={controlsReserve} />}
+      {sceneOpen && (
+        <RunScene view={humanView} actions={showEncounter ? actions : []} reserveRight={compact ? 0 : controlsReserve} compact={compact} fromTop={runFromTop} />
+      )}
 
-      <section data-run-zoom inert={sceneOpen} className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}>
+      <section
+        data-run-zoom
+        inert={sceneOpen}
+        className={`relative row-start-2 min-h-0 px-3 py-1 ${halfWash(opponentSide, "top")}`}
+        style={opponentPilesInHalf ? { paddingRight: compactPilesWidth(metrics.pileWidth) + 24 } : undefined}
+      >
         {humanSide === "runner" ? servers("down") : rig("down")}
+        {/* A compact top band has no room for an opponent Runner's piles, so they sit at the top-right of their half. */}
+        {opponentPilesInHalf && (
+          <div className="absolute right-3 top-1">
+            <RunnerPiles view={humanView} compact />
+          </div>
+        )}
       </section>
 
       <div data-run-zoom className="midline row-start-3 mx-8" aria-hidden />
@@ -327,14 +381,14 @@ export default function Page() {
         {humanSide === "runner" ? rig("up") : servers("up")}
       </section>
 
-      <Toasts view={humanView} log={log} humanSide={humanSide} />
+      <Toasts view={humanView} log={log} humanSide={humanSide} compact={compact} />
       <AiReveal view={humanView} opponentSide={opponentSide} />
       {!gameOver && <TurnBanner />}
       {!gameOver && <TurnRecap />}
       <RunResult view={humanView} />
       <ScoreMoment />
       {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
-      <HoverZoom view={humanView} place={menuOpen ? "left" : "center"} hiddenCardId={menuOpen ? selectedCardId : null} />
+      <HoverZoom view={humanView} place={menuOpen && !compact ? "left" : "center"} stacked={compact} hiddenCardId={menuOpen ? selectedCardId : null} />
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <GlossaryDrawer open={glossary.open} entryId={glossary.entryId} openId={glossary.opens} onClose={closeGlossary} />

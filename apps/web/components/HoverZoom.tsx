@@ -4,6 +4,7 @@ import { getCard, type CardCode } from "@netrunner/data";
 import type { InstanceId, PlayerView } from "@netrunner/engine";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
+import { dismissTouchZoom } from "../lib/cardHover";
 import { cardKey } from "../lib/cardKey";
 import { zoomDelayMs } from "../lib/hoverZoomDelay";
 import { breakerStrength } from "../lib/labels";
@@ -58,12 +59,14 @@ function useZoomedCardId(): InstanceId | null {
 
 /**
  * Arena-style card inspection: whatever face-up card is held under the
- * pointer for a moment (or has keyboard focus) shows large and upright, with its key
+ * pointer for a moment (or has keyboard focus, or a long press or tap on a
+ * touch screen: lib/cardHover.ts) shows large and upright, with its key
  * (`CardKeyPanel`) beside it. It matters most for sideways ice and the
  * smaller board cards, which are hard to read in place. Purely visual
  * (`pointer-events-none`): acting on a card is still a click, through
  * `ActionMenu`. `place` is where on the screen it shows: "center" over the
- * table, where the eye already is, sitting above the middle so it leaves the
+ * table, where the eye already is (with the key under the card when
+ * `stacked`, on a phone), sitting above the middle so it leaves the
  * hand and the midline clear; or pinned to the "left"/"right" edge for
  * overlays that fill the middle themselves (`PileViewer`), with the key on
  * the side toward the table. `hiddenCardId` is a card
@@ -75,7 +78,17 @@ function useZoomedCardId(): InstanceId | null {
  * While a card is shown, ? opens the glossary at its type, unless something
  * focused has already used the key (a tip's own ?) or it's typed into a field.
  */
-export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerView; place: Place; hiddenCardId?: InstanceId | null }) {
+export function HoverZoom({
+  view,
+  place,
+  stacked = false,
+  hiddenCardId = null,
+}: {
+  view: PlayerView;
+  place: Place;
+  stacked?: boolean;
+  hiddenCardId?: InstanceId | null;
+}) {
   const hoveredCardId = useZoomedCardId();
   const showCardKey = useGameStore((s) => s.showCardKey);
   const reduceMotion = useReducedMotion();
@@ -92,6 +105,15 @@ export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerVi
   // stands while the card fades out, so it doesn't jump as it goes.
   const [zoomRef, zoom] = useElementSize<HTMLDivElement>();
   const top = place === "center" ? `max(${zoom.height / 2 + GUTTER}px, calc(50% - ${RAISE}px))` : undefined;
+
+  // A card shown large by touch stays until the next touch (lib/cardHover.ts).
+  useEffect(() => {
+    const onTouch = (event: PointerEvent) => {
+      if (event.pointerType === "touch") dismissTouchZoom();
+    };
+    window.addEventListener("pointerdown", onTouch, true);
+    return () => window.removeEventListener("pointerdown", onTouch, true);
+  }, []);
 
   useEffect(() => {
     if (!typeEntryId) return;
@@ -119,12 +141,12 @@ export function HoverZoom({ view, place, hiddenCardId = null }: { view: PlayerVi
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.12 }}
-            className={`flex items-center gap-2 ${place === "right" ? "flex-row-reverse" : "flex-row"}`}
+            className={`flex items-center gap-2 ${stacked ? "flex-col" : place === "right" ? "flex-row-reverse" : "flex-row"}`}
           >
             <div className="flex-shrink-0 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
               <CardView key={shown.id} card={shown} size="zoom" zoomable={false} />
             </div>
-            {showCardKey && <CardKeyPanel cardKey={key} />}
+            {showCardKey && <CardKeyPanel cardKey={key} stacked={stacked} />}
           </motion.div>
         )}
       </AnimatePresence>
