@@ -4,6 +4,9 @@ const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      fontFamily: {
+        display: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
       colors: {
         corp: { DEFAULT: "#1c3a5e", ice: "#2a4d7a", red: "#ff3b38" },
         runner: { DEFAULT: "#5e1c3a", rig: "#7a2a4d", blue: "#00d1ff" },
