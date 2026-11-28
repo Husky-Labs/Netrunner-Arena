@@ -304,7 +304,8 @@ export function HomeScreen() {
   const aiSide: Side = side === "runner" ? "corp" : "runner";
 
   function handleStart() {
-    if (seedInput.kind === "invalid" || jacking) return;
+    // `handoff` too: `jacking` is stale until re-render, so a second click in the same tick would otherwise start a second game.
+    if (seedInput.kind === "invalid" || jacking || handoff.current) return;
     // Rolled once, here: a random seed picked after the sequence would be a
     // different game from the one the screen just committed to.
     const seed = seedInput.kind === "seed" ? seedInput.seed : Math.floor(Math.random() * 1_000_000);
@@ -314,7 +315,7 @@ export function HomeScreen() {
 
   return (
     <main
-      className={`home font-display relative grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip ${jacking ? "jacking pointer-events-none" : ""}`}
+      className={`home font-display relative grid min-h-dvh w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip lg:h-dvh ${jacking ? "jacking pointer-events-none" : ""}`}
       aria-busy={jacking}
     >
       <div aria-hidden className="home-scanlines pointer-events-none fixed inset-0 z-[90]" />
