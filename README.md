@@ -1,7 +1,11 @@
 # Netrunner vs. AI
 
-A single-player Android: Netrunner (System Gateway) game in the browser, against a heuristic AI.
-See [ABOUT.md](ABOUT.md) for attribution.
+A single-player Android: Netrunner (System Gateway) game in the browser, against a heuristic bot.
+Unofficial, free fan project, not affiliated with or endorsed by Null Signal Games, Fantasy Flight
+Games or Wizards of the Coast. Built with heavy use of Claude, an AI coding assistant. See
+[ABOUT.md](ABOUT.md) for attribution and how it was made.
+
+The code is licensed under the [GNU GPL v3](LICENSE); card data and art belong to their owners.
 
 ## Run the game locally
 
