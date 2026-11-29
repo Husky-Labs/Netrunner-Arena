@@ -4,6 +4,7 @@ import { decidingSide, explainCardUnavailable, legalActions, revealedView, view,
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { actionsForCard, handPickPrompt, handPicks, legalCardIds, promptActions, promptCardIds } from "../lib/actionMatch";
 import { loadSavedGame } from "../lib/savedGame";
+import { useHelpStore } from "../lib/helpStore";
 import { canRewind, useGameStore } from "../lib/store";
 import { BOARD_CARD_MAX, compactPilesWidth, tableCssVars, tableMetrics } from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
@@ -14,10 +15,12 @@ import { AiReveal } from "../components/AiReveal";
 import { HandPeek, RigArea, ServerRow } from "../components/Board";
 import { GameOverScreen } from "../components/GameOverScreen";
 import { HandFan } from "../components/HandFan";
+import { FirstGameHint } from "../components/FirstGameHint";
 import { GlossaryDrawer } from "../components/GlossaryDrawer";
 import { HistoryDrawer } from "../components/HistoryDrawer";
 import { HomeScreen } from "../components/HomeScreen";
 import { HoverZoom } from "../components/HoverZoom";
+import { HowToPlay } from "../components/HowToPlay";
 import { RunnerPiles } from "../components/Piles";
 import { PileViewer } from "../components/PileViewer";
 import { PlayerAvatar } from "../components/PlayerAvatar";
@@ -84,6 +87,9 @@ export default function Page() {
   const setShowTurnRecap = useGameStore((s) => s.setShowTurnRecap);
   const aiSpeed = useGameStore((s) => s.aiSpeed);
   const setAiSpeed = useGameStore((s) => s.setAiSpeed);
+  const showHints = useHelpStore((s) => s.showHints);
+  const setShowHints = useHelpStore((s) => s.setShowHints);
+  const openHowToPlay = useHelpStore((s) => s.openHowToPlay);
 
   const [tableRef, tableSize] = useElementSize<HTMLElement>();
   const [handSlotRef, handSlotSize] = useElementSize<HTMLDivElement>();
@@ -266,6 +272,9 @@ export default function Page() {
             onToggleTurnRecap={() => setShowTurnRecap(!showTurnRecap)}
             aiSpeed={aiSpeed}
             onAiSpeed={setAiSpeed}
+            onHowToPlay={openHowToPlay}
+            showHints={showHints}
+            onToggleHints={() => setShowHints(!showHints)}
             onHistory={() => setHistoryOpen(true)}
             onRewind={rewindOffered ? rewindToTurnStart : null}
             onQuit={goHome}
@@ -385,6 +394,7 @@ export default function Page() {
       <AiReveal view={humanView} opponentSide={opponentSide} />
       {!gameOver && <TurnBanner />}
       {!gameOver && <TurnRecap />}
+      {!gameOver && <FirstGameHint view={humanView} side={humanSide} yourMove={isHumanTurn} />}
       <RunResult view={humanView} />
       <ScoreMoment />
       {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
@@ -392,6 +402,7 @@ export default function Page() {
 
       <HistoryDrawer view={humanView} log={log} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <GlossaryDrawer open={glossary.open} entryId={glossary.entryId} openId={glossary.opens} onClose={closeGlossary} />
+      <HowToPlay />
       <TargetReticle />
 
       {runConfirm && (

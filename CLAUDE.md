@@ -32,7 +32,10 @@ Run from the repo root. Don't run several pnpm commands in parallel (they race).
 ## Working on an issue
 
 - First, rename the session to the issue's title, not its number: call `mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"` and e.g. "Zoom the table into the attacked server", not "#116". The app titles sessions from your first message, so without this call the number sticks.
-- One issue per branch and PR; put `Closes #N` in the PR body.
+- Approvals, merging, QA and reporting follow @~/Projects/Husky Lab/coordination.md, which wins where this file disagrees. Workers report to the Netrunner coordinator session, not to Ben.
+- One issue per branch and PR: cut `claude/<N>-<slug>` from the latest `origin/main` in its own worktree, and open a draft PR with `Closes #N` and an `Auto-merge class:` line (or say it needs Ben's verdict).
+- `main` deploys to production on Vercel; every PR gets a preview. Once QA passes on the preview, comment on the issue: the preview URL first, then a "What to try" checklist, the QA summary and screenshots.
+- Every GitHub comment starts with `🤖 Claude · #N <short name>` (workers) or `🤖 Claude · coordinator`. The repo is public: be factual and modest, and never write in Ben's voice.
 - Read the files the issue names first; don't survey the whole repo.
 - Use targeted tests while iterating, then run test, typecheck, lint, knip and `sim:check` once before opening the PR.
 - Only open the browser for issues that change the UI, and prefer `read_page` over screenshots. The `playtest` skill has the techniques for inspecting a live game.
