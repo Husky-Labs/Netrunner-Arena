@@ -13,13 +13,26 @@ import { GlossaryTermButton } from "./HowToPlay";
  * moment. It never blocks play: nothing else on the table waits for it, and
  * only the card itself takes clicks. When it's over a card you want, "Hide"
  * folds it to a small tab until the next hint; on a phone it also waits while
- * the AI's turn recap is up, rather than land on top of it. "Got it" dismisses that
+ * the AI's turn recap is up, rather than land on top of it, and folds to a
+ * tab at the top right while a card menu or a run is open (`phone`, `busy`). "Got it" dismisses that
  * hint for good, "No more hints" turns them all off (back on from the ⚙ menu
  * or How to play), both remembered in this browser (lib/helpStore.ts).
  * Either way focus stays here rather than dropping to the page. A polite live
  * region, so a screen reader hears each new hint without losing its place.
  */
-export function FirstGameHint({ view, side, yourMove }: { view: PlayerView; side: Side; yourMove: boolean }) {
+export function FirstGameHint({
+  view,
+  side,
+  yourMove,
+  phone = false,
+  busy = false,
+}: {
+  view: PlayerView;
+  side: Side;
+  yourMove: boolean;
+  phone?: boolean;
+  busy?: boolean;
+}) {
   const showHints = useHelpStore((s) => s.showHints);
   const dismissedHints = useHelpStore((s) => s.dismissedHints);
   const dismissHint = useHelpStore((s) => s.dismissHint);
@@ -38,6 +51,22 @@ export function FirstGameHint({ view, side, yourMove }: { view: PlayerView; side
     if (hintId !== hiddenId) setHiddenId(null);
   }, [hintId, hiddenId]);
 
+  // On a phone a card menu or a run fills the middle of the screen, where the
+  // hint sits, so the hint folds to its tab (at the top) while one is open and
+  // opens again after. The tab still opens it on request.
+  const autoFolded = useRef(false);
+  useEffect(() => {
+    if (!phone || !hintId) return;
+    if (busy) {
+      setHiddenId(hintId);
+      autoFolded.current = true;
+    } else if (autoFolded.current) {
+      setHiddenId(null);
+      autoFolded.current = false;
+    }
+  }, [phone, busy, hintId]);
+  const atTop = phone && busy;
+
   /** Runs `act`, which takes this hint away, keeping focus in the region rather than losing it to the page. */
   const thenKeepFocus = (act: () => void) => () => {
     const hadFocus = regionRef.current?.contains(document.activeElement) ?? false;
@@ -51,7 +80,9 @@ export function FirstGameHint({ view, side, yourMove }: { view: PlayerView; side
       tabIndex={-1}
       role="status"
       aria-live="polite"
-      className={`pointer-events-none fixed left-3 top-1/2 z-toasts -translate-y-1/2 outline-none ${recapShowing ? "max-sm:hidden" : ""}`}
+      className={`pointer-events-none fixed z-toasts flex flex-col items-end outline-none ${
+        atTop ? "right-3 top-[calc(var(--top-band,0px)_+_0.5rem)]" : "left-3 top-1/2 -translate-y-1/2"
+      } ${recapShowing ? "max-sm:hidden" : ""}`}
     >
       {hint && folded && (
         <button

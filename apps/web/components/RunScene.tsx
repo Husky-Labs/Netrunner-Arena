@@ -104,6 +104,9 @@ function IceTrack({ view }: { view: PlayerView }) {
   );
 }
 
+/** Room under the tunnel's gate card for its name or the Corp's Rez button, kept clear of the side panel when that sits under the tunnel. */
+const GATE_LABEL_ROOM = 56;
+
 /** Mid-run actions that move the run forward. Whichever is legal becomes the big button — Arena's "the one obvious next thing" control. */
 const PRIMARY_RUN_ACTIONS: ReadonlySet<Action["type"]> = new Set(["continue-encounter", "continue-movement", "no-rez"]);
 
@@ -272,7 +275,7 @@ export function RunScene({
             takes the pointer on its own panels, leaving the gates hoverable. */}
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0">
-            <RunTunnel view={view} actions={actions} reserveBottom={footerSize.height + (compact ? panelSize.height + 8 : 0)} />
+            <RunTunnel view={view} actions={actions} reserveBottom={footerSize.height + (compact ? panelSize.height + GATE_LABEL_ROOM : 0)} />
           </div>
           <div className="pointer-events-none relative flex h-full flex-col">
             <div className={`flex min-h-0 flex-1 justify-end py-2 ${compact ? "items-end" : "items-center"}`}>

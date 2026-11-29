@@ -394,7 +394,15 @@ export default function Page() {
       <AiReveal view={humanView} opponentSide={opponentSide} />
       {!gameOver && <TurnBanner />}
       {!gameOver && <TurnRecap />}
-      {!gameOver && <FirstGameHint view={humanView} side={humanSide} yourMove={isHumanTurn} />}
+      {!gameOver && (
+        <FirstGameHint
+          view={humanView}
+          side={humanSide}
+          yourMove={isHumanTurn}
+          phone={metrics.compact || metrics.short}
+          busy={menuOpen || humanView.run !== null}
+        />
+      )}
       <RunResult view={humanView} />
       <ScoreMoment />
       {/* Centered over the table, except while a card's menu holds the middle — then previews go to the edge, clear of it. */}
