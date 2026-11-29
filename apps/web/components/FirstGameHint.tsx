@@ -1,7 +1,7 @@
 "use client";
 
 import type { PlayerView, Side } from "@netrunner/engine";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { currentHint, type HintId } from "../lib/firstGame";
 import { useHelpStore } from "../lib/helpStore";
 import { useGameStore } from "../lib/store";
@@ -31,6 +31,12 @@ export function FirstGameHint({ view, side, yourMove }: { view: PlayerView; side
   const dismissed = useMemo(() => new Set(dismissedHints), [dismissedHints]);
   const hint = showHints ? currentHint(view, side, yourMove, dismissed) : null;
   const folded = hint !== null && hint.id === hiddenId;
+  const hintId = hint?.id ?? null;
+
+  // Folded only until the next hint: once this one goes, it comes back open.
+  useEffect(() => {
+    if (hintId !== hiddenId) setHiddenId(null);
+  }, [hintId, hiddenId]);
 
   /** Runs `act`, which takes this hint away, keeping focus in the region rather than losing it to the page. */
   const thenKeepFocus = (act: () => void) => () => {
@@ -53,7 +59,7 @@ export function FirstGameHint({ view, side, yourMove }: { view: PlayerView; side
           data-hint={hint.id}
           aria-label={`Show hint: ${hint.title}`}
           className="focus-ring pointer-events-auto rounded-full border border-accent/70 bg-panel/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent shadow-lg backdrop-blur-sm"
-          onClick={() => setHiddenId(null)}
+          onClick={thenKeepFocus(() => setHiddenId(null))}
         >
           Hint
         </button>
