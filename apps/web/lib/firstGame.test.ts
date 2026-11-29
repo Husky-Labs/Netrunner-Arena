@@ -2,7 +2,7 @@ import { getCard } from "@netrunner/data";
 import { newGame, view, type InstanceId, type PlayerView, type RunState, type ServerId, type Side } from "@netrunner/engine";
 import { describe, expect, it } from "vitest";
 import { defaultGameSetup } from "./deck";
-import { HINT_IDS, HOW_TO_PLAY, HOW_TO_PLAY_INTRO, currentHint, hint } from "./firstGame";
+import { EXAMPLE_ADVANCEMENTS, HINT_IDS, HOW_TO_PLAY, currentHint, hint } from "./firstGame";
 import { GLOSSARY } from "./glossary";
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -18,7 +18,7 @@ const aRun = { attackedServer: "hq" as ServerId } as RunState;
 
 describe("How to play", () => {
   it("is short enough to read in about a minute", () => {
-    const total = words(HOW_TO_PLAY_INTRO) + HOW_TO_PLAY.reduce((sum, section) => sum + words(section.text), 0);
+    const total = HOW_TO_PLAY.reduce((sum, section) => sum + words(section.text), 0);
     expect(total).toBeLessThan(300);
     for (const section of HOW_TO_PLAY) expect(words(section.text), section.heading).toBeLessThanOrEqual(60);
   });
@@ -29,6 +29,25 @@ describe("How to play", () => {
       expect(section.terms.length, section.heading).toBeGreaterThan(0);
       for (const term of section.terms) expect(ids.has(term), term).toBe(true);
     }
+  });
+
+  it("gives every step an example with short captions", () => {
+    expect(new Set(HOW_TO_PLAY.map((section) => section.example)).size).toBe(HOW_TO_PLAY.length);
+    for (const section of HOW_TO_PLAY) {
+      expect(section.frames.length, section.heading).toBeGreaterThanOrEqual(2);
+      for (const caption of section.frames) expect(words(caption), caption).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("captions its examples with the starter cards' own numbers", () => {
+    const captions = HOW_TO_PLAY.flatMap((section) => section.frames).join(" | ");
+    expect(captions).toContain("Click and 3 credits: install Cleaver");
+    expect(captions).toContain("Score Offworld Office: 2 points");
+    expect(captions).toContain("Palisade blocks the way");
+    expect(captions).toContain("a click and 5 credits");
+    const corp = HOW_TO_PLAY.find((section) => section.example === "corp")!;
+    expect(corp.frames).toHaveLength(EXAMPLE_ADVANCEMENTS + 3);
+    expect(corp.frames.at(-2)).toBe(`Advance it: ${EXAMPLE_ADVANCEMENTS} of ${EXAMPLE_ADVANCEMENTS} counters`);
   });
 
   it("states the current rules' numbers", () => {

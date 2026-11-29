@@ -416,7 +416,7 @@ export function HomeScreen() {
               <button
                 type="button"
                 onClick={openHowToPlay}
-                className="focus-ring w-full border border-line px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-fg-muted transition hover:border-accent hover:text-accent"
+                className="home-howto focus-ring w-full border border-accent/70 bg-accent/10 px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent transition hover:bg-accent/20"
               >
                 New to Netrunner? How to play
               </button>

@@ -39,7 +39,7 @@ This page says what the app does and which file owns it. Exact sizes, delays and
 - **Scoring** (`ScoreMoment`, `lib/scoreMoment.ts`): a score or steal shows the points mid-table, traces them to the scorer's Agenda tile, then counts them. It shares the run-result queue; Escape skips it.
 - **Log** (`HistoryDrawer`, `describeEvent` in `lib/eventText.ts`): events newest first, one sentence each, with time and turn. Card names follow your current view.
 - **Glossary** (`GlossaryDrawer`, `lib/glossary.ts`): every term in plain words, grouped, searchable by name, alias or text. Opened from a tip, it jumps to that term.
-- **How to play** (`HowToPlay`, text in `lib/firstGame.ts`): the game in five short parts, each linking to its glossary terms, from the home screen, the ⚙ menu or a hint.
+- **How to play** (`HowToPlay`, text in `lib/firstGame.ts`): five steps, stepped through with Back/Next or the arrow keys, each with its glossary links beside a looping example acted out by starter-deck cards (`HowToPlayExample`). Opens from a glowing button on the home screen, the ⚙ menu or a hint.
 - **First-game hints** (`FirstGameHint`, `currentHint` in `lib/firstGame.ts`): a small card at the table's left edge saying what to do now (your turn, a run, defending a run, an installed agenda). None while a prompt is up. It takes no input beyond itself and nothing waits for it. "Got it" retires that hint; "No more hints" or the ⚙ switch turns them off, and turning them back on starts them over (`lib/helpStore.ts`, remembered in `lib/preferences.ts`).
 - **Reduced motion:** animation is dropped, but AI pacing, run results and scores keep their timing. Subroutine reveals are skipped.
 

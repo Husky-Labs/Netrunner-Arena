@@ -1,4 +1,4 @@
-import { getCard } from "@netrunner/data";
+import { getCard, type CardCode } from "@netrunner/data";
 import { AGENDA_POINTS_TO_WIN, type PlayerView, type Side } from "@netrunner/engine";
 import { BASE_CLICKS, type GlossaryId } from "./glossary";
 
@@ -11,40 +11,107 @@ import { BASE_CLICKS, type GlossaryId } from "./glossary";
  * should be playing within a minute.
  */
 
+/** Which illustration a step of How to play shows beside its text (`HowToPlayExample`). */
+export type ExampleId = "goal" | "turn" | "corp" | "runner" | "app";
+
 export interface HelpSection {
   heading: string;
   text: string;
   /** Glossary entries to read more in, linked under the text. */
   terms: readonly GlossaryId[];
+  example: ExampleId;
+  /** The illustration's captions, one per frame, played in a loop. */
+  frames: readonly string[];
 }
 
-export const HOW_TO_PLAY_INTRO = "You play one side against an AI playing the other. Here's the whole game in five short parts.";
+/** How long each frame of a How to play example stays up before the next. */
+export const EXAMPLE_FRAME_MS = 2200;
+
+/** The starter-deck cards the examples show, so the numbers in the captions are theirs. */
+export const EXAMPLE_CARDS = {
+  agenda: "30067" as CardCode, // Offworld Office
+  ice: "30072" as CardCode, // Palisade
+  breaker: "30006" as CardCode, // Cleaver
+  event: "30030" as CardCode, // Sure Gamble
+  runner: "30076" as CardCode, // The Catalyst
+  corp: "30077" as CardCode, // The Syndicate
+};
+
+const agenda = getCard(EXAMPLE_CARDS.agenda);
+const ice = getCard(EXAMPLE_CARDS.ice);
+const breaker = getCard(EXAMPLE_CARDS.breaker);
+const event = getCard(EXAMPLE_CARDS.event);
+const agendaPoints = agenda.typeCode === "agenda" ? agenda.agendaPoints : 0;
+/** Counters Offworld Office needs before it can be scored. */
+export const EXAMPLE_ADVANCEMENTS = agenda.typeCode === "agenda" ? agenda.advancementCost : 0;
+/** A card's printed play or install cost (0 for cards without one). */
+export function printedCost(code: CardCode): number {
+  const def = getCard(code);
+  return "cost" in def && typeof def.cost === "number" ? def.cost : 0;
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export const HOW_TO_PLAY: readonly HelpSection[] = [
   {
     heading: "The goal",
     text: `The Corp is a megacorporation and the Runner is a hacker breaking into its servers. The first to ${AGENDA_POINTS_TO_WIN} agenda points wins: the Corp gets them by scoring agendas, the Runner by stealing them.`,
     terms: ["agenda-points", "agenda", "winning"],
+    example: "goal",
+    frames: [
+      `The Corp scores ${agenda.title}: ${plural(agendaPoints, "point")}`,
+      `The Runner steals one: ${plural(agendaPoints, "point")}`,
+      `First to ${AGENDA_POINTS_TO_WIN} points wins`,
+    ],
   },
   {
     heading: "A turn",
     text: `Players take turns. The Corp gets ${BASE_CLICKS.corp} clicks a turn and the Runner ${BASE_CLICKS.runner}. Each action costs a click: draw a card, take a credit, install a card or play one. Most cards also cost credits, the game's money.`,
     terms: ["clicks", "credits", "install"],
+    example: "turn",
+    frames: [
+      `The Runner starts with ${BASE_CLICKS.runner} clicks`,
+      "Click: take 1 credit",
+      `Click and ${printedCost(EXAMPLE_CARDS.breaker)} credits: install ${breaker.title}`,
+      "Click: draw a card",
+      "Click: run on a server",
+      "Out of clicks: the Corp's turn",
+    ],
   },
   {
     heading: "Playing the Corp",
     text: "Your cards go on the table face down, in servers: HQ is your hand, R&D your deck, Archives your discard pile, and you make remote servers for agendas. Put ice in front of servers to stop the Runner. Advance an agenda until it has enough counters, then score it.",
     terms: ["central-servers", "remote-server", "ice", "rez", "advance", "score"],
+    example: "corp",
+    frames: [
+      "Install an agenda face down in a new remote server",
+      "Install ice in front of it",
+      ...Array.from({ length: EXAMPLE_ADVANCEMENTS }, (_, i) => `Advance it: ${i + 1} of ${EXAMPLE_ADVANCEMENTS} counters`),
+      `Score ${agenda.title}: ${plural(agendaPoints, "point")}`,
+    ],
   },
   {
     heading: "Playing the Runner",
     text: "Install programs, hardware and resources, then spend a click to run on a Corp server. Ice blocks the way: your icebreakers pay credits to break its subroutines. Get through and you access cards there. Accessing an agenda steals it.",
     terms: ["run", "icebreaker", "subroutine", "access", "steal"],
+    example: "runner",
+    frames: [
+      "Run on HQ, the Corp's hand",
+      `${ice.title} blocks the way: “End the run”`,
+      `${breaker.title} pays 1 credit to break it`,
+      "Through: access a card from HQ",
+      `It's ${agenda.title}: stolen, ${plural(agendaPoints, "point")}`,
+    ],
   },
   {
     heading: "Using this app",
     text: "Click a card to see what you can do with it; cards that can do something glow. The buttons at the bottom right are your basic actions and End turn. Hover a card to read it large, and a number to see what it means. ? opens the glossary, and the ⚙ menu can rewind your turn.",
     terms: ["ability"],
+    example: "app",
+    frames: [
+      "Glowing cards can do something now",
+      `Click ${event.title} to see what it can do`,
+      `Play it: a click and ${printedCost(EXAMPLE_CARDS.event)} credits`,
+    ],
   },
 ];
 
