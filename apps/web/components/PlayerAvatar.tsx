@@ -335,12 +335,13 @@ export function PlayerAvatar({
           </div>
           <div className="absolute left-1/2 z-10 -translate-x-1/2" style={{ bottom: "calc(var(--readout-overhang) * -1)" }}>
             {credits}
+            {/* Beside the credits, or above them on a phone, where the stat tiles sit right next to them. */}
             {runCredits > 0 && (
               <span
                 {...runCreditsTipped.anchor}
                 tabIndex={0}
                 aria-label={`Credits for this run: ${runCredits}`}
-                className="focus-ring absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
+                className="focus-ring absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap max-sm:bottom-full max-sm:left-1/2 max-sm:top-auto max-sm:mb-1 max-sm:ml-0 max-sm:-translate-x-1/2 max-sm:translate-y-0 rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
               >
                 +{runCredits}c this run
               </span>

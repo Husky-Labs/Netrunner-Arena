@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CardKey } from "../lib/cardKey";
 import { CardText } from "./CardText";
 
@@ -13,9 +14,19 @@ import { CardText } from "./CardText";
  * glossary key hint, since a phone has no keyboard to press it on.
  */
 export function CardKeyPanel({ cardKey, stacked = false }: { cardKey: CardKey; stacked?: boolean }) {
+  // Under the card on a phone a wordy key can run out of room, and nothing
+  // here scrolls (it takes no touches), so its end fades out rather than
+  // stopping mid-sentence at a hard edge.
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    setOverflows(stacked && el !== null && el.scrollHeight > el.clientHeight + 1);
+  }, [cardKey, stacked]);
   return (
     <div
-      className={`flex w-72 flex-col ${
+      ref={ref}
+      className={`flex w-72 flex-col ${overflows ? "[mask-image:linear-gradient(to_bottom,black_80%,transparent)]" : ""} ${
         stacked
           ? "max-h-[calc(100dvh-var(--zoom-w,18rem)*1.4-2.5rem)] max-w-[calc(100vw-1.5rem)]"
           : "max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-var(--zoom-w,18rem)-2.5rem)]"

@@ -225,14 +225,14 @@ function ResultBannerView({
     <motion.div className="flex w-full flex-col items-center gap-2 bg-gradient-to-r from-transparent via-ink/90 to-transparent py-6" {...fade}>
       {rule}
       <motion.span
-        className={`text-3xl font-black uppercase tracking-[0.2em] ${tone.text}`}
+        className={`px-3 text-center text-2xl font-black uppercase tracking-[0.12em] sm:text-3xl sm:tracking-[0.2em] ${tone.text}`}
         initial={{ scale: reduceMotion ? 1 : 1.25 }}
         animate={{ scale: 1 }}
         transition={{ duration: reduceMotion ? 0 : 0.3, ease: "easeOut" }}
       >
         {headline}
       </motion.span>
-      <span className="text-sm text-fg-soft">{detail}</span>
+      <span className="px-4 text-center text-sm text-fg-soft">{detail}</span>
       {rule}
     </motion.div>
   );
