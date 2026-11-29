@@ -10,12 +10,12 @@ const roundButton =
 /**
  * The only chrome on the table: small round buttons in the top-right corner.
  * ? opens the glossary and History the log, directly, since they're reached
- * for often; the ⚙ menu holds who you're playing, the "Show card key" and
- * "Show turn recap" switches, how fast the AI's moves play out, and the rare
+ * for often; the ⚙ menu holds who you're playing, How to play, the "Show
+ * card key", "Show turn recap" and "Show hints" switches, how fast the AI's moves play out, and the rare
  * Rewind and Quit. The menu closes on Escape, on an outside click, or after
  * picking an item; the switches and the speed buttons leave it open, so you
  * see them change. K flips the switch anywhere on the table, except while typing in a
- * field or with a modifier held.
+ * field, with a modifier held or under a dialog.
  *
  * Rewind throws away everything since your turn began, so it asks first, and
  * says that cards you've seen since then stay known to you. `onRewind` is
@@ -31,6 +31,9 @@ export function TableMenu({
   onToggleTurnRecap,
   aiSpeed,
   onAiSpeed,
+  onHowToPlay,
+  showHints,
+  onToggleHints,
   onHistory,
   onRewind,
   onQuit,
@@ -43,6 +46,9 @@ export function TableMenu({
   onToggleTurnRecap: () => void;
   aiSpeed: AiSpeed;
   onAiSpeed: (speed: AiSpeed) => void;
+  onHowToPlay: () => void;
+  showHints: boolean;
+  onToggleHints: () => void;
   onHistory: () => void;
   onRewind: (() => void) | null;
   onQuit: () => void;
@@ -56,6 +62,8 @@ export function TableMenu({
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      // Not under a dialog (How to play, the rewind confirmation): the table is behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       onToggleCardKey();
     };
     window.addEventListener("keydown", onKey);
@@ -148,8 +156,14 @@ export function TableMenu({
             <div className="fixed inset-0 z-menu-backdrop" aria-hidden onClick={() => setOpen(false)} />
             <div className="absolute right-0 top-10 z-menu flex w-60 flex-col gap-0.5 rounded-lg border border-line bg-panel p-1 shadow-lg">
               <span className="px-3 py-1.5 text-[11px] text-fg-muted">{caption}</span>
+              {/* Focus to ⚙ first, so it goes back there, not to this item once the menu is gone, when How to play closes. */}
+              {item("How to play", () => {
+                menuButtonRef.current?.focus();
+                onHowToPlay();
+              })}
               {switchItem("Show card key", showCardKey, onToggleCardKey, "K")}
               {switchItem("Show turn recap", showTurnRecap, onToggleTurnRecap)}
+              {switchItem("Show hints", showHints, onToggleHints)}
               <div role="group" aria-label="AI speed" className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-fg">
                 <span aria-hidden className="whitespace-nowrap">
                   AI speed

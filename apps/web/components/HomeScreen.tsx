@@ -6,6 +6,7 @@ import type { Side } from "@netrunner/engine";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { identityRoster, type IdentityChoice } from "../lib/deck";
 import { FACTION_STYLE } from "../lib/factions";
+import { useHelpStore } from "../lib/helpStore";
 import { jackInHandoffMs, prefersReducedMotion } from "../lib/jackIn";
 import { invalidSeedLabel } from "../lib/labels";
 import { loadGameSetup } from "../lib/savedGame";
@@ -13,6 +14,7 @@ import { MAX_SEED, parseSeed } from "../lib/seed";
 import { useGameStore } from "../lib/store";
 import { cardImageUrl } from "./CardView";
 import { CardText } from "./CardText";
+import { HowToPlay } from "./HowToPlay";
 
 const DIFFICULTIES: Difficulty[] = ["easy", "normal", "hard"];
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -281,6 +283,7 @@ export function HomeScreen() {
   const [jacking, setJacking] = useState(false);
   const handoff = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startGame = useGameStore((s) => s.startGame);
+  const openHowToPlay = useHelpStore((s) => s.openHowToPlay);
 
   // The screen unmounts the moment the game starts, so the pending handoff has
   // to be dropped if anything else takes us away first.
@@ -410,6 +413,13 @@ export function HomeScreen() {
               <p className="text-center text-[10px] uppercase tracking-wider text-fg-dim">
                 {getCard(identities[side]).title.split(":")[0]} vs. {getCard(identities[aiSide]).title.split(":")[0]} AI
               </p>
+              <button
+                type="button"
+                onClick={openHowToPlay}
+                className="home-howto focus-ring w-full border border-accent/70 bg-accent/10 px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent transition hover:bg-accent/20"
+              >
+                New to Netrunner? How to play
+              </button>
             </div>
           </div>
         </div>
@@ -438,6 +448,7 @@ export function HomeScreen() {
           , never monetized.
         </span>
       </footer>
+      <HowToPlay withGlossary />
       {jacking && (
         <div aria-hidden className="home-jackfx">
           <div className="home-jf-black" />

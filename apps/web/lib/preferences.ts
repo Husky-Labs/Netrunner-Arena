@@ -78,3 +78,34 @@ export function saveAiSpeed(speed: AiSpeed, storage: PreferenceStorage | null = 
     // Not saved: it lasts until the page reloads.
   }
 }
+
+const SHOW_HINTS_KEY = "netrunner:showHints";
+
+/** Whether first-game hints come up during play (`FirstGameHint`). On unless they were turned off. */
+export function loadShowHints(storage: PreferenceStorage | null = browserStorage()): boolean {
+  return loadOnByDefault(SHOW_HINTS_KEY, storage);
+}
+
+export function saveShowHints(show: boolean, storage: PreferenceStorage | null = browserStorage()): void {
+  saveSwitch(SHOW_HINTS_KEY, show, storage);
+}
+
+const DISMISSED_HINTS_KEY = "netrunner:dismissedHints";
+
+/** The first-game hints already dismissed with "Got it" (`lib/firstGame.ts`'s ids). None unless some were. */
+export function loadDismissedHints(storage: PreferenceStorage | null = browserStorage()): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(DISMISSED_HINTS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDismissedHints(ids: readonly string[], storage: PreferenceStorage | null = browserStorage()): void {
+  try {
+    storage?.setItem(DISMISSED_HINTS_KEY, JSON.stringify(ids));
+  } catch {
+    // Not saved: it lasts until the page reloads.
+  }
+}
