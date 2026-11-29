@@ -63,6 +63,8 @@ export default function Page() {
   const phase = useGameStore((s) => s.phase);
   const gameState = useGameStore((s) => s.gameState);
   const humanSide = useGameStore((s) => s.humanSide);
+  // A run's result stays on screen after the run itself has ended.
+  const runResultUp = useGameStore((s) => s.runBeats.length > 0);
   const difficulty = useGameStore((s) => s.difficulty);
   const log = useGameStore((s) => s.log);
   const selectedCardId = useGameStore((s) => s.selectedCardId);
@@ -400,7 +402,7 @@ export default function Page() {
           side={humanSide}
           yourMove={isHumanTurn}
           phone={metrics.compact || metrics.short}
-          busy={menuOpen || humanView.run !== null}
+          busy={menuOpen || humanView.run !== null || runResultUp}
         />
       )}
       <RunResult view={humanView} />
