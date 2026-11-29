@@ -34,7 +34,8 @@ export function GlossaryTermButton({ id, onOpen }: { id: GlossaryId; onOpen?: ()
  * stepped through with Back and Next (or ← →). Each step's text and glossary
  * links sit beside an example acted out by starter-deck cards
  * (`HowToPlayExample`), whose frames move on by themselves until it's
- * hovered or a frame is picked. Opened from the home screen, the table's ⚙
+ * hovered or a frame is picked (or, with reduced
+ * motion, at all). Opened from the home screen, the table's ⚙
  * menu and a first-game hint. A dialog: focus starts on Next and stays
  * inside, and Escape, Close or a click beside it closes it, sending focus
  * back where it was. A glossary link closes it and opens the glossary there.
@@ -88,11 +89,12 @@ function HowToPlayDialog() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [close]);
 
+  // With reduced motion the examples don't play by themselves; their dots step through them.
   useEffect(() => {
-    if (paused) return;
+    if (paused || reduceMotion) return;
     const timer = setInterval(() => setFrame((f) => (f + 1) % frameCount), EXAMPLE_FRAME_MS);
     return () => clearInterval(timer);
-  }, [paused, frameCount, step]);
+  }, [paused, reduceMotion, frameCount, step]);
 
   const goTo = (next: number) => {
     if (next < 0 || next >= HOW_TO_PLAY.length) return;

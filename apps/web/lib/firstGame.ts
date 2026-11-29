@@ -127,7 +127,7 @@ export interface Hint {
 const HINTS: Record<HintId, Omit<Hint, "id">> = {
   "runner-turn": {
     title: "Your turn",
-    text: `You have ${BASE_CLICKS.runner} clicks. A good start: install a card from your hand, then run on one of the Corp's servers to look for agendas. Run R&D or HQ early, before they're well protected.`,
+    text: `Each turn you get ${BASE_CLICKS.runner} clicks. A good start: install a card from your hand, then run on one of the Corp's servers to look for agendas. Run R&D or HQ early, before they're well protected.`,
     terms: ["clicks", "install", "run"],
   },
   "runner-run": {
@@ -137,7 +137,7 @@ const HINTS: Record<HintId, Omit<Hint, "id">> = {
   },
   "corp-turn": {
     title: "Your turn",
-    text: `You have ${BASE_CLICKS.corp} clicks, and you drew a card for free. A good start: install ice to protect HQ or R&D, then install an agenda in a new remote server, behind ice, and advance it until you can score it.`,
+    text: `Each turn you get ${BASE_CLICKS.corp} clicks, and draw a card for free. A good start: install ice to protect HQ or R&D, then install an agenda in a new remote server, behind ice, and advance it until you can score it.`,
     terms: ["clicks", "ice", "remote-server", "advance"],
   },
   "corp-agenda": {
@@ -152,8 +152,8 @@ const HINTS: Record<HintId, Omit<Hint, "id">> = {
   },
 };
 
-/** Every hint, in the order they're checked. */
-export const HINT_IDS: readonly HintId[] = ["runner-run", "corp-defend", "runner-turn", "corp-turn", "corp-agenda"];
+/** Every hint, in the order they're checked: the agenda hint before the Corp's turn hint, so installing one brings it up straight away. */
+export const HINT_IDS: readonly HintId[] = ["runner-run", "corp-defend", "runner-turn", "corp-agenda", "corp-turn"];
 
 export function hint(id: HintId): Hint {
   return { id, ...HINTS[id] };

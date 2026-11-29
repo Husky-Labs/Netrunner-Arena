@@ -15,7 +15,7 @@ const roundButton =
  * Rewind and Quit. The menu closes on Escape, on an outside click, or after
  * picking an item; the switches and the speed buttons leave it open, so you
  * see them change. K flips the switch anywhere on the table, except while typing in a
- * field or with a modifier held.
+ * field, with a modifier held or under a dialog.
  *
  * Rewind throws away everything since your turn began, so it asks first, and
  * says that cards you've seen since then stay known to you. `onRewind` is
@@ -62,6 +62,8 @@ export function TableMenu({
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      // Not under a dialog (How to play, the rewind confirmation): the table is behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       onToggleCardKey();
     };
     window.addEventListener("keydown", onKey);

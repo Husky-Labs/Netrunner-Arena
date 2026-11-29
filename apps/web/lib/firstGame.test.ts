@@ -89,7 +89,7 @@ describe("first-game hints", () => {
     expect(currentHint({ ...calmView("corp", "runner"), run: aRun }, "corp", true, none)?.id).toBe("corp-defend");
   });
 
-  it("come up for the Corp's installed agenda once the turn hint is dismissed", () => {
+  it("come up for the Corp's installed agenda ahead of the turn hint", () => {
     const v = calmView("corp");
     const agendaId = v.corp.hq.find((id) => {
       const code = v.cards[id]?.code;
@@ -99,7 +99,8 @@ describe("first-game hints", () => {
     const id = agendaId as InstanceId;
     const remote = { kind: "remote" as const, remoteId: "remote-1", ice: [], root: [id] };
     const withAgenda = { ...v, corp: { ...v.corp, servers: { ...v.corp.servers, ["remote-1" as ServerId]: remote } } } as PlayerView;
-    expect(currentHint(withAgenda, "corp", true, new Set(["corp-turn"]))?.id).toBe("corp-agenda");
+    expect(currentHint(withAgenda, "corp", true, none)?.id).toBe("corp-agenda");
+    expect(currentHint(withAgenda, "corp", true, new Set(["corp-agenda"]))?.id).toBe("corp-turn");
     expect(currentHint(v, "corp", true, new Set(["corp-turn"]))).toBeNull();
   });
 
