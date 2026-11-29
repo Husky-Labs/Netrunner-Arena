@@ -9,6 +9,7 @@ import { cardKey } from "../lib/cardKey";
 import { zoomDelayMs } from "../lib/hoverZoomDelay";
 import { breakerStrength } from "../lib/labels";
 import { useGameStore } from "../lib/store";
+import { swallowNextClick } from "../lib/touch";
 import { useElementSize } from "../lib/useElementSize";
 import { CardKeyPanel } from "./CardKeyPanel";
 import { CardView } from "./CardView";
@@ -65,7 +66,8 @@ function useZoomedCardId(): InstanceId | null {
  * smaller board cards, which are hard to read in place. Purely visual
  * (`pointer-events-none`): acting on a card is still a click, through
  * `ActionMenu`. `place` is where on the screen it shows: "center" over the
- * table, where the eye already is (with the key under the card when
+ * table, where the eye already is (with the key under the card, over the
+ * turn controls and prompts and dimming the table, when
  * `stacked`, on a phone), sitting above the middle so it leaves the
  * hand and the midline clear; or pinned to the "left"/"right" edge for
  * overlays that fill the middle themselves (`PileViewer`), with the key on
@@ -106,10 +108,12 @@ export function HoverZoom({
   const [zoomRef, zoom] = useElementSize<HTMLDivElement>();
   const top = place === "center" ? `max(${zoom.height / 2 + GUTTER}px, calc(50% - ${RAISE}px))` : undefined;
 
-  // A card shown large by touch stays until the next touch (lib/cardHover.ts).
+  // A card shown large by touch stays until the next touch (lib/cardHover.ts),
+  // and that touch only puts it away: it covers what's under it, so a tap
+  // there shouldn't also press a button the player can't see.
   useEffect(() => {
     const onTouch = (event: PointerEvent) => {
-      if (event.pointerType === "touch") dismissTouchZoom();
+      if (event.pointerType === "touch" && dismissTouchZoom()) swallowNextClick();
     };
     window.addEventListener("pointerdown", onTouch, true);
     return () => window.removeEventListener("pointerdown", onTouch, true);
@@ -130,26 +134,46 @@ export function HoverZoom({
   }, [typeEntryId]);
 
   return (
-    <div className={`pointer-events-none fixed top-1/2 z-hover-zoom -translate-y-1/2 ${ANCHOR[place]}`} style={{ top }}>
+    <>
+      {/* On a phone the zoom covers most of the screen, the turn controls and
+          prompts included, so it goes over them and dims what's behind. */}
       <AnimatePresence>
-        {shown && key && (
+        {stacked && shown && (
           <motion.div
-            key="zoom"
-            ref={zoomRef}
-            data-hover-zoom={shown.id}
-            initial={{ opacity: 0, x: reduceMotion ? 0 : slide, scale: reduceMotion || place !== "center" ? 1 : 0.97 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
+            key="dim"
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.12 }}
-            className={`flex items-center gap-2 ${stacked ? "flex-col" : place === "right" ? "flex-row-reverse" : "flex-row"}`}
-          >
-            <div className="flex-shrink-0 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
-              <CardView key={shown.id} card={shown} size="zoom" zoomable={false} />
-            </div>
-            {showCardKey && <CardKeyPanel cardKey={key} stacked={stacked} />}
-          </motion.div>
+            className="pointer-events-none fixed inset-0 z-hover-zoom-stacked bg-black/60"
+          />
         )}
       </AnimatePresence>
-    </div>
+      <div
+        className={`pointer-events-none fixed top-1/2 -translate-y-1/2 ${stacked ? "z-hover-zoom-stacked" : "z-hover-zoom"} ${ANCHOR[place]}`}
+        style={{ top }}
+      >
+        <AnimatePresence>
+          {shown && key && (
+            <motion.div
+              key="zoom"
+              ref={zoomRef}
+              data-hover-zoom={shown.id}
+              initial={{ opacity: 0, x: reduceMotion ? 0 : slide, scale: reduceMotion || place !== "center" ? 1 : 0.97 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.12 }}
+              className={`flex items-center gap-2 ${stacked ? "flex-col" : place === "right" ? "flex-row-reverse" : "flex-row"}`}
+            >
+              <div className="flex-shrink-0 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
+                <CardView key={shown.id} card={shown} size="zoom" zoomable={false} />
+              </div>
+              {showCardKey && <CardKeyPanel cardKey={key} stacked={stacked} />}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
   );
 }

@@ -141,7 +141,7 @@ function SidePanel({
 
   return (
     <section
-      className="home-side relative grid min-h-0 grid-rows-[auto_auto_auto] content-center gap-[clamp(10px,1.8vh,22px)] overflow-clip pb-4 pt-2.5"
+      className={`home-side relative grid min-h-0 grid-rows-[auto_auto_auto] content-center gap-[clamp(10px,1.8vh,22px)] overflow-clip pb-4 pt-2.5 ${corp ? "max-lg:order-4" : "max-lg:order-2"}`}
       data-side={side}
       style={{ "--tint": faction.color, "--tilt-dir": corp ? -1 : 1 } as CSSProperties}
     >
@@ -343,7 +343,10 @@ export function HomeScreen() {
           difficulty={difficulty}
         />
 
-        <div className="relative z-[2] flex flex-col items-center justify-center gap-3.5 px-1.5 pb-4 pt-2.5 lg:order-none">
+        {/* Stacked on a narrow window, the middle column's pieces join the stack in
+            reading order (`max-lg:contents`, then `order`): which side you play,
+            the two sides with VS between them, then the AI and Jack in last. */}
+        <div className="relative z-[2] flex flex-col items-center justify-center gap-3.5 px-1.5 pb-4 pt-2.5 max-lg:contents">
           <div
             aria-hidden
             className="absolute inset-y-0 -inset-x-[22px] hidden lg:block"
@@ -353,8 +356,8 @@ export function HomeScreen() {
             }}
           />
 
-          <div className="relative z-[1] flex w-full flex-col items-center gap-3.5">
-            <div className="home-chrome w-full">
+          <div className="relative z-[1] flex w-full flex-col items-center gap-3.5 max-lg:contents">
+            <div className="home-chrome w-full max-lg:order-1 max-lg:px-6 max-lg:pt-2">
               <Segmented
                 label="You play"
                 options={["runner", "corp"] as const}
@@ -366,13 +369,13 @@ export function HomeScreen() {
 
             <div
               aria-hidden
-              className="home-vs grid aspect-square rotate-45 place-items-center border border-line"
+              className="home-vs grid aspect-square rotate-45 place-items-center justify-self-center border border-line max-lg:order-3"
               style={{ background: "linear-gradient(135deg, rgba(0,209,255,.14), rgba(255,59,56,.14))" }}
             >
               <span className="-rotate-45 text-[clamp(20px,2.4vw,32px)] font-bold tracking-wide drop-shadow-[0_0_20px_rgba(255,255,255,.35)]">VS</span>
             </div>
 
-            <div className="home-chrome flex w-full flex-col items-center gap-3.5">
+            <div className="home-chrome flex w-full flex-col items-center gap-3.5 max-lg:order-5 max-lg:px-6 max-lg:pb-4">
               <Segmented label={`${titleCase(aiSide)} AI`} options={DIFFICULTIES} value={difficulty} onChange={setDifficulty} tone={() => "bg-accent"} />
 
               <div className="flex w-full flex-col items-center gap-1.5">

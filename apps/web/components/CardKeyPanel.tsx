@@ -9,7 +9,8 @@ import { CardText } from "./CardText";
  * only to read, so it takes no pointer events; ? opens the glossary at the
  * card's type. Each name runs straight into its explanation, to stay short
  * enough to fit beside the card. `stacked` puts it under the card instead,
- * on a phone, where it gets the height the card leaves.
+ * on a phone, where it gets the height the card leaves, and drops the
+ * glossary key hint, since a phone has no keyboard to press it on.
  */
 export function CardKeyPanel({ cardKey, stacked = false }: { cardKey: CardKey; stacked?: boolean }) {
   return (
@@ -43,7 +44,7 @@ export function CardKeyPanel({ cardKey, stacked = false }: { cardKey: CardKey; s
           </li>
         ))}
       </ul>
-      <p className="text-[10px] text-fg-dim">Press ? for the glossary</p>
+      {!stacked && <p className="text-[10px] text-fg-dim">Press ? for the glossary</p>}
     </div>
   );
 }

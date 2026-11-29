@@ -33,7 +33,8 @@ function cancelPress(): void {
   press = null;
 }
 
-function swallowNextClick(): void {
+/** Swallows the click that follows a touch, if one comes. */
+export function swallowNextClick(): void {
   const swallow = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();

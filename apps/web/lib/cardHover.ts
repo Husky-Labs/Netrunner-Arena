@@ -35,11 +35,13 @@ function touchZoom(id: InstanceId): void {
   useGameStore.getState().setHoveredCard(id, true);
 }
 
-/** Puts away a card shown large by touch. Called as any touch begins. */
-export function dismissTouchZoom(): void {
-  dismissedByThisTouch = touchZoomedId;
-  if (touchZoomedId) unhoverCard(touchZoomedId);
+/** Puts away a card shown large by touch, saying whether one was. Called as any touch begins. */
+export function dismissTouchZoom(): boolean {
+  const was = touchZoomedId;
+  dismissedByThisTouch = was;
+  if (was) unhoverCard(was);
   touchZoomedId = null;
+  return was !== null;
 }
 
 /** Pointer and touch handlers for an element that stands for card `id`. A touch doesn't hover: a long press shows it large, and so does a tap with `tapZooms` (for something that isn't a button). */
