@@ -436,7 +436,7 @@ export function HomeScreen() {
         />
       </div>
 
-      <footer className="home-chrome relative z-40 flex items-center justify-between gap-4 border-t border-line/60 px-6 pb-3 pt-2.5 text-[10px] uppercase tracking-wider text-fg-dim">
+      <footer className="home-chrome relative z-[95] flex items-center justify-between gap-4 border-t border-line/60 px-6 pb-3 pt-2.5 text-[10px] uppercase tracking-wider text-fg-dim">
         <span className="hidden sm:inline">← → Select · ↵ Jack in</span>
         <span className="text-[11px] normal-case leading-relaxed tracking-normal text-fg-muted sm:text-xs">
           <strong className="font-semibold text-fg">Unofficial fan project.</strong> Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast.
