@@ -445,11 +445,11 @@ export function HomeScreen() {
           <a href="https://nullsignal.games" className="text-accent underline hover:brightness-110" target="_blank" rel="noreferrer">
             consider supporting Null Signal Games
           </a>
-          . Card art © Null Signal Games and its artists. Free and{" "}
+          . Card art © Null Signal Games and its artists. This project is free and{" "}
           <a href="https://github.com/Husky-Labs/Netrunner-Arena" className="text-accent underline hover:brightness-110" target="_blank" rel="noreferrer">
             open source
           </a>
-          , never monetized.
+          . Will never be monetized.
         </span>
       </footer>
       <HowToPlay withGlossary />
