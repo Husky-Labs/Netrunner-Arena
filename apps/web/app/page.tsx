@@ -335,9 +335,13 @@ export default function Page() {
         </div>
       )}
 
+      {/* The column is as wide as its widest control, so it reaches up over the Corp's half on a short window; only the
+          controls themselves take the pointer, or its empty corner left of the Runner's piles swallowed taps on a Run button (issue #14). */}
       <div
         className={
-          compact ? "relative z-controls row-start-5 px-3 pb-1.5 pt-1 empty:hidden" : "absolute bottom-3 right-3 z-controls flex flex-col items-end gap-3"
+          compact
+            ? "relative z-controls row-start-5 px-3 pb-1.5 pt-1 empty:hidden"
+            : "pointer-events-none absolute bottom-3 right-3 z-controls flex flex-col items-end gap-3 [&>*]:pointer-events-auto"
         }
         style={compact ? undefined : { width: metrics.controlsWidth }}
       >
