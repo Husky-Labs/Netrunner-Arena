@@ -36,10 +36,20 @@ export function RotateToPortrait() {
         overlay.focus({ preventScroll: true });
       } else {
         overlay.removeAttribute("aria-modal");
-        const active = document.activeElement;
-        const focusLost = !active || active === document.body || active === overlay;
-        if (focusLost && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+        restoreFocus(overlay);
       }
+    };
+    // The table lays itself out again for portrait a moment after the query changes, remounting some controls, so
+    // for half a second focus is put back whenever it's lost (on the page or the overlay), and left alone otherwise.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const restoreFocus = (overlay: HTMLElement, attempt = 0) => {
+      clearTimeout(retry);
+      if (query.matches) return;
+      const active = document.activeElement;
+      if (returnTo && (!active || active === document.body || active === overlay)) {
+        (returnTo.isConnected ? returnTo : findAgain(returnTo))?.focus({ preventScroll: true });
+      }
+      if (attempt < 10) retry = setTimeout(() => restoreFocus(overlay, attempt + 1), 50);
     };
     // Registered at startup, before any other window listener, so it runs first and stops them all.
     const blockKeys = (event: KeyboardEvent) => {
@@ -52,6 +62,7 @@ export function RotateToPortrait() {
     window.addEventListener("keydown", blockKeys, true);
     window.addEventListener("keyup", blockKeys, true);
     return () => {
+      clearTimeout(retry);
       query.removeEventListener("change", sync);
       document.removeEventListener("focusin", track);
       window.removeEventListener("keydown", blockKeys, true);
@@ -77,6 +88,18 @@ export function RotateToPortrait() {
       </p>
     </div>
   );
+}
+
+/**
+ * The control that took `lost`'s place, by its id or accessible name: the table lays itself out again at the
+ * sideways size, which remounts some controls (the turn buttons), so the node focus was on is gone.
+ */
+function findAgain(lost: HTMLElement): HTMLElement | null {
+  const label = lost.getAttribute("aria-label");
+  const selector = lost.id ? `#${CSS.escape(lost.id)}` : label ? `${lost.tagName.toLowerCase()}[aria-label="${CSS.escape(label)}"]` : null;
+  if (!selector) return null;
+  const found = document.querySelector(selector);
+  return found instanceof HTMLElement ? found : null;
 }
 
 /** A phone outline turning from sideways to upright, with an arrow showing the turn. */

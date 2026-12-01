@@ -86,6 +86,14 @@ test("turning a phone sideways mid-game and back carries on where you were", asy
   await expect(overlay(page)).toBeHidden();
   await expect(page.getByText("3 Clicks Remaining")).toBeVisible();
   await expect(page.getByText("Choose an action")).toBeVisible();
+
+  // Focus comes back to a turn button, though turning sideways lays the table out again and remounts it.
+  const draw = page.getByRole("button", { name: "Draw 1 card" });
+  await draw.focus();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(overlay(page)).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(draw).toBeFocused();
 });
 
 test("focus goes back where it was when the phone turns upright again", async ({ page }) => {
@@ -98,5 +106,5 @@ test("focus goes back where it was when the phone turns upright again", async ({
   await expect(overlay(page)).toHaveAttribute("aria-modal", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(seed).toBeFocused();
-  expect(await page.locator(".rotate-overlay").getAttribute("aria-modal")).toBeNull();
+  await expect.poll(() => page.locator(".rotate-overlay").getAttribute("aria-modal")).toBeNull();
 });
