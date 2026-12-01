@@ -615,3 +615,44 @@ body {
     box-shadow: 0 0 12px rgba(224, 167, 46, 0.5);
   }
 }
+
+/* Phones are portrait only (issue #14; `RotateToPortrait`, lib/portraitOnly.ts
+   holds this query). A phone held sideways sees the overlay and nothing else:
+   everything else in <body>, portals included, is `visibility: hidden`, which
+   keeps it mounted and running but takes its controls out of the tab order and
+   the accessibility tree. The phone icon turns upright, rests, and turns back;
+   it stays still with reduced motion. */
+.rotate-overlay {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rotate-overlay {
+    display: flex;
+  }
+  body > :not(.rotate-overlay) {
+    visibility: hidden;
+  }
+}
+.rotate-phone {
+  transform-box: view-box;
+  transform-origin: 48px 48px;
+  animation: rotate-phone 3.2s ease-in-out infinite;
+}
+@keyframes rotate-phone {
+  0%,
+  15% {
+    transform: rotate(-90deg);
+  }
+  45%,
+  85% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone {
+    animation: none !important;
+  }
+}

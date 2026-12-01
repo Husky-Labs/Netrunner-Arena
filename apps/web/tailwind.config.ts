@@ -53,6 +53,8 @@ const config: Config = {
         "pile-viewer-zoom": "76",
         dialog: "80",
         "game-over": "90",
+        // Phones held sideways: covers everything (`RotateToPortrait`).
+        "rotate-overlay": "100",
       },
     },
   },
