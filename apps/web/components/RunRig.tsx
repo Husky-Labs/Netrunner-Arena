@@ -11,7 +11,7 @@ import {
   type PlayerView,
 } from "@netrunner/engine";
 import { actionsForCard } from "../lib/actionMatch";
-import { hoverCard, unhoverCard } from "../lib/cardHover";
+import { cardPointerHandlers } from "../lib/cardHover";
 import { actionTip, breakerStrengthTip } from "../lib/controlTips";
 import { describeBreakerAction } from "../lib/labels";
 import { useGameStore } from "../lib/store";
@@ -68,8 +68,7 @@ function BreakerTile({ view, breaker, iceStrength, actions }: { view: PlayerView
             ? "-translate-y-2 border-runner-blue/60 shadow-[0_0_22px_rgba(0,209,255,0.22)]"
             : "border-line opacity-50"
       }`}
-      onMouseEnter={() => hoverCard(breaker.breakerId)}
-      onMouseLeave={() => unhoverCard(breaker.breakerId)}
+      {...cardPointerHandlers(breaker.breakerId, true)}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         {code && (

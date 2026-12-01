@@ -16,7 +16,8 @@ import {
   tagsTip,
   type GlossaryId,
 } from "../lib/glossary";
-import { hoverCard, unhoverCard } from "../lib/cardHover";
+import { cardPointerHandlers, hoverCard, unhoverCard } from "../lib/cardHover";
+import { joinHandlers } from "../lib/touch";
 import { scoresInFlight } from "../lib/runBeats";
 import { useGameStore } from "../lib/store";
 import { readoutCssVars, type ReadoutMetrics } from "../lib/tableLayout";
@@ -135,11 +136,9 @@ function AgendaChip({ view, side, id, tipPlacement }: { view: PlayerView; side: 
   return (
     <>
       <span
-        {...anchor}
         tabIndex={0}
         className="focus-ring flex min-w-0 max-w-[calc(var(--readout-label)*13)] items-center rounded border border-accent/40 bg-ink/80 px-1.5 text-[length:var(--readout-label)] leading-none text-fg"
-        onMouseEnter={() => hoverCard(id)}
-        onMouseLeave={() => unhoverCard(id)}
+        {...joinHandlers(cardPointerHandlers(id, true), anchor)}
         onFocus={(event) => {
           anchor.onFocus(event);
           hoverCard(id, event);
@@ -312,11 +311,7 @@ export function PlayerAvatar({
     >
       {/* The padding makes room in the flow for the badge hanging below the portrait. */}
       <div className="flex-shrink-0 pb-[var(--readout-overhang)]">
-        <div
-          className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]"
-          onMouseEnter={() => identity?.code && hoverCard(identity.id)}
-          onMouseLeave={() => identity && unhoverCard(identity.id)}
-        >
+        <div className="relative h-[var(--readout-portrait)] w-[var(--readout-portrait)]" {...(identity?.code ? cardPointerHandlers(identity.id, true) : {})}>
           {/* Focusable, so the keyboard can read the identity's ability in the zoom as hovering does. Not the outer box: an image's contents are hidden from screen readers, and that holds the credit button. */}
           <div
             role="img"
@@ -340,12 +335,13 @@ export function PlayerAvatar({
           </div>
           <div className="absolute left-1/2 z-10 -translate-x-1/2" style={{ bottom: "calc(var(--readout-overhang) * -1)" }}>
             {credits}
+            {/* Beside the credits, or above them on a phone, where the stat tiles sit right next to them. */}
             {runCredits > 0 && (
               <span
                 {...runCreditsTipped.anchor}
                 tabIndex={0}
                 aria-label={`Credits for this run: ${runCredits}`}
-                className="focus-ring absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
+                className="focus-ring absolute left-full top-1/2 ml-1 -translate-y-1/2 whitespace-nowrap max-sm:bottom-full max-sm:left-1/2 max-sm:top-auto max-sm:mb-1 max-sm:ml-0 max-sm:-translate-x-1/2 max-sm:translate-y-0 rounded-full border border-runner-blue/60 bg-ink px-1.5 py-0.5 text-[length:var(--readout-label)] font-semibold leading-none text-runner-blue"
               >
                 +{runCredits}c this run
               </span>

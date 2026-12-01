@@ -37,7 +37,7 @@ export function handFanShape(count: number, cardWidth: number, availableWidth: n
   return { overlap: Math.max(0, Math.min(cardWidth * 0.62, fits)), maxRotate };
 }
 
-/** `ActionMenu` starts this far below the top edge (`page.tsx`'s `pt-10`) and stops this far above the highest a hand card rises. */
+/** `ActionMenu` starts this far below the top edge (`menuTop`, but the top band's height on a compact table) and stops this far above the highest a hand card rises. */
 const MENU_TOP = 40;
 const MENU_HAND_GAP = 16;
 
@@ -197,8 +197,28 @@ export function bottomBandReadoutRoom(width: number, controlsWidth: number, hand
   return width - EDGE - BAND_GAP - HAND_SLOT_MIN_CARDS * handCardWidth - (controlsWidth + CONTROLS_GUTTER);
 }
 
+/**
+ * Below this width (a phone held upright) the table is `compact`: your
+ * readout, the turn controls and your hand each get a full-width row of their
+ * own under the table, instead of sharing the bottom band with the controls
+ * column at the right.
+ */
+export const COMPACT_MAX_WIDTH = 640;
+/** Below this height (a phone on its side) the table keeps its usual layout but lets the hand cards and readouts shrink further, and the turn controls use smaller buttons. */
+export const SHORT_MAX_HEIGHT = 500;
+/** A compact hand card is this share of the window's width. */
+const COMPACT_HAND_SHARE = 0.27;
+/** The height a compact table allows for the turn controls' row, so a card's menu stops above them. */
+const COMPACT_CONTROLS_ROW = 64;
+
 /** Viewport-derived sizes for everything that isn't a battlefield card: the hand, readouts, piles, overlays. */
 export interface TableMetrics {
+  /** A phone held upright: see `COMPACT_MAX_WIDTH`. */
+  compact: boolean;
+  /** A short window (a phone on its side): see `SHORT_MAX_HEIGHT`. */
+  short: boolean;
+  /** A compact table's row for your readout (and your Runner piles), between the turn controls and the hand. 0 when not compact. */
+  dockHeight: number;
   handCardWidth: number;
   /** How much of the hand shows above the bottom edge — the hand runs off-screen and rises on hover, like Arena's. Also the bottom band's height. */
   bottomBandHeight: number;
@@ -212,12 +232,14 @@ export interface TableMetrics {
   halfHeight: number;
   /** A card shown large mid-table: an accessed card (`RunResult`) or the AI's reveal (`AiReveal`). `RunTunnel` sizes its own gates. */
   stageCardWidth: number;
-  /** The right-hand column holding the Runner's piles and the turn controls. */
+  /** The right-hand column holding the Runner's piles and the turn controls; on a compact table, the controls' full-width row. */
   controlsWidth: number;
   pileWidth: number;
   /** Card width for the opponent's hand peeking in from the top edge. */
   peekWidth: number;
-  /** The tallest a selected card's `ActionMenu` can be: from its spot near the top down to just above a selected or hovered hand card. */
+  /** How far below the top edge a selected card's `ActionMenu` starts: clear of the top band on a compact table, where the menu spans the width. */
+  menuTop: number;
+  /** The tallest a selected card's `ActionMenu` can be: from `menuTop` down to just above a selected or hovered hand card. */
   menuMaxHeight: number;
 }
 
@@ -228,10 +250,12 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   // Before the first measurement lands, assume a small laptop rather than rendering with zeros.
   const w = width > 0 ? width : 1280;
   const h = height > 0 ? height : 800;
-  const handCardWidth = Math.round(clamp(Math.min(h * 0.19, w * HAND_WIDTH_SHARE), 96, 240));
+  if (w < COMPACT_MAX_WIDTH) return compactTableMetrics(w, h);
+  const short = h < SHORT_MAX_HEIGHT;
+  const handCardWidth = Math.round(clamp(Math.min(h * 0.19, w * HAND_WIDTH_SHARE), short ? 72 : 96, 240));
   const controlsWidth = Math.round(clamp(w * 0.13, 168, 232));
   const pileWidth = Math.round(clamp(h * 0.06, 40, 68));
-  const scale = clamp(h / READOUT_DESIGN_HEIGHT, 0.7, 1.3);
+  const scale = clamp(h / READOUT_DESIGN_HEIGHT, short ? READOUT_MIN_SCALE : 0.7, 1.3);
   const readout = readoutMetrics(fitReadoutScale(scale, bottomBandReadoutRoom(w, controlsWidth, handCardWidth)));
   // Every px of top band comes out of the two halves, and on a short window a
   // crowded Corp half would visibly shrink its cards. So the opponent's
@@ -246,6 +270,9 @@ export function tableMetrics(width: number, height: number): TableMetrics {
   const topBandHeight = opponentReadout.height + 14;
   const halfHeight = Math.max(0, (h - topBandHeight - bottomBandHeight - MIDLINE_HEIGHT) / 2);
   return {
+    compact: false,
+    short,
+    dockHeight: 0,
     handCardWidth,
     bottomBandHeight,
     topBandHeight,
@@ -257,7 +284,47 @@ export function tableMetrics(width: number, height: number): TableMetrics {
     controlsWidth,
     pileWidth,
     peekWidth: Math.round(clamp(h * 0.045, 30, 52)),
+    menuTop: MENU_TOP,
     menuMaxHeight: Math.floor(h - handReach - MENU_HAND_GAP - MENU_TOP),
+  };
+}
+
+/**
+ * A phone held upright. Rows from the top: the opponent's readout (an
+ * opponent Runner's piles move down into their half), the two halves, the turn controls, your readout with your Runner piles beside it
+ * (the dock), and your hand, which fills the width and doesn't rise when a
+ * card is selected (its menu shows it large). Readouts shrink to fit the
+ * width and stop at `READOUT_MIN_SCALE`. A card shown large is at most most
+ * of the width, with its key under it rather than beside it (`HoverZoom`).
+ */
+function compactTableMetrics(w: number, h: number): TableMetrics {
+  const handCardWidth = Math.round(clamp(w * COMPACT_HAND_SHARE, 72, 140));
+  const pileWidth = Math.round(clamp(h * 0.06, 40, 52));
+  const scale = clamp(h / READOUT_DESIGN_HEIGHT, 0.55, 0.9);
+  const readout = readoutMetrics(fitReadoutScale(scale, w - 2 * EDGE - BAND_GAP - compactPilesWidth(pileWidth)));
+  // An opponent Runner's piles sit in their half of the table here (`page.tsx`), so the readout only shares the band with the menu.
+  const opponentReadout = readoutMetrics(fitReadoutScale(scale * 0.9, w - 2 * EDGE - BAND_GAP - TABLE_MENU_WIDTH));
+  const bottomBandHeight = Math.round(handCardWidth * CARD_ASPECT * 0.62);
+  const dockHeight = readout.height + 8;
+  const topBandHeight = opponentReadout.height + 14;
+  const below = bottomBandHeight + dockHeight + COMPACT_CONTROLS_ROW;
+  return {
+    compact: true,
+    short: h < SHORT_MAX_HEIGHT,
+    dockHeight,
+    handCardWidth,
+    bottomBandHeight,
+    topBandHeight,
+    readout,
+    opponentReadout,
+    zoomWidth: Math.round(Math.min(clamp(h * 0.3, 160, 300), w * 0.62)),
+    halfHeight: Math.max(0, (h - topBandHeight - below - MIDLINE_HEIGHT) / 2),
+    stageCardWidth: Math.round(clamp(Math.min(h * 0.22, w * 0.36), 96, 220)),
+    controlsWidth: w - 2 * EDGE,
+    pileWidth,
+    peekWidth: Math.round(clamp(h * 0.04, 26, 40)),
+    menuTop: topBandHeight,
+    menuMaxHeight: Math.floor(h - below - MENU_HAND_GAP - topBandHeight),
   };
 }
 
@@ -265,7 +332,10 @@ export function tableMetrics(width: number, height: number): TableMetrics {
 export function tableCssVars(m: TableMetrics): Record<`--${string}`, string> {
   return {
     "--hand-card-w": `${m.handCardWidth}px`,
+    "--top-band": `${m.topBandHeight}px`,
     "--hand-visible": `${m.bottomBandHeight}px`,
+    // Everything under the table that stays put: what a prompt bar or a run's toasts sit above.
+    "--bottom-reserve": `${m.bottomBandHeight + m.dockHeight}px`,
     "--zoom-w": `${m.zoomWidth}px`,
     "--stage-card-w": `${m.stageCardWidth}px`,
     "--pile-w": `${m.pileWidth}px`,

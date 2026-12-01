@@ -49,6 +49,10 @@ type PassThrough = Pick<
   | "onPointerEnter"
   | "onPointerLeave"
   | "onPointerDown"
+  | "onPointerMove"
+  | "onPointerUp"
+  | "onPointerCancel"
+  | "onContextMenu"
   | "onKeyDown"
   | "aria-expanded"
   | "aria-controls"
@@ -61,17 +65,19 @@ const BIG_BUTTON_TONES: Record<Side | "accent", string> = {
   runner: "border-runner-blue bg-runner-blue/15 text-runner-blue shadow-[0_0_18px_rgba(0,209,255,0.35)] hover:bg-runner-blue/25",
 };
 
-/** The obvious next thing: a basic action, Continue, a card's own action. `tone` is the acting side's color, or the accent yellow for a card's own action. */
+/** The obvious next thing: a basic action, Continue, a card's own action. `tone` is the acting side's color, or the accent yellow for a card's own action. `small` is for a row of them on a phone. */
 export function BigButton({
   tone,
   title,
   detail,
   ariaLabel,
   onClick,
+  small = false,
   className = "",
   ...passThrough
 }: {
   tone: Side | "accent";
+  small?: boolean;
   title: string;
   detail?: string | undefined;
   ariaLabel?: string | undefined;
@@ -83,10 +89,10 @@ export function BigButton({
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
-      className={`focus-ring flex flex-col items-center rounded-full border-2 px-4 py-2.5 font-bold uppercase tracking-wider backdrop-blur-sm transition-colors ${BIG_BUTTON_TONES[tone]} ${className}`}
+      className={`focus-ring flex flex-col items-center rounded-full border-2 font-bold uppercase backdrop-blur-sm transition-colors ${small ? "px-3 py-1.5 tracking-wide" : "px-4 py-2.5 tracking-wider"} ${BIG_BUTTON_TONES[tone]} ${className}`}
       {...passThrough}
     >
-      <span className="text-balance text-sm leading-tight">{title}</span>
+      <span className={`text-balance leading-tight ${small ? "text-xs" : "text-sm"}`}>{title}</span>
       {detail && <span className="mt-1 text-[9px] font-normal normal-case leading-none tracking-normal opacity-80">{detail}</span>}
     </button>
   );

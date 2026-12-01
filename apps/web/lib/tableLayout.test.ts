@@ -23,6 +23,8 @@ import {
   overflowsAtMin,
   readoutWidth,
   topBandReadoutRoom,
+  COMPACT_MAX_WIDTH,
+  SHORT_MAX_HEIGHT,
 } from "./tableLayout";
 
 describe("largestFitting", () => {
@@ -177,17 +179,8 @@ describe("narrow windows", () => {
     }
   });
 
-  it("caps a hand card at a fifth of the width, above its minimum", () => {
+  it("caps a hand card at a fifth of the width", () => {
     expect(tableMetrics(768, 1024).handCardWidth).toBe(Math.round(768 * HAND_WIDTH_SHARE));
-    expect(tableMetrics(...PHONE).handCardWidth).toBe(96);
-  });
-
-  it("shrinks readouts no further than the minimum scale on a phone", () => {
-    const m = tableMetrics(...PHONE);
-    expect(m.readout).toEqual(readoutMetrics(READOUT_MIN_SCALE));
-    expect(m.opponentReadout).toEqual(readoutMetrics(READOUT_MIN_SCALE));
-    expect(m.topBandHeight).toBeGreaterThan(m.opponentReadout.height);
-    expect(m.bottomBandHeight).toBeGreaterThan(m.readout.height);
   });
 
   // Six servers, as in the playtest that found this: three remotes with a root card and ice, then HQ, R&D and Archives.
@@ -211,16 +204,75 @@ describe("narrow windows", () => {
     expect(overflowsAtMin(servers, halfBox(PHONE[0]), BOARD_CARD_MIN)).toBe(true);
   });
 
-  it("scrolls a Runner's rig on a phone, beside the controls column", () => {
-    const m = tableMetrics(...PHONE);
-    const ownHalf = { width: PHONE[0] - 12 - (m.controlsWidth + 24), height: 200 };
+  it("fits a five-card rig beside the controls column down to 768px wide", () => {
     const rig = (cardWidth: number) => rigSize({ programs: 2, hardware: 1, resources: 2 }, cardWidth);
-    expect(overflowsAtMin(rig, ownHalf, BOARD_CARD_MIN)).toBe(true);
     expect(overflowsAtMin(rig, { width: 768 - 12 - (tableMetrics(768, 1024).controlsWidth + 24), height: 200 }, BOARD_CARD_MIN)).toBe(false);
   });
 
   it("never scrolls before the row is measured", () => {
     expect(overflowsAtMin(servers, { width: 0, height: 0 }, BOARD_CARD_MIN)).toBe(false);
+  });
+});
+
+describe("compact table (a phone held upright)", () => {
+  const PHONES = [
+    [360, 740],
+    [390, 844],
+    [430, 932],
+  ] as const;
+
+  it("is compact below COMPACT_MAX_WIDTH only", () => {
+    for (const [w, h] of PHONES) expect(tableMetrics(w, h).compact, `${w}×${h}`).toBe(true);
+    expect(tableMetrics(COMPACT_MAX_WIDTH - 1, 900).compact).toBe(true);
+    expect(tableMetrics(COMPACT_MAX_WIDTH, 900).compact).toBe(false);
+    expect(tableMetrics(1280, 800).dockHeight).toBe(0);
+  });
+
+  it("fits your readout beside your Runner piles, or stops at the minimum scale", () => {
+    for (const [w, h] of PHONES) {
+      const m = tableMetrics(w, h);
+      const room = w - 24 - 12 - compactPilesWidth(m.pileWidth);
+      const fits = readoutWidth(m.readout) <= room;
+      expect(fits || m.readout.portrait === readoutMetrics(READOUT_MIN_SCALE).portrait, `${w}×${h}`).toBe(true);
+      expect(m.dockHeight).toBeGreaterThan(m.readout.height);
+      expect(m.topBandHeight).toBeGreaterThan(m.opponentReadout.height);
+    }
+  });
+
+  it("draws the hand across the width, larger than a desktop's share allows", () => {
+    const m = tableMetrics(390, 844);
+    expect(m.handCardWidth).toBeGreaterThan(Math.round(390 * HAND_WIDTH_SHARE));
+    // Five cards at HandFan's tightest overlap fit the full width.
+    expect(m.handCardWidth * HAND_SLOT_MIN_CARDS).toBeLessThan(390 - 24);
+  });
+
+  it("starts a card's menu below the top band and stops it above the rows under the table", () => {
+    for (const [w, h] of PHONES) {
+      const m = tableMetrics(w, h);
+      expect(m.menuTop).toBe(m.topBandHeight);
+      expect(m.menuTop + m.menuMaxHeight).toBeLessThan(h - m.bottomBandHeight - m.dockHeight);
+      expect(m.menuMaxHeight, `${w}×${h}`).toBeGreaterThan(m.zoomWidth);
+    }
+  });
+
+  it("keeps a card shown large inside the width, so its key can go under it", () => {
+    for (const [w, h] of PHONES) expect(tableMetrics(w, h).zoomWidth).toBeLessThan(w - 24);
+  });
+
+  it("fits a five-card rig across the width", () => {
+    const rig = (cardWidth: number) => rigSize({ programs: 2, hardware: 1, resources: 2 }, cardWidth);
+    expect(overflowsAtMin(rig, { width: 390 - 24, height: 200 }, BOARD_CARD_MIN)).toBe(false);
+  });
+});
+
+describe("short table (a phone on its side)", () => {
+  it("keeps the usual layout but lets the hand and readouts shrink further", () => {
+    const m = tableMetrics(844, 390);
+    expect(m.compact).toBe(false);
+    expect(m.short).toBe(true);
+    expect(m.handCardWidth).toBeLessThan(96);
+    expect(m.readout.portrait).toBeLessThan(readoutMetrics(0.7).portrait);
+    expect(tableMetrics(1280, SHORT_MAX_HEIGHT).short).toBe(false);
   });
 });
 

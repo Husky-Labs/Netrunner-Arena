@@ -17,7 +17,13 @@ describe("toastPlacement", () => {
     expect(className).not.toContain("right-3");
     expect(className).not.toContain("top-1/2");
     // Above the hand's band, so it doesn't cover your readout or hand either.
-    expect(className).toContain("var(--hand-visible");
+    expect(className).toContain("var(--bottom-reserve");
     expect(slideFrom).toBeLessThan(0);
+  });
+
+  it("sits under the run's header on a compact table, where the bottom strip holds the panel and breakers", () => {
+    const { className, maxVisible } = toastPlacement(true, true)!;
+    expect(className).toContain("var(--top-band");
+    expect(maxVisible).toBe(1);
   });
 });

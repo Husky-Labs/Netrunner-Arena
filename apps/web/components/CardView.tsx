@@ -161,7 +161,7 @@ export function CardView({
       }
     : undefined;
 
-  const hoverHandlers = zoomable && !isFaceDown ? cardHoverHandlers(card.id) : {};
+  const hoverHandlers = zoomable && !isFaceDown ? cardHoverHandlers(card.id, !onClick) : {};
 
   let face: ReactNode;
   let title: string;

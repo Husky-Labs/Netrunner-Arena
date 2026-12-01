@@ -43,6 +43,7 @@ const config: Config = {
         controls: "60",
         tip: "60",
         prompt: "65",
+        "hover-zoom-stacked": "66",
         "run-result": "70",
         "menu-backdrop": "70",
         menu: "71",

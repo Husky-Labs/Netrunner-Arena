@@ -584,6 +584,15 @@ body {
   }
 }
 
+/* On a touch screen a long press shows a card large or opens a tip (lib/touch.ts), so it mustn't also select text or open the image callout. */
+@media (pointer: coarse) {
+  [data-run-table] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
 /* The home screen's How to play button breathes a soft glow, so a new player
    spots it beside Jack in. Held steady with reduced motion. */
 .home-howto {

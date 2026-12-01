@@ -75,7 +75,7 @@ export function PromptBar({ view, actions }: { view: PlayerView; actions: Prompt
   const nameOf = (action: PromptAction) => names[actions.indexOf(action)];
 
   return (
-    <div className="fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+    <div className="fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--bottom-reserve, 0px) + 12px)" }}>
       <div
         className={`flex flex-col gap-3 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg ${cardActions.length > 0 ? "max-w-4xl" : "max-w-3xl"}`}
       >
@@ -133,7 +133,7 @@ function HandPickBar({ view, pick }: { view: PlayerView; pick: HandPickPrompt })
   const { heading } = handPickText(pick, picked);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--hand-visible, 0px) + 12px)" }}>
+    <div className="pointer-events-none fixed inset-x-0 z-prompt flex justify-center px-4" style={{ bottom: "calc(var(--bottom-reserve, 0px) + 12px)" }}>
       <div className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border border-accent/60 bg-panel px-4 py-3 shadow-lg">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-semibold text-accent">{heading}</span>
