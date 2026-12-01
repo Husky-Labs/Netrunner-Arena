@@ -384,6 +384,16 @@ export function overflowsAtMin(measure: (cardWidth: number) => Size, box: Size, 
   return box.width > 0 && measure(min).width > box.width;
 }
 
+/**
+ * Whether `measure`'s content is taller than `box` even with the smallest
+ * cards: a short window (a phone on its side) with ice stacked on a server.
+ * The row then scrolls down inside its half rather than spilling over the
+ * other half (`FittedRow`). False until the box is measured.
+ */
+export function tallerAtMin(measure: (cardWidth: number) => Size, box: Size, min: number): boolean {
+  return box.height > 0 && measure(min).height > box.height;
+}
+
 /** Mirrors `ServerTile`'s classes: `gap-3` between columns, `gap-1` inside one, `p-1` plus a 1px border, a 14px label, a 22px Run button. */
 export const SERVER_LAYOUT = { columnGap: 12, innerGap: 4, padding: 5, labelHeight: 14, runButtonHeight: 22 } as const;
 

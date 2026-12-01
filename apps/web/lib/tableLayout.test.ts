@@ -22,6 +22,7 @@ import {
   fitReadoutScale,
   overflowsAtMin,
   readoutWidth,
+  tallerAtMin,
   topBandReadoutRoom,
   COMPACT_MAX_WIDTH,
   SHORT_MAX_HEIGHT,
@@ -273,6 +274,22 @@ describe("short table (a phone on its side)", () => {
     expect(m.handCardWidth).toBeLessThan(96);
     expect(m.readout.portrait).toBeLessThan(readoutMetrics(0.7).portrait);
     expect(tableMetrics(1280, SHORT_MAX_HEIGHT).short).toBe(false);
+  });
+
+  it("scrolls a server with ice down inside its half, and nothing on a laptop (issue #14)", () => {
+    const iced = (cardWidth: number) =>
+      serverRowSize(
+        [
+          { uprightCount: 1, iceCount: 1 },
+          { uprightCount: 1, iceCount: 0 },
+        ],
+        cardWidth,
+        true
+      );
+    const half = (w: number, h: number) => ({ width: w - 24, height: tableMetrics(w, h).halfHeight - 8 });
+    expect(tallerAtMin(iced, half(812, 375), BOARD_CARD_MIN)).toBe(true);
+    expect(tallerAtMin(iced, half(1280, 800), BOARD_CARD_MIN)).toBe(false);
+    expect(tallerAtMin(iced, { width: 0, height: 0 }, BOARD_CARD_MIN)).toBe(false);
   });
 });
 

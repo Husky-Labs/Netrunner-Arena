@@ -5,7 +5,17 @@ import { isRemoteId, type Action, type InstanceId, type PlayerView, type ServerI
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { handPeekTip } from "../lib/controlTips";
 import { breakerStrength } from "../lib/labels";
-import { BOARD_CARD_MAX, BOARD_CARD_MIN, fitCardWidth, overflowsAtMin, rigSize, serverRowSize, type ServerColumnShape, type Size } from "../lib/tableLayout";
+import {
+  BOARD_CARD_MAX,
+  BOARD_CARD_MIN,
+  fitCardWidth,
+  overflowsAtMin,
+  rigSize,
+  tallerAtMin,
+  serverRowSize,
+  type ServerColumnShape,
+  type Size,
+} from "../lib/tableLayout";
 import { useElementSize } from "../lib/useElementSize";
 import { CardView } from "./CardView";
 import { ServerTile } from "./ServerTile";
@@ -83,8 +93,10 @@ export function ServerRow({
       box={box}
       cardWidth={cardWidth}
       overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
+      tall={tallerAtMin(measure, box, BOARD_CARD_MIN)}
       keepInView={attacked ? `[data-server-id="${attacked}"]` : null}
-      rowClassName={`gap-3 ${facing === "down" ? "items-start" : "items-end"}`}
+      rowClassName="gap-3"
+      align={facing === "down" ? "start" : "end"}
     >
       {ids.map((serverId) => (
         <ServerTile
@@ -160,8 +172,10 @@ export function RigArea({ view, selectedCardId, onSelectCard, highlightedCardIds
       box={box}
       cardWidth={cardWidth}
       overflowing={overflowsAtMin(measure, box, BOARD_CARD_MIN)}
+      tall={tallerAtMin(measure, box, BOARD_CARD_MIN)}
       keepInView={null}
-      rowClassName={`gap-8 ${facing === "up" ? "items-start" : "items-end"}`}
+      rowClassName="gap-8"
+      align={facing === "up" ? "start" : "end"}
     >
       {group("Programs", programs)}
       {group("Hardware", hardware)}
@@ -184,6 +198,12 @@ const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduce
  * is scrolled to whenever it or the row's size changes. The row is centered
  * with auto margins rather than `justify-center`, which would push an
  * overflowing row's left end out of reach.
+ *
+ * Likewise on a short window (a phone on its side) a server with ice can be
+ * taller than its half even with the smallest cards. Then the row scrolls
+ * down inside the half instead of spilling over the other half, which is
+ * drawn on top and would swallow taps on the Run buttons (issue #14).
+ * `ServerTile` pins each Run button to the half's Runner-facing edge.
  */
 function FittedRow({
   label,
@@ -191,8 +211,10 @@ function FittedRow({
   box,
   cardWidth,
   overflowing,
+  tall,
   keepInView,
   rowClassName,
+  align,
   children,
 }: {
   /** What the scroll buttons say they scroll: "Scroll servers right". */
@@ -201,9 +223,13 @@ function FittedRow({
   box: Size;
   cardWidth: number;
   overflowing: boolean;
+  /** Too tall for its half even with the smallest cards (`tallerAtMin`): the row scrolls down inside the half. */
+  tall: boolean;
   /** A selector for something in the row to keep scrolled into view. */
   keepInView: string | null;
   rowClassName: string;
+  /** Which edge of the half the row sits against: the midline's, or the table edge's. */
+  align: "start" | "end";
   children: ReactNode;
 }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -235,6 +261,12 @@ function FittedRow({
     if (delta !== 0) el.scrollLeft += delta;
   }, [keepInView, overflowing, box.width]);
 
+  // A tall row is top-aligned so all of it can be scrolled to; one that sits against the bottom edge starts scrolled there.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (el && tall && align === "end") el.scrollTop = el.scrollHeight;
+  }, [tall, align, box.height]);
+
   const scroll = (direction: -1 | 1) => {
     const el = scrollerRef.current;
     if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: scrollBehavior() });
@@ -246,9 +278,20 @@ function FittedRow({
         <div
           ref={setScroller}
           onScroll={updateMore}
-          className={`h-full w-full ${overflowing ? "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]" : ""}`}
+          className={`h-full w-full ${
+            tall
+              ? `${overflowing ? "overflow-x-auto" : "overflow-x-hidden"} overflow-y-auto overscroll-contain [scrollbar-width:thin]`
+              : overflowing
+                ? "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]"
+                : ""
+          }`}
         >
-          <div className={`mx-auto flex h-full w-max ${rowClassName}`}>{children}</div>
+          {/* A tall row grows to its tallest column and stretches the rest to match, so every column's sticky Run button rests on the same edge. */}
+          <div
+            className={`mx-auto flex w-max ${tall ? "min-h-full items-stretch" : `h-full ${align === "start" ? "items-start" : "items-end"}`} ${rowClassName}`}
+          >
+            {children}
+          </div>
         </div>
         {more.left && <ScrollHint side="left" label={`Scroll ${label} left`} onClick={() => scroll(-1)} />}
         {more.right && <ScrollHint side="right" label={`Scroll ${label} right`} onClick={() => scroll(1)} />}

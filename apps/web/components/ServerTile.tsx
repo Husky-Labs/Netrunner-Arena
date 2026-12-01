@@ -128,18 +128,21 @@ export function ServerTile({
 
       {server.ice.length > 0 && <div className={`flex ${direction} items-center gap-1`}>{server.ice.map((id) => renderCard(id, true))}</div>}
 
+      {/* Sticky at the half's Runner-facing edge, on an opaque backing: when the row is too tall for its half and scrolls (`FittedRow`), the button stays in view and the ice scrolls under it. `mt-auto` keeps it at the end of a column stretched taller than its cards. */}
       {runAction ? (
         <WithTip tip={actionTip(view, runAction)} placement={facing === "down" ? "bottom" : "top"}>
           {(anchor) => (
-            <button
-              {...anchor}
-              type="button"
-              aria-label={describeAction(view, runAction)}
-              onClick={() => useGameStore.getState().requestAction(runAction)}
-              className="focus-ring flex h-[22px] items-center gap-1 rounded-full border border-runner-blue/60 bg-runner-blue/10 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-runner-blue shadow-[0_0_8px_rgba(0,209,255,0.3)] transition-colors hover:bg-runner-blue/25 group-hover:border-runner-blue"
-            >
-              <span aria-hidden>{facing === "down" ? "▲" : "▼"}</span> Run
-            </button>
+            <span className={`${facing === "down" ? "sticky bottom-0 mt-auto" : ""} z-[1] rounded-full bg-ink`}>
+              <button
+                {...anchor}
+                type="button"
+                aria-label={describeAction(view, runAction)}
+                onClick={() => useGameStore.getState().requestAction(runAction)}
+                className="focus-ring flex h-[22px] items-center gap-1 rounded-full border border-runner-blue/60 bg-runner-blue/10 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-runner-blue shadow-[0_0_8px_rgba(0,209,255,0.3)] transition-colors hover:bg-runner-blue/25 group-hover:border-runner-blue"
+              >
+                <span aria-hidden>{facing === "down" ? "▲" : "▼"}</span> Run
+              </button>
+            </span>
           )}
         </WithTip>
       ) : reserveRunButton ? (
