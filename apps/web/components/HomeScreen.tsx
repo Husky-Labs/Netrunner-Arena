@@ -438,14 +438,15 @@ export function HomeScreen() {
 
       <footer className="home-chrome relative z-40 flex items-center justify-between gap-4 border-t border-line/60 px-6 pb-3 pt-2.5 text-[10px] uppercase tracking-wider text-fg-dim">
         <span className="hidden sm:inline">← → Select · ↵ Jack in</span>
-        <span className="normal-case tracking-normal">
-          Unofficial fan project. Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast. Netrunner is currently developed by Null Signal Games.
-          This project is not associated with, produced by, or endorsed by either. System Gateway is a free print-and-play product —{" "}
-          <a href="https://nullsignal.games" className="underline hover:text-accent" target="_blank" rel="noreferrer">
+        <span className="text-[11px] normal-case leading-relaxed tracking-normal text-fg-muted sm:text-xs">
+          <strong className="font-semibold text-fg">Unofficial fan project.</strong> Android: Netrunner is © Fantasy Flight Games / Wizards of the Coast.
+          Netrunner is currently developed by Null Signal Games. This project is not associated with, produced by, or endorsed by either. System Gateway is a
+          free print-and-play product —{" "}
+          <a href="https://nullsignal.games" className="text-accent underline hover:brightness-110" target="_blank" rel="noreferrer">
             consider supporting Null Signal Games
           </a>
           . Card art © Null Signal Games and its artists. Free and{" "}
-          <a href="https://github.com/Husky-Labs/Netrunner-Arena" className="underline hover:text-accent" target="_blank" rel="noreferrer">
+          <a href="https://github.com/Husky-Labs/Netrunner-Arena" className="text-accent underline hover:brightness-110" target="_blank" rel="noreferrer">
             open source
           </a>
           , never monetized.
