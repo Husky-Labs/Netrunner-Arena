@@ -14,7 +14,9 @@ import { GlossaryTermButton } from "./HowToPlay";
  * only the card itself takes clicks. When it's over a card you want, "Hide"
  * folds it to a small tab until the next hint; on a phone it also waits while
  * the AI's turn recap is up, rather than land on top of it, and folds to a
- * tab at the top right while a card menu, a run or its result is up (`phone`, `busy`). "Got it" dismisses that
+ * tab at the top right while a card menu, a run or its result is up (`phone`, `busy`). Opened there, it
+ * overlaps the turn controls and the Runner's piles in phone landscape, so it's layered over them
+ * (`z-hint-raised`); under them, they took the taps meant for its buttons (issue #14). "Got it" dismisses that
  * hint for good, "No more hints" turns them all off (back on from the ⚙ menu
  * or How to play), both remembered in this browser (lib/helpStore.ts).
  * Either way focus stays here rather than dropping to the page. A polite live
@@ -83,8 +85,8 @@ export function FirstGameHint({
       tabIndex={-1}
       role="status"
       aria-live="polite"
-      className={`pointer-events-none fixed z-toasts outline-none ${
-        atTop ? "right-3 top-[calc(var(--top-band,0px)_+_3.5rem)]" : "left-3 top-1/2 -translate-y-1/2"
+      className={`pointer-events-none fixed outline-none ${
+        atTop ? "z-hint-raised right-3 top-[calc(var(--top-band,0px)_+_3.5rem)]" : "z-toasts left-3 top-1/2 -translate-y-1/2"
       } ${recapShowing ? "max-sm:hidden" : ""}`}
     >
       {hint && folded && (

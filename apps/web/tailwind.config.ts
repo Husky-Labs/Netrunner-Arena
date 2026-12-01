@@ -42,6 +42,8 @@ const config: Config = {
         "score-moment": "55",
         controls: "60",
         tip: "60",
+        // A first-game hint at the top right on a phone (`FirstGameHint`'s `atTop`), over the turn controls and piles it overlaps.
+        "hint-raised": "61",
         prompt: "65",
         "hover-zoom-stacked": "66",
         "run-result": "70",
