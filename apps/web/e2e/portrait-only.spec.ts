@@ -87,3 +87,16 @@ test("turning a phone sideways mid-game and back carries on where you were", asy
   await expect(page.getByText("3 Clicks Remaining")).toBeVisible();
   await expect(page.getByText("Choose an action")).toBeVisible();
 });
+
+test("focus goes back where it was when the phone turns upright again", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const seed = page.getByPlaceholder("random");
+  await seed.focus();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(overlay(page)).toBeFocused();
+  await expect(overlay(page)).toHaveAttribute("aria-modal", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(seed).toBeFocused();
+  expect(await page.locator(".rotate-overlay").getAttribute("aria-modal")).toBeNull();
+});
