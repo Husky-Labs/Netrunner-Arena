@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Chakra_Petch } from "next/font/google";
+import { RotateToPortrait } from "../components/RotateToPortrait";
 import "./globals.css";
 
 /**
@@ -24,7 +25,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // Browser extensions add attributes to <html> before React hydrates.
     <html lang="en" suppressHydrationWarning className={display.variable}>
-      <body className="min-h-screen bg-ink text-fg antialiased">{children}</body>
+      <body className="min-h-screen bg-ink text-fg antialiased">
+        {/* First, so its key guard is the first window listener; a direct child of <body>, which globals.css relies on. */}
+        <RotateToPortrait />
+        {children}
+      </body>
     </html>
   );
 }
