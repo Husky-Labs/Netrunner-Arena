@@ -5,6 +5,9 @@ Unofficial, free fan project, not affiliated with or endorsed by Null Signal Gam
 Games or Wizards of the Coast. Built with heavy use of Claude, an AI coding assistant. See
 [ABOUT.md](ABOUT.md) for attribution and how it was made.
 
+**Play it at <https://arena.husky-lab.com>.** No account needed; it runs entirely in your browser and is
+best played in portrait on a phone.
+
 The code is licensed under the [GNU GPL v3](LICENSE); card data and art belong to their owners.
 
 ## Run the game locally
