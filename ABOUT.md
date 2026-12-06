@@ -5,7 +5,7 @@ Android: Netrunner, played in the browser against a computer opponent. It is mad
 a small hobby studio, and is not and will never be monetized: no ads, no payments, no accounts.
 
 The site counts visits with Vercel Web Analytics: anonymous page views, with the referring site,
-country and device type. It sets no cookies and does not track you across sites.
+country, device and browser. It sets no cookies and does not track you across sites.
 
 ## How it was made
 
