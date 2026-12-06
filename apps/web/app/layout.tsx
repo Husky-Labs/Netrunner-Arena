@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Chakra_Petch } from "next/font/google";
 import { RotateToPortrait } from "../components/RotateToPortrait";
@@ -29,6 +30,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* First, so its key guard is the first window listener; a direct child of <body>, which globals.css relies on. */}
         <RotateToPortrait />
         {children}
+        {/* Vercel Web Analytics: anonymous, cookieless page views (ABOUT.md). Only reports on Vercel deployments. */}
+        <Analytics />
       </body>
     </html>
   );

@@ -4,6 +4,9 @@ Netrunner vs. AI is an unofficial, free fan project: the System Gateway starter 
 Android: Netrunner, played in the browser against a computer opponent. It is made by Husky Lab,
 a small hobby studio, and is not and will never be monetized: no ads, no payments, no accounts.
 
+The site counts visits with Vercel Web Analytics: anonymous page views, with the referring site,
+country, device and browser. It sets no cookies and does not track you across sites.
+
 ## How it was made
 
 The code was written with heavy use of Claude, an AI coding assistant, directed and playtested by
